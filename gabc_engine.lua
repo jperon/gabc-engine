@@ -209,7 +209,6 @@ M.set_sizes = function(note, text)
   end
 end
 M.open = function(path, w, h, reserve)
-  M.close()
   M.path = path
   M.w = w
   M.h = h
@@ -240,7 +239,6 @@ M.open = function(path, w, h, reserve)
   M.bounds = page_bounds(svg, w, h, M.reserve)
   M.pages = #M.bounds
   M.cached_index = -1
-  M.cached_bb = nil
   M.last_error = nil
   return M.pages, nil
 end

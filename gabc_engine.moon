@@ -133,7 +133,9 @@ M.set_sizes = (note, text) ->
   M.text_scale = text if text
 
 M.open = (path, w, h, reserve) ->
-  M.close!
+  -- Le tampon courant reste valide jusqu'à ce que la nouvelle page soit
+  -- rendue : une ouverture ratée ne doit pas laisser le visualiseur lire
+  -- une blitbuffer libérée.
   M.path = path
   M.w = w
   M.h = h
@@ -162,7 +164,6 @@ M.open = (path, w, h, reserve) ->
   M.bounds = page_bounds svg, w, h, M.reserve
   M.pages = #M.bounds
   M.cached_index = -1
-  M.cached_bb = nil
   M.last_error = nil
   M.pages, nil
 
