@@ -226,9 +226,44 @@ jstrunc = function(x)
     return math.floor(x)
   end
 end
+local jsstring
+jsstring = function(v)
+  if v == nil then
+    return "undefined"
+  end
+  if v == true then
+    return "true"
+  end
+  if v == false then
+    return "false"
+  end
+  local t = type(v)
+  if t == "number" then
+    return numstr(v)
+  end
+  if t == "string" then
+    return v
+  end
+  return "[object Object]"
+end
 local jsmod
 jsmod = function(a, b)
   return a - jstrunc(a / b) * b
+end
+local parseint
+parseint = function(v)
+  if type(v) == "number" then
+    if v == v then
+      return jstrunc(v)
+    end
+    return nil
+  end
+  local str = jsstring(v)
+  local m = str:match("^%s*([+-]?%d+)")
+  if not (m) then
+    return nil
+  end
+  return tonumber(m)
 end
 local jssign
 jssign = function(x)
@@ -745,25 +780,24 @@ replace_literal = function(s, oldstr, newstr, all)
   end
   return table.concat(out)
 end
-local jsstring
-jsstring = function(v)
-  if v == nil then
-    return "undefined"
-  end
-  if v == true then
-    return "true"
-  end
-  if v == false then
-    return "false"
-  end
-  local t = type(v)
-  if t == "number" then
-    return numstr(v)
-  end
-  if t == "string" then
+local parsefloat
+parsefloat = function(v)
+  if type(v) == "number" then
     return v
   end
-  return "[object Object]"
+  local str = jsstring(v)
+  local m = str:match("^%s*([+-]?%d*%.?%d*[eE]?[+-]?%d*)")
+  if not (m and m ~= "" and m ~= "+" and m ~= "-" and m ~= ".") then
+    return nil
+  end
+  return tonumber(m)
+end
+local is_callable
+is_callable = function(x)
+  if type(x) == "function" then
+    return true
+  end
+  return type(x) == "table" and getmetatable(x) ~= nil and getmetatable(x).__call ~= nil
 end
 local isa
 isa = function(obj, cls)
@@ -799,6 +833,8 @@ return {
   jsmod = jsmod,
   jsround = jsround,
   jstrunc = jstrunc,
+  parseint = parseint,
+  parsefloat = parsefloat,
   jssign = jssign,
   jshypot = jshypot,
   jscbrt = jscbrt,
@@ -831,6 +867,7 @@ return {
   isa = isa,
   copy = copy,
   jsstring = jsstring,
+  is_callable = is_callable,
   chars = chars,
   arr_includes = arr_includes,
   arr_indexof = arr_indexof

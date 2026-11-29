@@ -189,6 +189,19 @@ P.parse_atom = (ps) ->
   ps.i += 1
   { t: "lit", c: c }
 
+P.collect_groups = (node) ->
+  out = {}
+  if node.t == "group" and node.n > 0
+    out[#out + 1] = node.n
+  if node.items
+    for item in *node.items
+      for g in *P.collect_groups item
+        out[#out + 1] = g
+  if node.node
+    for g in *P.collect_groups node.node
+      out[#out + 1] = g
+  out
+
 P.parse_quant = (ps, node) ->
   c = P.peek ps
   min, max = nil, nil
@@ -232,7 +245,7 @@ P.parse_quant = (ps, node) ->
   if P.peek(ps) == 0x3F
     greedy = false
     ps.i += 1
-  { t: "rep", node: node, min: min, max: max, greedy: greedy }
+  { t: "rep", node: node, min: min, max: max, greedy: greedy, groups: P.collect_groups(node) }
 
 P.parse_escape = (ps, inclass) ->
   c = P.peek_at ps, 1
@@ -351,6 +364,15 @@ M.copy_caps = (caps) ->
     out[k] = v
   out
 
+-- JS clears the captures of the groups inside a repetition at each iteration.
+M.clear_groups = (caps, groups) ->
+  out = caps
+  for g in *groups
+    unless out[g] == nil
+      out = M.copy_caps out if out == caps
+      out[g] = nil
+  out
+
 M.match_node = (m, nd, pos, caps, k) ->
   t = nd.t
   if t == "lit"
@@ -421,9 +443,10 @@ M.match_rep = (m, nd, pos, caps, k) ->
   min, max = nd.min, nd.max
   rec = nil
   rec = (p, count, cps) ->
+    bodyCaps = M.clear_groups cps, nd.groups
     if nd.greedy
       if count < max
-        if M.match_node m, nd.node, p, cps, (p2, c2) ->
+        if M.match_node m, nd.node, p, bodyCaps, (p2, c2) ->
             -- V8 rejects an optional iteration that consumed nothing, leaving
             -- its captures undefined (RepeatMatcher's empty-check).
             return false if p2 == p and count >= min
@@ -436,7 +459,7 @@ M.match_rep = (m, nd, pos, caps, k) ->
       if count >= min
         return k p, cps if k p, cps
       if count < max
-        return M.match_node m, nd.node, p, cps, (p2, c2) ->
+        return M.match_node m, nd.node, p, bodyCaps, (p2, c2) ->
           return false if p2 == p and count >= min
           rec p2, count + 1, c2
       return false

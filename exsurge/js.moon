@@ -184,8 +184,28 @@ jstrunc = (x) ->
   return x if x != x or x == math.huge or x == -math.huge
   if x < 0 then math.ceil x else math.floor x
 
+-- JS String(value), used where an attribute value is concatenated.
+jsstring = (v) ->
+  return "undefined" if v == nil
+  return "true" if v == true
+  return "false" if v == false
+  t = type v
+  return numstr v if t == "number"
+  return v if t == "string"
+  "[object Object]"
+
 -- JS % (truncated toward zero, unlike Lua's floored modulo)
 jsmod = (a, b) -> a - jstrunc(a / b) * b
+
+-- JS parseInt: leading integer with optional sign; NaN (nil) when there is none.
+parseint = (v) ->
+  if type(v) == "number"
+    return jstrunc v if v == v
+    return nil
+  str = jsstring v
+  m = str\match "^%s*([+-]?%d+)"
+  return nil unless m
+  tonumber m
 
 jssign = (x) ->
   return x if x != x
@@ -522,17 +542,20 @@ replace_literal = (s, oldstr, newstr, all) ->
     pos = i + length16 oldstr
   table.concat out
 
--- JS String(value), used where an attribute value is concatenated.
-jsstring = (v) ->
-  return "undefined" if v == nil
-  return "true" if v == true
-  return "false" if v == false
-  t = type v
-  return numstr v if t == "number"
-  return v if t == "string"
-  "[object Object]"
+-- JS parseFloat: the leading number, or NaN (nil).
+parsefloat = (v) ->
+  return v if type(v) == "number"
+  str = jsstring v
+  m = str\match "^%s*([+-]?%d*%.?%d*[eE]?[+-]?%d*)"
+  return nil unless m and m != "" and m != "+" and m != "-" and m != "."
+  tonumber m
 
 -- ---------------------------------------------------------------- objects --
+
+-- whether a value can be called (a function, or a table with __call)
+is_callable = (x) ->
+  return true if type(x) == "function"
+  type(x) == "table" and getmetatable(x) != nil and getmetatable(x).__call != nil
 
 -- Instance-of across the table-based class model (see exsurge/oop.moon).
 isa = (obj, cls) ->
@@ -556,10 +579,10 @@ copy = (t) ->
 order_entries = (t) -> t
 
 return {
-  :numstr, :exact_decimal, :tofixed, :jsmod, :jsround, :jstrunc, :jssign, :jshypot, :jscbrt
+  :numstr, :exact_decimal, :tofixed, :jsmod, :jsround, :jstrunc, :parseint, :parsefloat, :jssign, :jshypot, :jscbrt
   :jsmin, :jsmax, :truthy, :jsor
   :to_u16, :from_u16, :length16, :substring16, :slice16, :charat16, :char_code_at16
   :indexof16, :lastindexof16, :is_space_cp, :trim16, :trimstart16, :trimend16
   :lower, :upper, :repeat16, :padstart16, :includes16, :startswith16, :endswith16
-  :split16, :replace_literal, :isa, :copy, :jsstring, :chars, :arr_includes, :arr_indexof
+  :split16, :replace_literal, :isa, :copy, :jsstring, :is_callable, :chars, :arr_includes, :arr_indexof
 }

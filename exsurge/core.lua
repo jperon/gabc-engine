@@ -312,7 +312,7 @@ getCssForProperties = function(properties)
     local key = entry[1]
     local val = entry[2]
     if key and js.truthy(val) and key ~= "class" then
-      out[#out + 1] = tostring(key) .. ": " .. tostring(val) .. ";"
+      out[#out + 1] = tostring(key) .. ": " .. tostring(js.jsstring(val)) .. ";"
     end
   end
   return table.concat(out)

@@ -399,6 +399,31 @@ P.parse_atom = function(ps)
     c = c
   }
 end
+P.collect_groups = function(node)
+  local out = { }
+  if node.t == "group" and node.n > 0 then
+    out[#out + 1] = node.n
+  end
+  if node.items then
+    local _list_0 = node.items
+    for _index_0 = 1, #_list_0 do
+      local item = _list_0[_index_0]
+      local _list_1 = P.collect_groups(item)
+      for _index_1 = 1, #_list_1 do
+        local g = _list_1[_index_1]
+        out[#out + 1] = g
+      end
+    end
+  end
+  if node.node then
+    local _list_0 = P.collect_groups(node.node)
+    for _index_0 = 1, #_list_0 do
+      local g = _list_0[_index_0]
+      out[#out + 1] = g
+    end
+  end
+  return out
+end
 P.parse_quant = function(ps, node)
   local c = P.peek(ps)
   local min, max = nil, nil
@@ -460,7 +485,8 @@ P.parse_quant = function(ps, node)
     node = node,
     min = min,
     max = max,
-    greedy = greedy
+    greedy = greedy,
+    groups = P.collect_groups(node)
   }
 end
 P.parse_escape = function(ps, inclass)
@@ -670,6 +696,19 @@ M.copy_caps = function(caps)
   end
   return out
 end
+M.clear_groups = function(caps, groups)
+  local out = caps
+  for _index_0 = 1, #groups do
+    local g = groups[_index_0]
+    if not (out[g] == nil) then
+      if out == caps then
+        out = M.copy_caps(out)
+      end
+      out[g] = nil
+    end
+  end
+  return out
+end
 M.match_node = function(m, nd, pos, caps, k)
   local t = nd.t
   if t == "lit" then
@@ -779,9 +818,10 @@ M.match_rep = function(m, nd, pos, caps, k)
   local min, max = nd.min, nd.max
   local rec = nil
   rec = function(p, count, cps)
+    local bodyCaps = M.clear_groups(cps, nd.groups)
     if nd.greedy then
       if count < max then
-        if M.match_node(m, nd.node, p, cps, function(p2, c2)
+        if M.match_node(m, nd.node, p, bodyCaps, function(p2, c2)
           if p2 == p and count >= min then
             return false
           end
@@ -801,7 +841,7 @@ M.match_rep = function(m, nd, pos, caps, k)
         end
       end
       if count < max then
-        return M.match_node(m, nd.node, p, cps, function(p2, c2)
+        return M.match_node(m, nd.node, p, bodyCaps, function(p2, c2)
           if p2 == p and count >= min then
             return false
           end
