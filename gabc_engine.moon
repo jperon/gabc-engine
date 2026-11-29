@@ -128,89 +128,89 @@ M = {
 }
 
 -- Facteurs transmis à exsurge : 100 % = 1.0.
-M.set_sizes = (note, text) =>
-  @note_scale = note if note
-  @text_scale = text if text
+M.set_sizes = (note, text) ->
+  M.note_scale = note if note
+  M.text_scale = text if text
 
-M.open = (path, w, h, reserve) =>
-  @close!
-  @path = path
-  @w = w
-  @h = h
-  @reserve = reserve or 0
+M.open = (path, w, h, reserve) ->
+  M.close!
+  M.path = path
+  M.w = w
+  M.h = h
+  M.reserve = reserve or 0
   f = io.open path, "rb"
   unless f
-    @last_error = "cannot read " .. tostring path
-    return nil, @last_error
+    M.last_error = "cannot read " .. tostring path
+    return nil, M.last_error
   source = f\read "*a"
   f\close!
   Exsurge = require "exsurge" unless Exsurge
   ok, svg = pcall Exsurge.render_svg, source, w, {
     font: "Fake"
-    note_scale: @note_scale
-    text_scale: @text_scale
+    note_scale: M.note_scale
+    text_scale: M.text_scale
     path: path
   }
   unless ok
-    @last_error = tostring svg
-    return nil, @last_error
-  @svg = svg
-  @svg_w, @svg_h = parse_size svg
-  @zoom = w / @svg_w
-  @bounds = page_bounds svg, w, h, @reserve
-  @pages = #@bounds
-  @cached_index = -1
-  @cached_bb = nil
-  @last_error = nil
-  @pages, nil
+    M.last_error = tostring svg
+    return nil, M.last_error
+  M.svg = svg
+  M.svg_w, M.svg_h = parse_size svg
+  M.zoom = w / M.svg_w
+  M.bounds = page_bounds svg, w, h, M.reserve
+  M.pages = #M.bounds
+  M.cached_index = -1
+  M.cached_bb = nil
+  M.last_error = nil
+  M.pages, nil
 
 -- Rend (et met en cache) une seule page. Le tampon appartient au moteur :
 -- le visualiseur ne doit pas le libérer lui-même.
-M.page = (index, w, h) =>
-  return nil, @last_error unless @svg
-  w = @w unless w
-  h = @h unless h
-  if index == @cached_index and @cached_bb
-    return @cached_bb, @cached_h
-  bounds = @bounds[index + 1]
+M.page = (index, w, h) ->
+  return nil, M.last_error unless M.svg
+  w = M.w unless w
+  h = M.h unless h
+  if index == M.cached_index and M.cached_bb
+    return M.cached_bb, M.cached_h
+  bounds = M.bounds[index + 1]
   unless bounds
     return nil, "page out of range"
   y0, y1 = bounds[1], bounds[2]
-  piece = svg_for_page @svg, y0, y1
+  piece = svg_for_page M.svg, y0, y1
   Mupdf, DrawContext = load_mupdf!
   ok, doc = pcall Mupdf.openDocumentFromText, piece, "svg"
   unless ok
-    @last_error = tostring doc
-    return nil, @last_error
-  ok, result = pcall ->
+    M.last_error = tostring doc
+    return nil, M.last_error
+  local bb, ph
+  ok, bb, ph = pcall ->
     p = doc\openPage 1
     dc = DrawContext.new!
-    dc\setZoom @zoom
-    ph = math.ceil (y1 - y0) * @zoom
+    dc\setZoom M.zoom
+    ph = math.ceil (y1 - y0) * M.zoom
     bb = p\draw_new dc, w, ph, 0, 0
     p\close!
     bb, ph
   unless ok
-    @last_error = tostring result
+    M.last_error = tostring bb
     doc\close!
-    return nil, @last_error
-  bb, ph = result
+    return nil, M.last_error
   doc\close!
-  @cached_bb\free! if @cached_bb
-  @cached_bb = bb
-  @cached_h = ph
-  @cached_index = index
+  M.cached_bb\free! if M.cached_bb
+  M.cached_bb = bb
+  M.cached_h = ph
+  M.cached_index = index
   bb, ph
 
-M.close = =>
-  @cached_bb\free! if @cached_bb
-  @cached_bb = nil
-  @cached_index = -1
-  @cached_h = 0
-  @svg = nil
-  @path = nil
-  @pages = 0
-  @bounds = {}
+M.close = ->
+  M.cached_bb\free! if M.cached_bb
+  M.cached_bb = nil
+  M.cached_index = -1
+  M.cached_h = 0
+  M.svg = nil
+  M.path = nil
+  M.pages = 0
+  M.bounds = {}
   true
 
 M.version = -> "gabc viewer"

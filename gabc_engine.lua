@@ -200,24 +200,24 @@ local M = {
   cached_h = 0,
   last_error = nil
 }
-M.set_sizes = function(self, note, text)
+M.set_sizes = function(note, text)
   if note then
-    self.note_scale = note
+    M.note_scale = note
   end
   if text then
-    self.text_scale = text
+    M.text_scale = text
   end
 end
-M.open = function(self, path, w, h, reserve)
-  self:close()
-  self.path = path
-  self.w = w
-  self.h = h
-  self.reserve = reserve or 0
+M.open = function(path, w, h, reserve)
+  M.close()
+  M.path = path
+  M.w = w
+  M.h = h
+  M.reserve = reserve or 0
   local f = io.open(path, "rb")
   if not (f) then
-    self.last_error = "cannot read " .. tostring(path)
-    return nil, self.last_error
+    M.last_error = "cannot read " .. tostring(path)
+    return nil, M.last_error
   end
   local source = f:read("*a")
   f:close()
@@ -226,85 +226,84 @@ M.open = function(self, path, w, h, reserve)
   end
   local ok, svg = pcall(Exsurge.render_svg, source, w, {
     font = "Fake",
-    note_scale = self.note_scale,
-    text_scale = self.text_scale,
+    note_scale = M.note_scale,
+    text_scale = M.text_scale,
     path = path
   })
   if not (ok) then
-    self.last_error = tostring(svg)
-    return nil, self.last_error
+    M.last_error = tostring(svg)
+    return nil, M.last_error
   end
-  self.svg = svg
-  self.svg_w, self.svg_h = parse_size(svg)
-  self.zoom = w / self.svg_w
-  self.bounds = page_bounds(svg, w, h, self.reserve)
-  self.pages = #self.bounds
-  self.cached_index = -1
-  self.cached_bb = nil
-  self.last_error = nil
-  return self.pages, nil
+  M.svg = svg
+  M.svg_w, M.svg_h = parse_size(svg)
+  M.zoom = w / M.svg_w
+  M.bounds = page_bounds(svg, w, h, M.reserve)
+  M.pages = #M.bounds
+  M.cached_index = -1
+  M.cached_bb = nil
+  M.last_error = nil
+  return M.pages, nil
 end
-M.page = function(self, index, w, h)
-  if not (self.svg) then
-    return nil, self.last_error
+M.page = function(index, w, h)
+  if not (M.svg) then
+    return nil, M.last_error
   end
   if not (w) then
-    w = self.w
+    w = M.w
   end
   if not (h) then
-    h = self.h
+    h = M.h
   end
-  if index == self.cached_index and self.cached_bb then
-    return self.cached_bb, self.cached_h
+  if index == M.cached_index and M.cached_bb then
+    return M.cached_bb, M.cached_h
   end
-  local bounds = self.bounds[index + 1]
+  local bounds = M.bounds[index + 1]
   if not (bounds) then
     return nil, "page out of range"
   end
   local y0, y1 = bounds[1], bounds[2]
-  local piece = svg_for_page(self.svg, y0, y1)
+  local piece = svg_for_page(M.svg, y0, y1)
   Mupdf, DrawContext = load_mupdf()
   local ok, doc = pcall(Mupdf.openDocumentFromText, piece, "svg")
   if not (ok) then
-    self.last_error = tostring(doc)
-    return nil, self.last_error
+    M.last_error = tostring(doc)
+    return nil, M.last_error
   end
-  local result
-  ok, result = pcall(function()
+  local bb, ph
+  ok, bb, ph = pcall(function()
     local p = doc:openPage(1)
     local dc = DrawContext.new()
-    dc:setZoom(self.zoom)
-    local ph = math.ceil((y1 - y0) * self.zoom)
-    local bb = p:draw_new(dc, w, ph, 0, 0)
+    dc:setZoom(M.zoom)
+    ph = math.ceil((y1 - y0) * M.zoom)
+    bb = p:draw_new(dc, w, ph, 0, 0)
     p:close()
     return bb, ph
   end)
   if not (ok) then
-    self.last_error = tostring(result)
+    M.last_error = tostring(bb)
     doc:close()
-    return nil, self.last_error
+    return nil, M.last_error
   end
-  local bb, ph = result
   doc:close()
-  if self.cached_bb then
-    self.cached_bb:free()
+  if M.cached_bb then
+    M.cached_bb:free()
   end
-  self.cached_bb = bb
-  self.cached_h = ph
-  self.cached_index = index
+  M.cached_bb = bb
+  M.cached_h = ph
+  M.cached_index = index
   return bb, ph
 end
-M.close = function(self)
-  if self.cached_bb then
-    self.cached_bb:free()
+M.close = function()
+  if M.cached_bb then
+    M.cached_bb:free()
   end
-  self.cached_bb = nil
-  self.cached_index = -1
-  self.cached_h = 0
-  self.svg = nil
-  self.path = nil
-  self.pages = 0
-  self.bounds = { }
+  M.cached_bb = nil
+  M.cached_index = -1
+  M.cached_h = 0
+  M.svg = nil
+  M.path = nil
+  M.pages = 0
+  M.bounds = { }
   return true
 end
 M.version = function()
