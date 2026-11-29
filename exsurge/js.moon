@@ -462,6 +462,27 @@ endswith16 = (s, suffix, endpos) ->
     return false if u[e - #v + j] != v[j]
   true
 
+-- Array.from(string): the code points of a UTF-8 string, as strings.
+chars = (s) ->
+  out = {}
+  i = 1
+  while i <= #s
+    b = s\byte i
+    len = if b < 0x80 then 1 elseif b < 0xE0 then 2 elseif b < 0xF0 then 3 else 4
+    out[#out + 1] = s\sub i, i + len - 1
+    i += len
+  out
+
+arr_includes = (arr, v) ->
+  for x in *arr
+    return true if x == v
+  false
+
+arr_indexof = (arr, v) ->
+  for i = 1, #arr
+    return i - 1 if arr[i] == v
+  -1
+
 -- JS String#split with a literal separator.
 split16 = (s, sep) ->
   return {} if s == ""
@@ -501,6 +522,16 @@ replace_literal = (s, oldstr, newstr, all) ->
     pos = i + length16 oldstr
   table.concat out
 
+-- JS String(value), used where an attribute value is concatenated.
+jsstring = (v) ->
+  return "undefined" if v == nil
+  return "true" if v == true
+  return "false" if v == false
+  t = type v
+  return numstr v if t == "number"
+  return v if t == "string"
+  "[object Object]"
+
 -- ---------------------------------------------------------------- objects --
 
 -- Instance-of across the table-based class model (see exsurge/oop.moon).
@@ -530,5 +561,5 @@ return {
   :to_u16, :from_u16, :length16, :substring16, :slice16, :charat16, :char_code_at16
   :indexof16, :lastindexof16, :is_space_cp, :trim16, :trimstart16, :trimend16
   :lower, :upper, :repeat16, :padstart16, :includes16, :startswith16, :endswith16
-  :split16, :replace_literal, :isa, :copy
+  :split16, :replace_literal, :isa, :copy, :jsstring, :chars, :arr_includes, :arr_indexof
 }

@@ -648,6 +648,46 @@ endswith16 = function(s, suffix, endpos)
   end
   return true
 end
+local chars
+chars = function(s)
+  local out = { }
+  local i = 1
+  while i <= #s do
+    local b = s:byte(i)
+    local len
+    if b < 0x80 then
+      len = 1
+    elseif b < 0xE0 then
+      len = 2
+    elseif b < 0xF0 then
+      len = 3
+    else
+      len = 4
+    end
+    out[#out + 1] = s:sub(i, i + len - 1)
+    i = i + len
+  end
+  return out
+end
+local arr_includes
+arr_includes = function(arr, v)
+  for _index_0 = 1, #arr do
+    local x = arr[_index_0]
+    if x == v then
+      return true
+    end
+  end
+  return false
+end
+local arr_indexof
+arr_indexof = function(arr, v)
+  for i = 1, #arr do
+    if arr[i] == v then
+      return i - 1
+    end
+  end
+  return -1
+end
 local split16
 split16 = function(s, sep)
   if s == "" then
@@ -704,6 +744,26 @@ replace_literal = function(s, oldstr, newstr, all)
     pos = i + length16(oldstr)
   end
   return table.concat(out)
+end
+local jsstring
+jsstring = function(v)
+  if v == nil then
+    return "undefined"
+  end
+  if v == true then
+    return "true"
+  end
+  if v == false then
+    return "false"
+  end
+  local t = type(v)
+  if t == "number" then
+    return numstr(v)
+  end
+  if t == "string" then
+    return v
+  end
+  return "[object Object]"
 end
 local isa
 isa = function(obj, cls)
@@ -769,5 +829,9 @@ return {
   split16 = split16,
   replace_literal = replace_literal,
   isa = isa,
-  copy = copy
+  copy = copy,
+  jsstring = jsstring,
+  chars = chars,
+  arr_includes = arr_includes,
+  arr_indexof = arr_indexof
 }
