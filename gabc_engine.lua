@@ -222,7 +222,7 @@ M.open = function(path, w, h, reserve)
   local source = f:read("*a")
   f:close()
   if not (Exsurge) then
-    Exsurge = require("exsurge")
+    Exsurge = require("exsurge.init")
   end
   local ok, svg = pcall(Exsurge.render_svg, source, w, {
     font = "Fake",

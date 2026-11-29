@@ -144,7 +144,9 @@ M.open = (path, w, h, reserve) ->
     return nil, M.last_error
   source = f\read "*a"
   f\close!
-  Exsurge = require "exsurge" unless Exsurge
+  -- Le répertoire du plugin est dans package.path, mais pas ses sous-dossiers :
+  -- on charge explicitement l'init du module moteur.
+  Exsurge = require "exsurge.init" unless Exsurge
   ok, svg = pcall Exsurge.render_svg, source, w, {
     font: "Fake"
     note_scale: M.note_scale
