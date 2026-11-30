@@ -8,6 +8,9 @@ gabc.koplugin est un portage dérivé de la bibliothèque exsurge
 (https://github.com/bbloomf/exsurge), traduit en MoonScript/LuaJIT pour
 KOReader.
 
+Les données de glyphes NABC (exsurge/nabc/*) sont sous SIL OFL 1.1, voir
+LICENSE-OFL.txt ; le reste est sous MIT.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
