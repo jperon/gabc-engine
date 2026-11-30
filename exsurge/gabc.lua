@@ -552,47 +552,42 @@ GabcHeader = oop.extend(nil, {
       local lines = js.split16(txtHeader, "\n")
       local i = 1
       while i <= #lines do
-        local _continue_0 = false
-        repeat
-          local line = lines[i]
-          local field = readHeaderField(lines, i - 1)
-          local m = field and field.match
-          if m then
-            local key = camelCaseKey(m[1])
-            local value = m[2]
-            local multiLine = field.multiLine
-            if multiLine then
-              local joined = {
-                value
+        local line = lines[i]
+        local field = readHeaderField(lines, i - 1)
+        local m = field and field.match
+        if m then
+          local key = camelCaseKey(m[1])
+          local value = m[2]
+          local multiLine = field.multiLine
+          if multiLine then
+            local joined = {
+              value
+            }
+            local _list_0 = multiLine.values
+            for _index_0 = 1, #_list_0 do
+              local v = _list_0[_index_0]
+              joined[#joined + 1] = v
+            end
+            value = table.concat(joined, "\n")
+            i = multiLine["end"] + 1
+          end
+          if self[m[1]] then
+            local arrayName = m[1] .. "Array"
+            if not (self[arrayName]) then
+              self[arrayName] = {
+                self[m[1]]
               }
-              local _list_0 = multiLine.values
-              for _index_0 = 1, #_list_0 do
-                local v = _list_0[_index_0]
-                joined[#joined + 1] = v
-              end
-              value = table.concat(joined, "\n")
-              i = multiLine["end"] + 1
             end
-            if self[m[1]] then
-              local arrayName = m[1] .. "Array"
-              if not (self[arrayName]) then
-                self[arrayName] = {
-                  self[m[1]]
-                }
-              end
-              self[arrayName][#self[arrayName] + 1] = value
-            else
-              self[m[1]] = value
-            end
-            if key ~= m[1] then
-              self[key] = self[m[1]]
-            end
+            self[arrayName][#self[arrayName] + 1] = value
           else
-            local cm = R.exec_at(headerCommentRegex, line, 0)
-            if not (cm) then
-              _continue_0 = true
-              break
-            end
+            self[m[1]] = value
+          end
+          if key ~= m[1] then
+            self[key] = self[m[1]]
+          end
+        else
+          local cm = R.exec_at(headerCommentRegex, line, 0)
+          if cm then
             if not (R.test(headerEndLineRegex, line)) then
               local m2 = matchHeaderLine(js.slice16(line, 1))
               if m2 then
@@ -606,12 +601,8 @@ GabcHeader = oop.extend(nil, {
               end
             end
           end
-          i = i + 1
-          _continue_0 = true
-        until true
-        if not _continue_0 then
-          break
         end
+        i = i + 1
       end
     end
   end
