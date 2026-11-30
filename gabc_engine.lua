@@ -1,6 +1,7 @@
 local Exsurge = nil
 local Mupdf = nil
 local DrawContext = nil
+local Gabc_font = nil
 local load_mupdf
 load_mupdf = function()
   if not (Mupdf) then
@@ -147,6 +148,57 @@ page_bounds = function(svg, screen_w, screen_h, reserve)
   end
   return bounds
 end
+local line_page_bounds
+line_page_bounds = function(lines, svg_h, capacity)
+  if not capacity or capacity < 1 then
+    capacity = 1
+  end
+  if not svg_h or svg_h < 0 then
+    svg_h = 0
+  end
+  local bounds = { }
+  local start = 0
+  local i = 1
+  local guard = 0
+  while start < svg_h - 0.001 and guard < 10000 do
+    guard = guard + 1
+    while i <= #lines and lines[i].bottom <= start + 0.001 do
+      i = i + 1
+    end
+    local fit = nil
+    local j = i
+    while j <= #lines and lines[j].bottom - start <= capacity + 0.001 do
+      fit = j
+      j = j + 1
+    end
+    local cut = nil
+    if fit then
+      if fit < #lines then
+        cut = math.min(lines[fit + 1].top, start + capacity)
+        cut = math.max(cut, lines[fit].bottom)
+      else
+        cut = svg_h
+      end
+    else
+      local line = lines[i]
+      if line then
+        cut = math.max(line.bottom, start + 0.001)
+      else
+        cut = start + capacity
+      end
+    end
+    cut = math.min(cut, svg_h)
+    if cut <= start then
+      cut = svg_h
+    end
+    table.insert(bounds, {
+      start,
+      cut
+    })
+    start = cut
+  end
+  return bounds
+end
 local svg_for_page
 svg_for_page = function(svg, y0, y1)
   local svg_w = parse_size(svg)
@@ -178,27 +230,52 @@ svg_for_page = function(svg, y0, y1)
   local i, j = svg:find(head, 1, true)
   return svg:sub(1, i - 1) .. new_head .. svg:sub(j + 1)
 end
+local readable_error
+readable_error = function(err)
+  local msg = tostring(err)
+  msg = msg:gsub("^[^\n]-%:%d+%:%s*", "")
+  local first = msg:match("^([^\n]*)")
+  msg = first or msg
+  if msg:match("NABC") then
+    return "NABC non pris en charge : seul le GABC est rendu"
+  elseif msg:match("police MuPDF introuvable") then
+    return "police de rendu introuvable : fonts/urw manque dans KOReader"
+  elseif (msg:match("cannot read")) or (msg:match("impossible de lire")) then
+    return msg
+  elseif (msg:match("attempt to")) or (msg:match("exsurge/")) then
+    return "GABC invalide : la syntaxe du fichier n'est pas reconnue"
+  else
+    return "GABC invalide : " .. msg
+  end
+end
 local M = {
   parse_size = parse_size,
   line_positions = line_positions,
   page_bounds = page_bounds,
+  line_page_bounds = line_page_bounds,
   svg_for_page = svg_for_page,
+  readable_error = readable_error,
   path = nil,
   svg = nil,
   svg_w = 400,
   svg_h = 0,
   zoom = 1,
   bounds = { },
+  lines = { },
   pages = 0,
   w = 0,
   h = 0,
   reserve = 0,
   note_scale = 1,
   text_scale = 1,
+  base_staff = nil,
+  base_text = nil,
   cached_index = -1,
   cached_bb = nil,
   cached_h = 0,
-  last_error = nil
+  last_error = nil,
+  font_time = 0,
+  render_time = 0
 }
 M.set_sizes = function(note, text)
   if note then
@@ -208,6 +285,53 @@ M.set_sizes = function(note, text)
     M.text_scale = text
   end
 end
+M.set_base_sizes = function(staff, text)
+  M.base_staff = staff
+  M.base_text = text
+end
+local render
+render = function(source, w)
+  if not (Exsurge) then
+    Exsurge = require("exsurge.init")
+  end
+  if not (Gabc_font) then
+    Gabc_font = require("gabc_font")
+  end
+  local started = os.clock()
+  local font = Gabc_font.load()
+  M.font_time = os.clock() - started
+  local staff_interval = M.base_staff
+  local text_size = M.base_text
+  if not (staff_interval) then
+    staff_interval = Gabc_font.BASE_STAFF_INTERVAL
+    text_size = Gabc_font.BASE_TEXT_SIZE
+    local ok, Device = pcall(require, "device")
+    if ok and Device and Device.screen then
+      staff_interval = Device.screen:scaleBySize(staff_interval)
+      text_size = Device.screen:scaleBySize(text_size)
+    end
+  end
+  started = os.clock()
+  local opts = {
+    font = font.dictionary.Regular,
+    font_family = font.family,
+    font_dictionary = font.dictionary,
+    staff_interval = staff_interval,
+    note_scale = M.note_scale,
+    text_size = text_size,
+    text_scale = M.text_scale,
+    path = M.path
+  }
+  if source:match("nabc%-lines%s*:%s*[1-9]") then
+    opts.nabcFont = "gregall"
+  end
+  local ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
+  if not (ok) then
+    return nil, nil, tostring(svg)
+  end
+  M.render_time = os.clock() - started
+  return svg, lines, nil
+end
 M.open = function(path, w, h, reserve)
   M.path = path
   M.w = w
@@ -215,28 +339,29 @@ M.open = function(path, w, h, reserve)
   M.reserve = reserve or 0
   local f = io.open(path, "rb")
   if not (f) then
-    M.last_error = "cannot read " .. tostring(path)
+    M.last_error = "impossible de lire " .. tostring(path)
     return nil, M.last_error
   end
   local source = f:read("*a")
   f:close()
-  if not (Exsurge) then
-    Exsurge = require("exsurge.init")
-  end
-  local ok, svg = pcall(Exsurge.render_svg, source, w, {
-    font = "Fake",
-    note_scale = M.note_scale,
-    text_scale = M.text_scale,
-    path = path
-  })
-  if not (ok) then
-    M.last_error = tostring(svg)
+  local svg, lines, err = render(source, w)
+  if not (svg) then
+    M.last_error = readable_error(err)
     return nil, M.last_error
   end
   M.svg = svg
+  M.lines = lines or { }
   M.svg_w, M.svg_h = parse_size(svg)
   M.zoom = w / M.svg_w
-  M.bounds = page_bounds(svg, w, h, M.reserve)
+  if M.zoom <= 0 then
+    M.zoom = 0.01
+  end
+  local capacity = (h - M.reserve) / M.zoom
+  if #M.lines > 0 then
+    M.bounds = line_page_bounds(M.lines, M.svg_h, capacity)
+  else
+    M.bounds = page_bounds(svg, w, h, M.reserve)
+  end
   M.pages = #M.bounds
   M.cached_index = -1
   M.last_error = nil
@@ -257,7 +382,7 @@ M.page = function(index, w, h)
   end
   local bounds = M.bounds[index + 1]
   if not (bounds) then
-    return nil, "page out of range"
+    return nil, "page hors limites"
   end
   local y0, y1 = bounds[1], bounds[2]
   local piece = svg_for_page(M.svg, y0, y1)
@@ -302,6 +427,7 @@ M.close = function()
   M.path = nil
   M.pages = 0
   M.bounds = { }
+  M.lines = { }
   return true
 end
 M.version = function()

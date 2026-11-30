@@ -587,16 +587,18 @@ GabcHeader = oop.extend(nil, {
           end
         else
           local cm = R.exec_at(headerCommentRegex, line, 0)
-          if cm and not R.test(headerEndLineRegex, line) then
-            local m2 = matchHeaderLine(js.slice16(line, 1))
-            if m2 then
-              local key = camelCaseKey(m2[1])
-              self.cValues[m2[1]] = m2[2]
-              if key ~= m2[1] then
-                self.cValues[key] = m2[2]
+          if cm then
+            if not (R.test(headerEndLineRegex, line)) then
+              local m2 = matchHeaderLine(js.slice16(line, 1))
+              if m2 then
+                local key = camelCaseKey(m2[1])
+                self.cValues[m2[1]] = m2[2]
+                if key ~= m2[1] then
+                  self.cValues[key] = m2[2]
+                end
+              else
+                self.comments[i] = line
               end
-            else
-              self.comments[i] = line
             end
           end
         end
