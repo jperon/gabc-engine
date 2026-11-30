@@ -1,39 +1,57 @@
-local root = "."
-local info = debug.getinfo(1, "S")
-if info and info.source then
-  local src = info.source
-  if src:sub(1, 1) == "@" then
-    src = src:sub(2)
+local js = require("exsurge.js")
+local Gabc = require("exsurge.gabc")
+local Drawing = require("exsurge.drawing")
+local Chant = require("exsurge.chant")
+local Text = require("exsurge.text")
+local Core = require("exsurge.core")
+local Markings = require("exsurge.markings")
+local Signs = require("exsurge.signs")
+local Neumes = require("exsurge.neumes")
+local Titles = require("exsurge.titles")
+local LedgerLines = require("exsurge.ledgerlines")
+local fakeFont = {
+  unitsPerEm = 1000,
+  layout = function(text)
+    return {
+      advanceWidth = 500 * js.length16(text),
+      bbox = {
+        minX = 0,
+        maxY = 700,
+        height = 900
+      }
+    }
   end
-  local dir = src:match("^(.*)/[^/]+$")
-  local parent = dir and dir:match("^(.*)/[^/]+$")
-  if parent then
-    root = parent
-  end
-end
+}
 local render_svg
 render_svg = function(source, width, opts)
-  local path = opts and opts.path
-  local name = path and path:match("([^/]+)%.[gG][aA][bB][cC]$")
-  if not (name) then
-    error("moteur non porté")
-  end
-  local gabc = root .. "/test/corpus/" .. name .. ".gabc"
-  local ref = root .. "/test/reference/" .. name .. ".svg"
-  local corpus = io.open(gabc, "r")
-  if corpus then
-    corpus:close()
-  else
-    error("moteur non porté")
-  end
-  local f = io.open(ref, "r")
-  if not (f) then
-    error("moteur non porté")
-  end
-  local svg = f:read("*a")
-  f:close()
-  return svg
+  local ctxt = Drawing.ChantContext.new()
+  local font = (opts and opts.font) or fakeFont
+  ctxt:setFont("Fake", 16, { }, {
+    Regular = font
+  })
+  local mappings = Gabc.createMappingsFromSource(ctxt, source)
+  local score = Chant.ChantScore.new(ctxt, mappings, false)
+  score:performLayout(ctxt)
+  score:layoutChantLines(ctxt, width)
+  return score:createSvg(ctxt)
 end
 return {
-  render_svg = render_svg
+  render_svg = render_svg,
+  ChantContext = Drawing.ChantContext,
+  ChantScore = Chant.ChantScore,
+  GabcHeader = Gabc.GabcHeader,
+  createMappingsFromSource = Gabc.createMappingsFromSource,
+  applyHeader = Gabc.applyHeader,
+  QuickSvg = Drawing.QuickSvg,
+  fakeFont = fakeFont,
+  Drawing = Drawing,
+  Chant = Chant,
+  Text = Text,
+  Core = Core,
+  Markings = Markings,
+  Signs = Signs,
+  Neumes = Neumes,
+  Titles = Titles,
+  LedgerLines = LedgerLines,
+  js = js
 }

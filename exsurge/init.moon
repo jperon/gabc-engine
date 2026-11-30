@@ -1,38 +1,45 @@
--- PROVISOIRE. Ce module sera remplacé par le port d'exsurge en cours.
---
--- Il respecte déjà la signature d'appel utilisée par gabc_engine.moon :
---   svg = require("exsurge").render_svg(source, width, opts)
--- Tant que le port n'existe pas, il renvoie le SVG de référence du corpus
--- quand le fichier ouvert porte le nom d'un cas de test, et refuse sinon.
--- Tout appel au moteur reste isolé dans gabc_engine.moon.
+-- Public entry point of the port, matching tools/ref/svg.mjs: the fake font is
+-- the contract documented in README.md and docs/agents/port.md.
 
-root = "."
-info = debug.getinfo 1, "S"
-if info and info.source
-  src = info.source
-  src = src\sub 2 if src\sub(1, 1) == "@"
-  dir = src\match "^(.*)/[^/]+$"
-  parent = dir and dir\match "^(.*)/[^/]+$"
-  root = parent if parent
+js = require "exsurge.js"
+Gabc = require "exsurge.gabc"
+Drawing = require "exsurge.drawing"
+Chant = require "exsurge.chant"
+Text = require "exsurge.text"
+Core = require "exsurge.core"
+Markings = require "exsurge.markings"
+Signs = require "exsurge.signs"
+Neumes = require "exsurge.neumes"
+Titles = require "exsurge.titles"
+LedgerLines = require "exsurge.ledgerlines"
 
+-- The fake font: advanceWidth = 500 * UTF-16 length, bbox {0, 700, 900}.
+fakeFont =
+  unitsPerEm: 1000
+  layout: (text) ->
+    { advanceWidth: 500 * js.length16(text), bbox: { minX: 0, maxY: 700, height: 900 } }
+
+-- gabc.render_svg(source, width, opts) -> SVG string, as svg.mjs makes it.
+-- opts.font replaces the fake font (the same object contract).
 render_svg = (source, width, opts) ->
-  path = opts and opts.path
-  name = path and path\match "([^/]+)%.[gG][aA][bB][cC]$"
-  error "moteur non porté" unless name
-  gabc = root .. "/test/corpus/" .. name .. ".gabc"
-  ref = root .. "/test/reference/" .. name .. ".svg"
-  corpus = io.open gabc, "r"
-  if corpus
-    corpus\close!
-  else
-    error "moteur non porté"
-  f = io.open ref, "r"
-  unless f
-    error "moteur non porté"
-  svg = f\read "*a"
-  f\close!
-  svg
+  ctxt = Drawing.ChantContext.new!
+  font = (opts and opts.font) or fakeFont
+  ctxt\setFont "Fake", 16, {}, { Regular: font }
+  mappings = Gabc.createMappingsFromSource ctxt, source
+  score = Chant.ChantScore.new ctxt, mappings, false
+  score\performLayout ctxt
+  score\layoutChantLines ctxt, width
+  score\createSvg ctxt
 
 return {
   :render_svg
+  ChantContext: Drawing.ChantContext
+  ChantScore: Chant.ChantScore
+  GabcHeader: Gabc.GabcHeader
+  createMappingsFromSource: Gabc.createMappingsFromSource
+  applyHeader: Gabc.applyHeader
+  QuickSvg: Drawing.QuickSvg
+  :fakeFont
+  :Drawing, :Chant, :Text, :Core, :Markings, :Signs, :Neumes, :Titles, :LedgerLines
+  :js
 }

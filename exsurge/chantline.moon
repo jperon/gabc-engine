@@ -1,0 +1,1728 @@
+-- Port of Exsurge.Chant.ChantLine.ts (40a2f01).
+
+js = require "exsurge.js"
+R = require "exsurge.regex"
+oop = require "exsurge.oop"
+bit = require "bit"
+core = require "exsurge.core"
+{ :Point, :Rect } = core
+CT = require "exsurge.chantconst"
+{ :NoteShape } = CT
+D = require "exsurge.drawing"
+{ :ChantLayoutElement, :CurlyBraceVisualizer, :GlyphCode, :joinFragments, :Lyric, :LyricArray
+  :LyricType, :MarkingPositionHint, :RoundBraceVisualizer, :QuickSvg, :A, :put } = D
+C = require "exsurge.chant"
+{ :ChantLineBreak, :Note, :TextOnly } = C
+M = require "exsurge.markings"
+{ :BraceAttachment, :BracePoint, :BraceShape, :HorizontalEpisemaAlignment, :Slur, :ledgerLinePosition } = M
+S = require "exsurge.signs"
+{ :AccidentalType, :Custos, :DoubleBar, :FullBar } = S
+ledger = require "exsurge.ledgerlines"
+{ :custosLedgerLineOverhang, :hasDrawnLedgerLine, :ledgerLineOverhang } = ledger
+Glyphs = require "exsurge.glyphs"
+
+isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
+half = (n) -> math.floor n / 2
+
+-- ChantLine.ts:61
+isHiddenAccidental = (notation) ->
+  notation.isAccidental and notation.hidden and not notation\hasLyrics!
+
+-- ChantLine.ts:68
+startsWordWithLyrics = (notation) ->
+  notation\hasLyrics! and
+    (notation.lyrics[1].lyricType == LyricType.BeginningSyllable or
+     notation.lyrics[1].lyricType == LyricType.SingleSyllable)
+
+-- ChantLine.ts:78
+isClefLineBreak = (notations, index) ->
+  js.truthy(notations[index + 1].isClef) and not notations[index + 1]\hasLyrics! and
+    index + 1 < #notations - 1 and isClass(notations[index + 2], ChantLineBreak) and
+    not notations[index + 2]\hasLyrics!
+
+-- ChantLine.ts:89
+isTextOnlyBeforeDivider = (notations, index) ->
+  return false unless isClass notations[index + 1], TextOnly
+  k = index + 1
+  while k < #notations
+    return true if notations[k + 1].isDivider
+    return false unless isClass notations[k + 1], TextOnly
+    k += 1
+  false
+
+-- ChantLine.ts:106
+goesBelowLyrics = (ctxt, notations, index, startIndex) ->
+  lyrics = notations[index + 1].lyrics
+  return false if not ctxt.useExtraTextOnly or not isClass(notations[index + 1], TextOnly) or
+    not LyricArray.hasOnlyOneLyric lyrics
+  k = index - 1
+  while k >= startIndex and isClass(notations[k + 1], TextOnly) and not notations[k + 1]\hasLyrics!
+    k -= 1
+  return true if k >= startIndex and isClass notations[k + 1], TextOnly
+  lyricIndex = LyricArray.indexOfLyric lyrics
+  return true if js.length16(lyrics[lyricIndex + 1].text) > 1
+  nxt = notations[index + 2]
+  nextLyric = if nxt and isClass(nxt, TextOnly) then nxt.lyrics[lyricIndex + 1] else nil
+  js.truthy(nextLyric) and js.length16(nextLyric.text) > 0
+
+-- ChantLine.ts:126
+startsTextOnlyLine = (ctxt, notations, index) ->
+  first = index
+  while first < #notations and isClass(notations[first + 1], TextOnly) and not notations[first + 1]\hasLyrics!
+    first += 1
+  return false if first == #notations or not goesBelowLyrics(ctxt, notations, first, 0)
+  k = first + 1
+  while k < #notations and not isClass(notations[k + 1], ChantLineBreak)
+    if not isClass(notations[k + 1], TextOnly) and not isClass(notations[k + 1], Custos)
+      return false
+    k += 1
+  true
+
+-- ChantLine.ts:143
+allowsCustosBefore = (notations, index) ->
+  return false if index < #notations and isClass(notations[index + 1], Custos)
+  k = index
+  while k < #notations
+    nxt = notations[k + 1]
+    if nxt.isClef or isClass(nxt, ChantLineBreak)
+      k += 1
+      continue
+    return false if nxt.euouae and nxt.euouae.start
+    break
+  k = index
+  while k < #notations
+    if notations[k + 1].isNeume
+      return not notations[k + 1].notes[1].noCustosBefore
+    k += 1
+  true
+
+ijRegex = require("exsurge.regex").compile [==[^(i\.?)+j\.?]==], ""
+ijStarRegex = require("exsurge.regex").compile [==[^(?:[*†]|i+j\.?)$]==], ""
+
+R_test_ij = (text) -> require("exsurge.regex").test ijRegex, text
+
+-- ChantLine.ts:161
+copyBeginningLyrics = (ctxt, notation) ->
+  return nil unless isClass notation, DoubleBar
+  bar = notation
+  return nil if not bar\hasLyrics! or (#bar.lyrics == 1 and R_test_ij(bar.lyrics[1].text))
+  lyrics = {}
+  for lyric in *bar.lyrics
+    newLyric = Lyric.new ctxt, lyric.originalText, lyric.lyricType, lyric.notation, lyric.notations,
+      lyric.sourceIndex, lyric.openStyles
+    newLyric.elidesToNext = lyric.elidesToNext
+    newLyric.verseNumber = lyric.verseNumber\copy(ctxt, lyric.verseNumber.sourceIndex) if lyric.verseNumber
+    newLyric.endsVerseNumbers = lyric.endsVerseNumbers
+    lyrics[#lyrics + 1] = newLyric
+  LyricArray.alignVerseNumbers ctxt, lyrics
+  minX = 1.7976931348623157e308
+  for l in *lyrics
+    minX = math.min minX, l\leftOffset!
+  for l in *lyrics
+    l.bounds.x -= minX
+  lyrics
+
+ijRegex = require("exsurge.regex").compile [==[^(i\.?)+j\.?]==], ""
+R_test_ij = (text) -> require("exsurge.regex").test ijRegex, text
+
+-- ChantLine.ts:196
+resetNotation = (ctxt, notation) ->
+  if notation.layoutTrailingSpace != nil
+    notation.calculatedTrailingSpace = notation.layoutTrailingSpace
+  if notation.alText
+    for text in *notation.alText
+      text.bounds.y = 0
+  if notation.translationText
+    for text in *notation.translationText
+      text.bounds.y = 0
+  return unless notation\hasLyrics!
+  moved = false
+  for lyric in *notation.lyrics
+    if lyric.repeatedVerseNumber
+      lyric.repeatedVerseNumber = nil
+      moved = true
+    if lyric.needsLayout
+      lyric\recalculateMetrics ctxt
+      lyric.needsLayout = false
+      moved = true
+    else
+      lyric\resetConnector!
+    lyric.bounds.y = 0
+    lyric.lineWidth = nil if lyric.lineWidth != nil
+  notation\alignLyrics ctxt if moved
+
+-- ChantLine.ts:222
+hasBackspace = (ctxt, notation) ->
+  value = if js.is_callable(notation.trailingSpace) then notation.trailingSpace(ctxt) else notation.trailingSpace
+  value < 0
+
+-- ChantLine.ts:230
+nabcRight = (line, index, stop) ->
+  stop = index if stop == nil
+  notations = line.score.notations
+  right = -math.huge
+  i = index
+  while i >= line.notationsStartIndex
+    for nabc in *(notations[i + 1].nabcNeumes or {})
+      right = math.max right, notations[i + 1].bounds.x + nabc.bounds\right! if nabc
+    break if i <= stop and notations[i + 1].firstOfParentheses
+    i -= 1
+  right
+
+-- ChantLine.ts:251
+layoutNabcLines = (ctxt, line, notations) ->
+  voices = { {}, {} }
+  for notation in *notations
+    for nabcIndex = 1, #(notation.nabcNeumes or {})
+      nabc = notation.nabcNeumes[nabcIndex]
+      if nabc
+        voices[nabc.voice + 1][#voices[nabc.voice + 1] + 1] = { notation, nabc }
+  return if #voices[1] == 0 and #voices[2] == 0
+  interval = ctxt.staffInterval
+  high = -math.huge
+  low = math.huge
+  for notation in *notations
+    for note in *(notation.notes or {})
+      high = math.max high, note.staffPosition
+      low = math.min low, note.staffPosition
+  topLine = 2 * line.score.staffLineCount - 1
+  bounds = line.notationBounds
+  most = (nabcs, measure) ->
+    m = 0
+    for pair in *nabcs
+      m = math.max m, measure(pair[2]) * pair[2].unit
+    m
+  if #voices[1] > 0
+    baseline = -topLine * interval - D.NabcDimensions.aboveLinesRaise * interval -
+      math.max(0, high - topLine - D.NabcDimensions.aboveThreshold) * interval -
+      math.max(0, most(voices[1], (nabc) -> nabc.layout.depth) - math.max(0, (D.NabcDimensions.aboveLinesHeight - 1) * interval))
+    for pair in *voices[1]
+      pair[2]\setBaseline baseline
+    height = D.NabcDimensions.aboveLinesHeight * interval + most(voices[1], (nabc) -> nabc.layout.raised)
+    bounds\union Rect.new(0, baseline - height, 0, height)
+  if #voices[2] > 0
+    baseline = -interval + D.NabcDimensions.belowLinesHeight * interval +
+      math.max(0, 1 - low - D.NabcDimensions.belowThreshold) * interval +
+      math.max(0, most(voices[2], (nabc) -> nabc.layout.height) - math.max(0, (D.NabcDimensions.belowLinesHeight - 0.5) * interval))
+    for pair in *voices[2]
+      pair[2]\setBaseline baseline
+    bounds\union Rect.new(0, baseline, 0, most(voices[2], (nabc) -> nabc.layout.lowered))
+  for pair in *voices[1]
+    notation, nabc = pair[1], pair[2]
+    bounds\union Rect.new(notation.bounds.x + nabc.bounds.x, nabc.bounds.y, nabc.bounds.width, nabc.bounds.height)
+  for pair in *voices[2]
+    notation, nabc = pair[1], pair[2]
+    bounds\union Rect.new(notation.bounds.x + nabc.bounds.x, nabc.bounds.y, nabc.bounds.width, nabc.bounds.height)
+
+-- ChantLine.ts:332
+shrinkConnector = (ctxt, lyric, lyricLines, width) ->
+  lyric\setConnectorWidth math.max(width, (if lyricLines > 1 then ctxt.intraNeumeSpacing else ctxt.minLyricWordSpacing))
+
+-- ChantLine.ts:336
+sumCondensable = (spaces) ->
+  sum = 0
+  for space in *spaces
+    sum += space.condensable
+  sum
+
+-- ChantLine.ts:344
+ChantLine = oop.extend ChantLayoutElement, {
+  init: (self, score) ->
+    ChantLayoutElement.init self
+    self.score = score
+    self.notationsStartIndex = 0
+    self.numNotationsOnLine = 0
+    self.notationBounds = nil
+    self.staffLeft = 0
+    self.staffRight = 0
+    self.textLeft = 0
+    self.isFirstLine = false
+    self.startingClef = nil
+    self.custos = nil
+    self.clefLineBreak = nil
+    self.justify = true
+    self.ledgerLines = {}
+    self.braces = {}
+    self.slurs = {}
+    self.nextLine = nil
+    self.previousLine = nil
+    self.lyricLineHeight = 0
+    self.lyricLineBaseline = 0
+    self.numLyricLines = 0
+    self.spaceAfterNotations = 0
+    self.spaceBetweenTextTracks = 0
+    self.lastLyrics = {}
+    self.lyricRows = {}
+    self.extraTextOnlyIndex = nil
+    self.extraTextOnlyLyricIndex = 0
+
+  staffSpaces: (self) -> self.score.staffLineCount - 1
+
+  -- ChantLine.ts:476
+  performLayout: (self, ctxt) ->
+    staffSpaces = self.score.staffLineCount - 1
+    staffLineCount = self.score.staffLineCount
+    self.notationBounds = Rect.new self.staffLeft,
+      -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval,
+      self.staffRight - self.staffLeft,
+      (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval
+    notations = self.score.notations
+    lastNeumeIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
+    lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+    self.notationBounds\union self.startingClef.bounds
+    self.lyricLineHeight = ctxt.textStyles.lyric.size * (ctxt.textStyles.lyric.lineHeight or 1.1)
+    self.lyricLineBaseline = 0
+    self.numLyricLines = 0
+    self.altLineHeight = 0
+    self.altLineBaseline = 0
+    self.numAltLines = 0
+    self.translationLineHeight = ctxt.textStyles.translation.size * (ctxt.textStyles.translation.lineHeight or 1.1)
+    self.translationLineBaseline = 0
+    self.numTranslationLines = 0
+    aboveLinesLineHeight = ctxt.textStyles.al.size * (ctxt.textStyles.al.lineHeight or 1.1)
+    usedLyricLines = {}
+    for i = self.notationsStartIndex, lastNeumeIndex - 1
+      notation = notations[i + 1]
+      if notation.bounds.height != 0 or notation.bounds.width != 0
+        self.notationBounds\union notation.bounds
+      for j = 1, #notation.lyrics
+        lyric = notation.lyrics[j]
+        if not lyric.text and not lyric.verseNumber and not lyric.verseNumberInEffect
+          continue
+        usedLyricLines[j] = true
+        self.lyricLineBaseline = math.max self.lyricLineBaseline, lyric.origin.y
+      if notation.alText and self.numAltLines < #notation.alText
+        if notation.alText[1].bounds.height > self.altLineHeight
+          self.altLineHeight = notation.alText[1].bounds.height
+        self.altLineBaseline = math.max self.altLineBaseline, notation.alText[1].origin.y
+        self.numAltLines = math.max self.numAltLines, #notation.alText
+      if notation.translationText and notation.translationText[1] and notation.translationText[1].text
+        self.translationLineBaseline = math.max self.translationLineBaseline, notation.translationText[1].origin.y
+        self.numTranslationLines = math.max self.numTranslationLines, #notation.translationText
+    self.lyricRows = {}
+    for j = 1, #usedLyricLines
+      self.lyricRows[j] = self.numLyricLines
+      self.numLyricLines += 1 if usedLyricLines[j]
+    self.notationBounds\union self.custos.bounds if self.custos
+    for brace in *self.braces
+      self.notationBounds\union brace.bounds
+    for slur in *self.slurs
+      self.notationBounds\union slur.bounds
+    nabcNotations = {}
+    for i = self.notationsStartIndex, lastNeumeIndex - 1
+      nabcNotations[#nabcNotations + 1] = notations[i + 1]
+    layoutNabcLines ctxt, self, nabcNotations
+    notationBoundsOffset = self.notationBounds\bottom! + ctxt.minSpaceBelowStaff * ctxt.staffInterval
+    self.lyricLineBaseline += notationBoundsOffset
+    self.translationLineBaseline += notationBoundsOffset
+    self.altLineBaseline += self.notationBounds.y - self.altLineHeight - ctxt.staffInterval * 0.5
+    for i = self.notationsStartIndex, lastNeumeIndex - 1
+      notation = notations[i + 1]
+      for j = 1, #notation.lyrics
+        notation.lyrics[j].bounds.y = self\lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
+      offset = self\lyricRow(#notation.lyrics) * self.lyricLineHeight
+      if notation.translationText
+        for j = 1, #notation.translationText
+          notation.translationText[j].bounds.y = offset + self.translationLineBaseline
+          offset += self.translationLineHeight
+      if notation.alText
+        offset = 0
+        for j = 1, #notation.alText
+          notation.alText[j].bounds.y = offset + self.altLineBaseline
+          offset -= aboveLinesLineHeight
+    self.extraTextOnlyHeight = 0
+    if ctxt.useExtraTextOnly
+      extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
+      if self.extraTextOnlyIndex == nil
+        lastNotation = notations[lastNeumeIndex] or {}
+        lastNotation = notations[lastNeumeIndex - 1] or {} if isClass(lastNotation, ChantLineBreak)
+        if isClass(lastNotation, TextOnly) and #lastNotation.lyrics == 1 and
+            lastNotation.lyrics[1].bounds.height > self.lyricLineHeight
+          self.extraTextOnlyHeight = self.lyricLineHeight
+      else
+        xOffset = 0
+        lyricLines = self.numLyricLines
+        for i = self.notationsStartIndex, self.extraTextOnlyIndex - 1
+          for j = 1, #notations[i + 1].lyrics
+            lyric = notations[i + 1].lyrics[j]
+            if lyric.text
+              lyricLines = math.max lyricLines, self\lyricRow(j - 1) + lyric.numLines
+        offset = (lyricLines - 1) * self.lyricLineHeight
+        offset += self.numTranslationLines * self.translationLineHeight
+        extraLines = lyricLines - self.numLyricLines
+        for i = self.extraTextOnlyIndex, lastIndex - 1
+          notation = notations[i + 1]
+          lyric = notation.lyrics[extraTextOnlyLyricIndex + 1]
+          continue unless lyric
+          if lyric.lineWidth
+            xOffset = self.staffRight - lyric.lineWidth
+            offset += self.lyricLineHeight
+            extraLines += 1
+          extraLines += lyric.numLines - 1
+          lyric.bounds.y = offset + self.lyricLineBaseline
+          notation.bounds.x += xOffset
+          offset += (lyric.numLines - 1) * self.lyricLineHeight
+        self.extraTextOnlyHeight = self.lyricLineHeight * extraLines
+    if self.startingClef\hasLyrics!
+      for j = 1, #self.startingClef.lyrics
+        self.startingClef.lyrics[j].bounds.y = self\lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
+    if self.isFirstLine
+      dropCap = if self.score\dropCapOnFirstLine(ctxt) then self.score.dropCap else nil
+      if self.score.annotation != nil
+        self.score.annotation.bounds.x = self.staffLeft / 2
+        self.score.annotation.bounds.y = -ctxt.staffInterval * (staffLineCount * 2 - 1)
+        if dropCap != nil
+          self.score.annotation.bounds.y = self.score\annotationTop ctxt, self.lyricLineBaseline, true
+          if self.score.annotation.bounds.y < self.notationBounds.y
+            self.notationBounds.height += self.notationBounds.y - self.score.annotation.bounds.y
+            self.notationBounds.y = self.score.annotation.bounds.y
+        self.score.annotation.bounds.y += self.score.annotation.origin.y
+      if dropCap != nil
+        dropCap.bounds.x = self.staffLeft / 2
+        dropCap.bounds.y = self.lyricLineBaseline - dropCap.origin.y
+        self.notationBounds\union dropCap.bounds
+        dropCap.bounds.y = self.lyricLineBaseline
+    if self.numLyricLines > 0
+      lyricAndTextRect = Rect.new 0, notationBoundsOffset, 0,
+        self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight +
+          self.translationLineHeight * self.numTranslationLines
+      self.notationBounds\union lyricAndTextRect
+    if self.numAltLines > 0
+      altLineTextRect = Rect.new 0,
+        self.notationBounds.y - self.altLineHeight - 0.5 * ctxt.staffInterval - aboveLinesLineHeight * (self.numAltLines - 1),
+        0, aboveLinesLineHeight * self.numAltLines
+      self.notationBounds\union altLineTextRect
+    self.notationBounds\union Rect.new(0, -ctxt.staffInterval, 0,
+      (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval)
+    for i = self.notationsStartIndex, lastIndex - 1
+      for lyric in *notations[i + 1].lyrics
+        if lyric and js.truthy(lyric.protrusionWidth)
+          self.notationBounds\union Rect.new(lyric\getRight!, self.notationBounds.y, 0, 0)
+    totalHeight = self.notationBounds.height
+    self.bounds.x = 0
+    self.bounds.y = self.notationBounds.y
+    self.bounds.width = self.notationBounds\right!
+    self.bounds.height = totalHeight
+    self.origin = Point.new self.staffLeft, -self.notationBounds.y
+
+  -- ChantLine.ts:749
+  reach: (self, top, bottom) ->
+    bounds = self.notationBounds
+    above = math.max 0, bounds.y - top
+    below = math.max 0, bottom - bounds\bottom!
+    bounds\union Rect.new(bounds.x, bounds.y - above, 0, bounds.height + above + below)
+    self.bounds.height = bounds.height
+    self.origin.y = -bounds.y
+    { :above, :below }
+
+  -- ChantLine.ts:991
+  createSvgFragment: (self, ctxt, top, cacheKey) ->
+    top = 0 if top == nil
+    cache = self.svgFragmentCache
+    inner = nil
+    if cacheKey != nil and cache and cache.key == cacheKey
+      inner = cache.inner
+    else
+      inner = self\createInnerSvgFragment ctxt
+    self.svgFragmentCache = { key: cacheKey, inner: inner } if cacheKey != nil
+    QuickSvg.createFragment "g",
+      A("class", "chantLine", "transform", "translate(" .. js.numstr(self.bounds.x) .. "," .. js.numstr(self.bounds.y - top) .. ")",
+        "element-index", self.elementIndex),
+      inner
+
+  -- ChantLine.ts:1000
+  createInnerSvgFragment: (self, ctxt) ->
+    inner = {}
+    x1 = self.staffLeft
+    x2 = self.staffRight
+    staffSpaces = self.score.staffLineCount - 1
+    if ctxt.editable
+      inner[#inner + 1] = QuickSvg.createFragment "rect",
+        A("x", x1, "y", ctxt.staffInterval * (self.score.staffLineCount * -2 + 1),
+          "width", x2 - x1, "height", ctxt.staffInterval * 2 * staffSpaces, "fill", "none")
+    staffLines = {}
+    i = self.score.staffLineCount * -2 + 1
+    while i < 0
+      staffLines[#staffLines + 1] = QuickSvg.createFragment "line",
+        A("x1", x1, "y1", ctxt.staffInterval * i, "x2", x2, "y2", ctxt.staffInterval * i,
+          "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "staffLine")
+      i += 2
+    inner[#inner + 1] = QuickSvg.createFragment "g", A("class", "staffLines"), table.concat(staffLines)
+    cursor = self\layoutInsertionCursor ctxt
+    inner[#inner + 1] = cursor\createSvgFragment(ctxt) if cursor
+    for ledgerLine in *self.ledgerLines
+      y = ctxt\calculateHeightFromStaffPosition ledgerLine.staffPosition
+      inner[#inner + 1] = QuickSvg.createFragment "line",
+        A("x1", ledgerLine.x1, "y1", y, "x2", ledgerLine.x2, "y2", y,
+          "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "ledgerLine")
+    for brace in *self.braces
+      inner[#inner + 1] = brace\createSvgFragment ctxt
+    for slur in *self.slurs
+      inner[#inner + 1] = slur\createSvgFragment ctxt
+    if self.isFirstLine
+      inner[#inner + 1] = self.score.dropCap\createSvgFragment(ctxt) if self.score.dropCap != nil
+      if self.score.annotation != nil and (not ctxt.mergeAnnotationWithTextLeft or self.score.dropCap)
+        if self.score.annotation.annotations
+          for annotation in *self.score.annotation.annotations
+            inner[#inner + 1] = annotation\createSvgFragment ctxt
+        else
+          inner[#inner + 1] = self.score.annotation\createSvgFragment ctxt
+    inner[#inner + 1] = self.startingClef\createSvgFragment ctxt
+    notations = self.score.notations
+    lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+    for i = self.notationsStartIndex, lastIndex - 1
+      if notations[i + 1] != self.custos
+        inner[#inner + 1] = notations[i + 1]\createSvgFragment ctxt
+    inner[#inner + 1] = self.custos\createSvgFragment(ctxt) if self.custos
+    table.concat inner
+
+  -- ChantLine.ts:760
+  layoutInsertionCursor: (self, ctxt) ->
+    if self.insertionCursor
+      self.insertionCursor\performLayout ctxt
+      element = self.score.insertionElement
+      trailing = if element.trailingSpace and element.calculatedTrailingSpace then element.calculatedTrailingSpace else 0
+      self.insertionCursor.bounds.x = element.bounds\right! + trailing / 2 - self.insertionCursor.origin.x
+    self.insertionCursor
+
+  -- ChantLine.ts:1004
+  buildFromChantNotationIndex: (self, ctxt, newElementStart, width, lineIndex) ->
+    lineIndex = if lineIndex == nil then (if newElementStart != 0 then #self.score.lines else 0) else lineIndex
+    notations = self.score.notations
+    beginningLyrics = nil
+    prev = nil
+    prevNeume = nil
+    prevLyrics = {}
+    condensableSpaces = { sum: 0 }
+    self.notationsStartIndex = newElementStart
+    self.numNotationsOnLine = 0
+    self.clefLineBreak = nil
+    self.svgFragmentCache = nil
+    self.paddingLeft = 0
+    self.extraTextOnlyIndex = nil
+    self.extraTextOnlyLyricIndex = 0
+    extent = self.score\lineExtent ctxt, lineIndex, width
+    self.staffLeft = extent.left
+    self.staffRight = extent.right
+    self.textLeft = extent.textLeft
+    self.isFirstLine = lineIndex == 0
+    if self.isFirstLine
+      if self.score.dropCap
+        self.paddingLeft = (self.staffLeft - self.score.dropCap.bounds.width) / 2
+    else
+      prev = notations[newElementStart]
+      beginningLyrics = copyBeginningLyrics ctxt, prev
+      if beginningLyrics
+        for lyric in *prev.lyrics
+          lyric.bounds.y = 9007199254740991
+    startsWithClefChange = js.truthy(#notations > 0 and notations[newElementStart + 1].isClef)
+    if startsWithClefChange
+      ctxt.activeClef = notations[newElementStart + 1]
+      notations[newElementStart + 1].line = self
+      newElementStart += 1
+      self.notationsStartIndex += 1
+      previousLine = lineIndex > 0 and self.score.lines and self.score.lines[lineIndex]
+      if previousLine and previousLine.clefLineBreak and previousLine.clefLineBreak == notations[newElementStart + 1]
+        notations[newElementStart + 1].line = self
+        newElementStart += 1
+        self.notationsStartIndex += 1
+    self.startingClef = ctxt.activeClef\clone!
+    self.startingClef\performLayout ctxt
+    self.startingClef\hide ctxt if ctxt.clefVisibility != "visible" and not startsWithClefChange
+    self.startingClef.bounds.x = self.staffLeft
+    curr = self.startingClef
+    LyricArray.setNotation beginningLyrics, curr if beginningLyrics
+    rightNotationBoundary = self.staffRight - Glyphs.CustosLong.bounds.width * ctxt.glyphScaling
+    lastTranslationTextWithEndNeume = nil
+    lastNotationIndex = #notations - 1
+    LyricArray.mergeIn self.lastLyrics, curr.lyrics if curr\hasLyrics!
+    if ctxt.lastStartBrace and not ctxt.lastStartBrace.note
+      ctxt.lastStartBrace.note = self.startingClef
+    lastLyricsBeforeTextOnly = nil
+    textOnlyStartIndex = nil
+    self.furthestLaidOut = newElementStart
+    i = newElementStart
+    while i <= lastNotationIndex
+      unless isHiddenAccidental curr
+        prev = curr
+        prevNeume = curr unless isClass curr, TextOnly
+      curr = notations[i + 1]
+      if i > self.furthestLaidOut
+        self.furthestLaidOut = i
+      if width > 0 and self.numNotationsOnLine > 0 and isClefLineBreak(notations, i)
+        self.clefLineBreak = notations[i + 2]
+        self.justify = self.clefLineBreak.justify or self.extraTextOnlyIndex != nil or self\getWhitespaceOnRight(ctxt) < 0
+        self\findNeumesToJustify prevLyrics if self.justify
+        break
+      resetNotation ctxt, curr
+      self\repeatVerseNumbers ctxt, i
+      if curr.isAccidental and curr.soft
+        curr\setHidden ctxt, not self\isSoftAccidentalVisible(i)
+      elseif curr.isNeume
+        self\spaceNeumeBeforeSoftAccidental ctxt, i
+      actualRightBoundary = nil
+      if i == lastNotationIndex or isClass(curr, Custos) or
+          (isClass(prev, Custos) and curr.isDivider) or
+          (isClass(curr, ChantLineBreak) and isClass(prevNeume, Custos)) or
+          (isClass(curr, TextOnly) and isClass(prevNeume, Custos))
+        actualRightBoundary = self.staffRight
+      elseif i == lastNotationIndex - 1
+        actualRightBoundary = math.max rightNotationBoundary, self.staffRight - notations[lastNotationIndex + 1].bounds.width
+      else
+        actualRightBoundary = rightNotationBoundary
+      planned = self.plannedEnd != nil and i < self.plannedEnd
+      if planned
+        actualRightBoundary = if self.extraTextOnlyIndex == nil and goesBelowLyrics(ctxt, notations, i, self.notationsStartIndex)
+          self.staffRight
+        else
+          math.huge
+      forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and
+        not isClass(curr, Custos) and
+        not (isClass(curr, TextOnly) and curr\hasLyrics! and R.test(ijStarRegex, curr.lyrics[1].text)) and
+        lastNotationIndex - i > 1 and not prevNeume.keepWithNext and
+        prevNeume.bounds\right! >= rightNotationBoundary
+      forceBreak = forceBreak or self.plannedEnd == i or
+        (self.extraTextOnlyIndex != nil and not isClass(curr, TextOnly) and
+         not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr\hasLyrics!)
+      if isClass(curr, TextOnly) and prev == prevNeume
+        lastLyricsBeforeTextOnly = {}
+        for lyric in *self.lastLyrics
+          lastLyricsBeforeTextOnly[#lastLyricsBeforeTextOnly + 1] = lyric
+        textOnlyStartIndex = i
+      if isClass(curr, TextOnly) and notations[(textOnlyStartIndex or -1) + 1] and
+          not notations[(textOnlyStartIndex or -1) + 1]\hasLyrics!
+        textOnlyStartIndex = i
+      fitsOnLine = false
+      if isHiddenAccidental(curr) and self.plannedEnd != i
+        curr.bounds.x = prevNeume.bounds\right! + prevNeume.calculatedTrailingSpace
+        fitsOnLine = true
+      else
+        spaces = if self.extraTextOnlyIndex then { sum: 0 } else condensableSpaces
+        fitsOnLine = not forceBreak and self\positionNotationElement(ctxt, self.lastLyrics, prevNeume, curr, actualRightBoundary, spaces)
+      if not forceBreak and fitsOnLine == false and isClass(curr, ChantLineBreak) and self.extraTextOnlyIndex != nil
+        fitsOnLine = true
+      candidateForExtraTextOnlyLine = ctxt.useExtraTextOnly and isClass(curr, TextOnly) and
+        LyricArray.hasOnlyOneLyric(curr.lyrics) and (fitsOnLine == false or self.extraTextOnlyIndex != nil)
+      extraTextOnlyLyricIndex = nil
+      if candidateForExtraTextOnlyLine and self.extraTextOnlyIndex == nil
+        extraTextOnlyLyricIndex = LyricArray.indexOfLyric curr.lyrics
+        if textOnlyStartIndex == i
+          currentLyric = notations[i + 1].lyrics[extraTextOnlyLyricIndex + 1].text
+          if js.length16(currentLyric) <= 1
+            nextNotation = notations[i + 2]
+            candidateForExtraTextOnlyLine = nextNotation and isClass(nextNotation, TextOnly) and
+              nextNotation.lyrics[extraTextOnlyLyricIndex + 1] and
+              js.length16(nextNotation.lyrics[extraTextOnlyLyricIndex + 1].text) > 0
+      if planned and not forceBreak and fitsOnLine == false and not candidateForExtraTextOnlyLine
+        fitsOnLine = self\positionNotationElement ctxt, self.lastLyrics, prevNeume, curr, math.huge, condensableSpaces
+      if candidateForExtraTextOnlyLine
+        firstOnLine = nil
+        extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
+        if self.extraTextOnlyIndex == nil and #notations[(textOnlyStartIndex or -1) + 1].lyrics > 0
+          if textOnlyStartIndex == self.notationsStartIndex or not ctxt.startExtraTextOnlyFromFirst
+            textOnlyStartIndex = i
+            lastNotationWithLyrics = nil
+            k = i - 1
+            while k >= self.notationsStartIndex
+              if notations[k + 1]\hasLyrics!
+                lastNotationWithLyrics = notations[k + 1]
+                break
+              k -= 1
+            lastLyricsBeforeTextOnly = {}
+          if lastNotationWithLyrics
+            for lyric in *lastNotationWithLyrics.lyrics
+              lastLyricsBeforeTextOnly[#lastLyricsBeforeTextOnly + 1] = lyric
+          self.extraTextOnlyIndex = textOnlyStartIndex
+          extraTextOnlyLyricIndex = LyricArray.indexOfLyric curr.lyrics
+          self.extraTextOnlyLyricIndex = extraTextOnlyLyricIndex
+          self.lastLyricsBeforeTextOnly = lastLyricsBeforeTextOnly
+          self.lastLyrics = {}
+          i = textOnlyStartIndex
+          self.numNotationsOnLine = textOnlyStartIndex - self.notationsStartIndex
+          continue
+        curr.lyrics[extraTextOnlyLyricIndex + 1].lineWidth = nil
+        if not fitsOnLine or i == self.extraTextOnlyIndex
+          curr.bounds.x = self.textLeft + curr.lyrics[extraTextOnlyLyricIndex + 1].origin.x
+          lastLyricRight = if ctxt.startExtraTextOnlyFromFirst
+            LyricArray.getRight(self.lastLyrics) + (ctxt.minLyricWordSpacing or 0)
+          else
+            self.textLeft
+          curr.lyrics[extraTextOnlyLyricIndex + 1]\setMaxWidth ctxt,
+            self.staffRight - self.textLeft, self.staffRight - lastLyricRight
+          firstOnLine = curr
+        if firstOnLine
+          firstOnLine.lyrics[extraTextOnlyLyricIndex + 1].lineWidth = curr.lyrics[extraTextOnlyLyricIndex + 1]\getRight!
+      elseif fitsOnLine == false
+        overflow = { from: i, prev: prevNeume, lyrics: {}, right: -math.huge, condensableSpaces: condensableSpaces }
+        for lyric in *self.lastLyrics
+          overflow.lyrics[#overflow.lyrics + 1] = lyric
+        unless forceBreak
+          overflow.from = i + 1
+          overflow.prev = curr unless isClass curr, TextOnly
+          LyricArray.mergeIn overflow.lyrics, curr.lyrics if curr\hasLyrics!
+          overflow.right = self\reachOf curr
+        while self.plannedEnd != i and self.numNotationsOnLine > 1 and
+            (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i))
+          i -= 1
+          curr = notations[i + 1]
+          self.numNotationsOnLine -= 1
+          if self.lastLyricsBeforeTextOnly and isTextOnlyBeforeDivider(notations, i)
+            self.lastLyricsBeforeTextOnly = nil
+        countSyllables = 0
+        countNotes = 0
+        if ctxt.minSyllablesLastLine != 0 and ctxt.minNotesLastLine != 0
+          k = i + 1
+          while k < #notations and countSyllables < ctxt.minSyllablesLastLine and countNotes < ctxt.minNotesLastLine
+            notation = notations[k + 1]
+            countSyllables += 1 if notation\hasLyrics!
+            for note in *(notation.notes or {})
+              countNotes += 1 if note
+            k += 1
+        breakInArea = nil
+        j = i - 1
+        while j > self.notationsStartIndex and self.plannedEnd != i
+          cne = notations[j + 1]
+          curr = notations[j + 2]
+          if ctxt.minSyllablesLastLine != 0 and ctxt.minNotesLastLine != 0
+            countSyllables += (if curr\hasLyrics! then 1 else 0)
+            countNotes += #(curr.notes or {})
+          if cne.firstWithNoWidth
+            self.numNotationsOnLine -= 1
+            j -= 1
+            continue
+          if lastTranslationTextWithEndNeume
+            self.numNotationsOnLine -= 1
+            lastTranslationTextWithEndNeume = nil if cne == lastTranslationTextWithEndNeume
+            j -= 1
+            continue
+          if curr and curr.notes and (curr.notes[1].shape == NoteShape.Quilisma or curr.notes[1].shape == NoteShape.Inclinatum)
+            self.numNotationsOnLine -= 1
+            j -= 1
+            continue
+          if countSyllables < ctxt.minSyllablesLastLine and countNotes < ctxt.minNotesLastLine
+            self.numNotationsOnLine -= 1
+            j -= 1
+            continue
+          if cne.keepWithNext == true
+            if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and
+                (not self\keepsInArea(j) or self\isOverlongArea(ctxt, j, overflow))
+              self.maxNumNotationsOnLine = self.numNotationsOnLine
+            self.numNotationsOnLine -= 1
+          elseif self\keepsInArea j
+            breakInArea = self.numNotationsOnLine if breakInArea == nil
+            if not self.maxNumNotationsOnLine and self\isOverlongArea(ctxt, j, overflow)
+              self.maxNumNotationsOnLine = self.numNotationsOnLine
+            self.numNotationsOnLine -= 1
+          else
+            break
+          j -= 1
+        if j == self.notationsStartIndex and breakInArea != nil
+          self.numNotationsOnLine = breakInArea
+        if self.extraTextOnlyIndex and (self.notationsStartIndex + self.numNotationsOnLine) <= self.extraTextOnlyIndex
+          self.extraTextOnlyIndex = nil
+        if self.numNotationsOnLine == 0
+          self.numNotationsOnLine = 1
+        curr = self\findNeumesToJustify prevLyrics
+        self.lastLyrics = prevLyrics
+        if self.maxNumNotationsOnLine
+          extraSpace = self\getWhitespaceOnRight ctxt
+          if extraSpace / #self.toJustify > ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+            subset = {}
+            for k = self.notationsStartIndex + self.numNotationsOnLine, self.notationsStartIndex + self.maxNumNotationsOnLine - 1
+              subset[#subset + 1] = notations[k + 1]
+            LyricArray.mergeInArray prevLyrics, subset
+            self.numNotationsOnLine = self.maxNumNotationsOnLine
+            self.maxNumNotationsOnLine = nil
+        nextIndex = (if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex) + 1
+        nextNotation = self.score.notations[nextIndex]
+        if nextNotation and startsWordWithLyrics(nextNotation) and (self.custos or self\wantsEolCustos(ctxt))
+          -- (a null slot, as JS push(undefined) makes, when there is no custos)
+          self.toJustify[#self.toJustify + 1] = if self.custos then self.custos else false
+        if j - 1 >= self.notationsStartIndex and notations[j + 1].isDivider and isClass(notations[j], Custos)
+          prevOnLine = if j - 2 >= self.notationsStartIndex then notations[j - 1] else self.startingClef
+          prevLyrics = {}
+          k = j - 2
+          while k >= self.notationsStartIndex
+            if notations[k + 1]\hasLyrics!
+              LyricArray.mergeIn prevLyrics, notations[k + 1].lyrics
+              break
+            k -= 1
+          if k < self.notationsStartIndex and self.startingClef\hasLyrics!
+            LyricArray.mergeIn prevLyrics, self.startingClef.lyrics
+          condensableSpaces.sum -= table.remove(condensableSpaces).condensable
+          condensableSpaces.sum -= table.remove(condensableSpaces).condensable
+          self\positionNotationElement ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces
+          self.custos = notations[j]
+          self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+        break
+      LyricArray.mergeIn self.lastLyrics, curr.lyrics if curr\hasLyrics!
+      if lastTranslationTextWithEndNeume and curr == lastTranslationTextWithEndNeume.translationText[1].endNeume
+        lastTranslationTextWithEndNeume = nil
+      elseif curr.translationText and #curr.translationText > 0 and curr.translationText[1].endNeume
+        lastTranslationTextWithEndNeume = curr
+      curr.line = self
+      self.numNotationsOnLine += 1
+      ctxt.activeClef = curr if curr.isClef
+      if isClass(curr, ChantLineBreak) and width > 0
+        self.justify = curr.justify or self.extraTextOnlyIndex != nil or self\getWhitespaceOnRight(ctxt) < 0
+        self\findNeumesToJustify prevLyrics if self.justify
+        break
+      if isClass curr, Custos
+        self.custos = curr
+      elseif curr.isNeume
+        self.custos = nil
+      i += 1
+    lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
+    last = notations[lastIndex + 1] or {}
+    while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly))
+      lastIndex -= 1
+      last = notations[lastIndex + 1]
+    isLastLine = self.notationsStartIndex + self.numNotationsOnLine == #notations
+    if (self.justify and self.extraTextOnlyIndex != nil) or (width > 0 and isLastLine)
+      self\findNeumesToJustify prevLyrics unless self.toJustify
+      self.justify = (not isLastLine or last.isDivider) and
+        self\getWhitespaceOnRight(ctxt) / (#(self.toJustify or {}) or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    if not self.custos and self\wantsEolCustos(ctxt)
+      k = self.notationsStartIndex + self.numNotationsOnLine
+      while k < #notations
+        notation = notations[k + 1]
+        if notation.isNeume
+          self.custos = Custos.new true
+          ctxt.currNotationIndex = k - 1
+          self.custos\performLayout ctxt
+          if self.justify
+            self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+          else
+            self.custos.bounds.x = self\notationRight(prevNeume) + prevNeume.calculatedTrailingSpace
+          break
+        k += 1
+    if self.lastLyricsBeforeTextOnly
+      self.lastLyrics = self.lastLyricsBeforeTextOnly
+      self.lastLyricsBeforeTextOnly = nil
+    if width > 0
+      whitespace = self\getWhitespaceOnRight!
+      rightEdge = self.staffRight
+      rightEdge -= whitespace if whitespace < 0
+    k = 1
+    while self.lastLyrics and self.lastLyrics[k]
+      lyric = self.lastLyrics[k]
+      if lyric\allowsConnector!
+        lyric\setNeedsConnector true, 0
+        if width > 0 and ctxt.minLyricWordSpacing < ctxt.hyphenWidth
+          whitespace = rightEdge - lyric\getRight!
+          if whitespace < 0
+            shrinkConnector ctxt, lyric, #self.lastLyrics, ctxt.hyphenWidth + whitespace
+      k += 1
+    if width <= 0
+      lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
+      self.staffRight = lastNotation.bounds\right! if lastNotation
+      self.justify = false
+    self\justifyElements ctxt, self.justify, condensableSpaces
+    self\alignHiddenAccidentals!
+    self\centerDividers!
+    if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
+      lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
+      self.staffRight = lastNotation.bounds\right! if lastNotation
+    self\finishLayout ctxt
+
+  -- ChantLine.ts:1700
+  readEnd: (self, ctxt) ->
+    notations = self.score.notations
+    count = #notations
+    furthest = self.furthestLaidOut
+    endp = math.min count, furthest + 3
+    k = furthest + 1
+    while k < count and isClass(notations[k + 1], TextOnly)
+      k += 1
+    endp = math.max endp, math.min(count, k + 1)
+    k = self.notationsStartIndex + self.numNotationsOnLine
+    while k < count and not (notations[k + 1].isNeume and not notations[k + 1].hasNoWidth)
+      k += 1
+    endp = math.max endp, math.min(count, k + 1)
+    if ctxt.minSyllablesLastLine != 0 and ctxt.minNotesLastLine != 0
+      syllables = 0
+      notes = 0
+      k = furthest + 1
+      while k < count and syllables < ctxt.minSyllablesLastLine and notes < ctxt.minNotesLastLine
+        syllables += 1 if notations[k + 1]\hasLyrics!
+        notes += #(notations[k + 1].notes or {})
+        k += 1
+      endp = math.max endp, k
+    endp
+}
+
+-- ChantLine.ts:1728
+ChantLine.centerDividers = (self) ->
+  lastIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
+  for i = self.notationsStartIndex, lastIndex - 1
+    curr = self.score.notations[i + 1]
+    if curr and curr.isDivider
+      prev = if i > self.notationsStartIndex then self.score.notations[i] else self.startingClef
+      nxt = if i + 1 == lastIndex then self.custos else self.score.notations[i + 2]
+      if prev == nxt and nxt == self.custos
+        prev = if i - 2 >= self.notationsStartIndex then self.score.notations[i - 1] else self.startingClef
+        nxt.bounds.x = self.staffRight - nxt.bounds.width
+      if prev and nxt
+        oldBoundsX = curr.bounds.x
+        barWidth = curr.bounds.width
+        leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
+        rightPoint = if isClass(nxt, TextOnly) and nxt\hasLyrics! then nxt.lyrics[1]\getLeft! else nxt.bounds.x
+        if isClass prev, TextOnly
+          prevAlt = nil
+          k = i - 1
+          while k >= self.notationsStartIndex
+            unless isClass self.score.notations[k + 1], TextOnly
+              prevAlt = self.score.notations[k + 1]
+              break
+            k -= 1
+          leftPoint = if prevAlt then prevAlt.bounds\right! else 0
+        if isClass nxt, TextOnly
+          nextAlt = nil
+          endp = self.notationsStartIndex + self.numNotationsOnLine
+          k = i + 1
+          while k < endp
+            notation = self.score.notations[k + 1]
+            unless isClass(notation, TextOnly) or isClass(notation, ChantLineBreak)
+              nextAlt = notation
+              break
+            k += 1
+          nextAlt = nextAlt or self.custos
+          if nextAlt and not nextAlt.isDivider and not nextAlt\hasLyrics!
+            rightPoint = nextAlt.bounds.x
+          elseif rightPoint < curr.bounds\right!
+            rightPoint = 0
+        if js.truthy(leftPoint) and js.truthy(rightPoint)
+          curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
+        if curr\hasLyrics!
+          offset = oldBoundsX - curr.bounds.x
+          j = #curr.lyrics
+          while j >= 1
+            curr.lyrics[j].bounds.x += offset
+            curr.lyrics[j].needsLayout = true
+            j -= 1
+      elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar))
+        curr.bounds.x = self.staffRight - curr.bounds.width
+
+-- ChantLine.ts:1819
+ChantLine.isSoftAccidentalVisible = (self, index) ->
+  notations = self.score.notations
+  accidental = notations[index + 1]
+  clef = self.startingClef
+  inEffect = nil
+  i = index - 1
+  while i >= self.notationsStartIndex
+    notation = notations[i + 1]
+    if notation.isAccidental and notation.staffPosition == accidental.staffPosition
+      inEffect = notation.accidentalType
+      break
+    if notation.isClef
+      clef = notation
+      break
+    i -= 1
+  if inEffect == nil and clef.defaultAccidental and clef.defaultAccidental.staffPosition == accidental.staffPosition
+    inEffect = clef.defaultAccidental.accidentalType
+  if accidental.accidentalType == AccidentalType.Natural
+    return inEffect != nil and inEffect != AccidentalType.Natural
+  inEffect != accidental.accidentalType
+
+-- ChantLine.ts:1858
+ChantLine.spaceNeumeBeforeSoftAccidental = (self, ctxt, index) ->
+  notations = self.score.notations
+  neume = notations[index + 1]
+  accidental = notations[index + 2]
+  nxt = notations[index + 3]
+  if not accidental or not accidental.soft or accidental.firstOfParentheses or not nxt or
+      not nxt.isNeume or nxt.firstOfParentheses or
+      not (js.is_callable(neume.trailingSpace) and neume.trailingSpace.isDefault)
+    return
+  accidental\setHidden ctxt, not self\isSoftAccidentalVisible(index + 1)
+  neume.keepWithNext = accidental.hidden
+  neume.allowLineBreakBeforeNext = false
+  if accidental.hidden
+    splitSpace = 0
+    if nxt.notes[1].shape != NoteShape.Quilisma
+      splitSpace = ctxt.intraNeumeSpacing
+      neume.allowLineBreakBeforeNext = true
+    neume.calculatedTrailingSpace += splitSpace - neume.trailingSpace(ctxt)
+
+-- ChantLine.ts:1893
+ChantLine.alignHiddenAccidentals = (self) ->
+  notations = self.score.notations
+  nxt = nil
+  i = self.notationsStartIndex + self.numNotationsOnLine - 1
+  while i >= self.notationsStartIndex
+    notation = notations[i + 1]
+    if not isHiddenAccidental(notation)
+      nxt = notation
+    elseif nxt
+      notation.bounds.x = nxt.bounds.x
+    i -= 1
+
+-- ChantLine.ts:1908
+ChantLine.findNeumesToJustify = (self, prevLyrics) ->
+  self.toJustify = {}
+  prev = nil
+  curr = nil
+  nxt = nil
+  nextOrCurr = nil
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  i = self.notationsStartIndex
+  while i < lastIndex
+    prev = nextOrCurr
+    curr = self.score.notations[i + 1]
+    if curr.isAccidental
+      i += 1
+      nxt = self.score.notations[i + 1]
+    else
+      nxt = nil
+    nextOrCurr = nxt or curr
+    if curr and prev
+      if not (self.extraTextOnlyIndex != nil and i >= self.extraTextOnlyIndex and isClass(curr, TextOnly))
+        LyricArray.mergeIn prevLyrics, prev.lyrics
+        if self\canJustifyBefore(prev, curr, nextOrCurr, i, prevLyrics)
+          unless nextOrCurr == self.custos and not nextOrCurr\hasLyrics!
+            self.toJustify[#self.toJustify + 1] = curr
+    i += 1
+  LyricArray.mergeIn prevLyrics, nextOrCurr.lyrics if nextOrCurr != nil
+  nextOrCurr
+
+-- ChantLine.ts:1951
+ChantLine.canJustifyBefore = (self, prev, curr, nextOrCurr, index, prevLyrics) ->
+  return false if prev.keepWithNext == true
+  if (isClass(prev, Custos) or prev.isClef) and prev.notationIndex != nil and
+      self.score.notations[prev.notationIndex + 1] == prev and self\startsWithClefChangeAt(prev.notationIndex)
+    return false
+  hasLyrics = nextOrCurr\hasLyrics!
+  if not curr.isDivider and #prevLyrics > 0 and prevLyrics[1]\allowsConnector! and hasLyrics
+    return false
+  return false if isClass nextOrCurr, ChantLineBreak
+  return false if index == 0 and self.score.useDropCap and hasLyrics
+  true
+
+-- ChantLine.ts:1983
+ChantLine.getWhitespaceOnRight = (self, ctxt) ->
+  notations = self.score.notations
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  last = notations[lastIndex]
+  if self.extraTextOnlyIndex != nil and isClass(last, TextOnly)
+    lastIndex = self.extraTextOnlyIndex
+    last = notations[lastIndex]
+  lastRightNeume = if last then self\notationRight(last) + last.calculatedTrailingSpace else 0
+  lastLyrics = self.lastLyricsBeforeTextOnly or self.lastLyrics
+  lastRightLyric = if #lastLyrics > 0 then LyricArray.getRight(lastLyrics, false, true) else 0
+  if self.custos
+    lastRightNeume += self.custos.bounds.width + self.custos.leadingSpace
+    if self.custos\hasLyrics!
+      lastRightLyric = LyricArray.getRight self.custos.lyrics, false, true
+  elseif ctxt and lastIndex < #notations and self\wantsEolCustos(ctxt)
+    lastRightNeume += Glyphs.CustosLong.bounds.width * ctxt.glyphScaling
+  self.staffRight - math.max(lastRightLyric, lastRightNeume)
+
+-- ChantLine.ts:2018
+ChantLine.notationRight = (self, notation) ->
+  notations = self.score.notations
+  index = notation.notationIndex
+  return notation.bounds\right! if notations[index + 1] != notation
+  stop = index
+  while stop > self.notationsStartIndex and isClass(notations[stop + 1], TextOnly)
+    stop -= 1
+  math.max notation.bounds\right!, nabcRight(self, index, stop)
+
+-- ChantLine.ts:2032
+ChantLine.keepsInArea = (self, index) ->
+  score = self.score
+  unless score.keptInAreas
+    inside = { noLineBreak: false, euouae: false }
+    score.keptInAreas = {}
+    for notation in *score.notations
+      kept = false
+      for area in *{ "noLineBreak", "euouae" }
+        boundary = notation[area]
+        inside[area] = true if boundary and boundary.start
+        kept = true if inside[area] and not (boundary and boundary.end)
+        inside[area] = false if boundary and boundary.end
+      score.keptInAreas[#score.keptInAreas + 1] = kept
+  score.keptInAreas[index + 1]
+
+-- ChantLine.ts:2063
+ChantLine.isOverlongArea = (self, ctxt, index, overflow) ->
+  notations = self.score.notations
+  startIndex = index
+  while startIndex > 0 and self\keepsInArea(startIndex - 1)
+    startIndex -= 1
+  return true if startIndex <= self.notationsStartIndex
+  if overflow.overlong == nil
+    last = index
+    while last + 1 < #notations and self\keepsInArea(last)
+      last += 1
+    spaces = { sum: 0 }
+    prev = overflow.prev
+    right = overflow.right
+    for k = overflow.from, last
+      curr = notations[k + 1]
+      resetNotation ctxt, curr
+      self\spaceNeumeBeforeSoftAccidental ctxt, k if curr.isNeume
+      if isHiddenAccidental(curr)
+        curr.bounds.x = prev.bounds\right! + prev.calculatedTrailingSpace
+        continue
+      self\positionNotationElement ctxt, overflow.lyrics, prev, curr, math.huge, spaces
+      right = math.max right, self\reachOf(curr)
+      LyricArray.mergeIn overflow.lyrics, curr.lyrics if curr\hasLyrics!
+      prev = curr unless isClass curr, TextOnly
+    self.furthestLaidOut = math.max self.furthestLaidOut, last
+    condensable = spaces.sum
+    for space in *overflow.condensableSpaces
+      if space.notation.notationIndex > startIndex
+        condensable += space.condensable
+    left = (notation) ->
+      m = notation.bounds.x
+      for lyric in *notation.lyrics
+        if lyric
+          m = math.min m, lyric\getLeft!
+      m
+    overflow.overlong = right - condensable - left(notations[startIndex + 1]) >
+      self.staffRight - left(notations[self.notationsStartIndex + 1])
+  overflow.overlong
+
+-- ChantLine.ts:2111
+ChantLine.startsWithClefChangeAt = (self, index) ->
+  notations = self.score.notations
+  isPart = (notation) -> (isClass(notation, Custos) or js.truthy(notation.isClef)) and not notation\hasLyrics!
+  return false if index < self.notationsStartIndex or not notations[index + 1] or not isPart(notations[index + 1])
+  for k = self.notationsStartIndex, index - 1
+    return false unless isPart notations[k + 1]
+  k = index
+  while k < #notations and isPart(notations[k + 1])
+    return true if notations[k + 1].isClef
+    k += 1
+  false
+
+-- ChantLine.ts:2123
+ChantLine.reachOf = (self, notation) ->
+  right = self\notationRight notation
+  if notation\hasLyrics! then math.max(right, LyricArray.getRight(notation.lyrics, false, true)) else right
+
+-- ChantLine.ts:2132
+ChantLine.wantsEolCustos = (self, ctxt) ->
+  custos = self\eolCustos ctxt
+  custos == "always" or (custos == "allowed" and
+    allowsCustosBefore(self.score.notations, self.notationsStartIndex + self.numNotationsOnLine))
+
+-- ChantLine.ts:2148
+ChantLine.eolCustos = (self, ctxt) ->
+  notations = self.score.notations
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
+  last = self.clefLineBreak or notations[lastIndex + 1]
+  if last and isClass(last, ChantLineBreak)
+    return "always" if last.custos == "force"
+    return "never" if last.custos == "none"
+  i = lastIndex
+  while i >= self.notationsStartIndex
+    if notations[i + 1].isNeume
+      notes = notations[i + 1].notes
+      return "never" if notes[#notes].noCustos
+      break
+    i -= 1
+  if ctxt.eolCustos == "manual" then "never" else "allowed"
+
+-- ChantLine.ts:2168
+ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
+  toJustify = self.toJustify or {}
+  notations = self.score.notations
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  lastNotation = notations[lastIndex]
+  extraSpaceBeforeCustos = 0
+  if self.staffRight < math.huge and self.custos and lastNotation.keepWithNext
+    extraSpaceBeforeCustos = self.custos.bounds.x - self\notationRight(lastNotation) - lastNotation.calculatedTrailingSpace
+  if extraSpaceBeforeCustos > 0
+    i = 1
+    while self.lastLyrics and self.lastLyrics[i]
+      lyric = self.lastLyrics[i]
+      if lyric\allowsConnector!
+        connectorWidth = lyric\getConnectorWidth!
+        if ctxt.minLyricWordSpacing < connectorWidth
+          shrinkConnector ctxt, lyric, #self.lastLyrics, connectorWidth - extraSpaceBeforeCustos
+      i += 1
+    self.custos.bounds.x = self\notationRight(lastNotation) + lastNotation.calculatedTrailingSpace
+  extraSpace = self\getWhitespaceOnRight!
+  if math.abs(extraSpace) < 0.5 or (extraSpace > 0 and ((doJustify and #toJustify == 0) or not doJustify))
+    return
+  self.condensableSpaces = condensableSpaces
+  offset = 0
+  increment = extraSpace / #toJustify
+  multiplier = 0
+  toJustifyIndex = 1
+  if extraSpace < 0
+    filtered = {}
+    for space in *condensableSpaces
+      filtered[#filtered + 1] = space if space.condensable > 0
+    toJustify = filtered
+    multiplier = if condensableSpaces.sum != 0 then extraSpace / condensableSpaces.sum else 0
+    increment = 0
+  nextToJustify = toJustify[toJustifyIndex]
+  toJustifyIndex += 1
+  incrementOffsetAtNextChance = false
+  curr = nil
+  prev = nil
+  for i = self.notationsStartIndex, lastIndex - 1
+    prev = curr
+    curr = notations[i + 1]
+    if self.extraTextOnlyIndex != nil and i >= self.extraTextOnlyIndex and isClass(curr, TextOnly)
+      continue
+    if multiplier == 0 and curr == self.custos
+      if curr\hasLyrics!
+        curr.bounds.x = math.min(curr.bounds.x + (self.staffRight - LyricArray.getRight(curr.lyrics)),
+          self.staffRight - curr.bounds.width)
+        offset += increment
+      else
+        curr.bounds.x = math.min(curr.bounds.x + offset, self.staffRight - curr.bounds.width)
+      continue
+    if multiplier != 0
+      if nextToJustify and nextToJustify.notation == curr
+        offset += multiplier * nextToJustify.condensable
+        nextToJustify = toJustify[toJustifyIndex]
+        toJustifyIndex += 1
+    elseif nextToJustify == curr
+      if prev.hasNoWidth
+        incrementOffsetAtNextChance = true
+      else
+        offset += increment
+      nextToJustify = toJustify[toJustifyIndex]
+      toJustifyIndex += 1
+    elseif incrementOffsetAtNextChance and not prev.hasNoWidth
+      incrementOffsetAtNextChance = false
+      offset += increment
+    curr.bounds.x += offset
+  if extraSpaceBeforeCustos > 0
+    self.custos.bounds.x = self\notationRight(lastNotation) + lastNotation.calculatedTrailingSpace
+
+-- ChantLine.ts:2288
+ChantLine.handleEndBrace = (self, ctxt, note, i) ->
+  startBrace = ctxt.lastStartBrace
+  return unless startBrace
+  k = startBrace.notationIndex
+  notations = self.score.notations
+  dy = ctxt.intraNeumeSpacing / 2
+  startNote = startBrace.note
+  y = 0
+  if startBrace.isAbove
+    y = math.min ctxt\calculateHeightFromStaffPosition(self.score.staffLineCount * 2),
+      (startNote.bounds.y - dy), (note.bounds.y - dy)
+    for idx = k, i
+      n = notations[idx + 1]
+      y = math.min y, if n then n.bounds.y - dy else y
+  else
+    y = math.max ctxt\calculateHeightFromStaffPosition(0),
+      (startNote.bounds\bottom! + dy), (note.bounds\bottom! + dy)
+    for idx = k, i
+      n = notations[idx + 1]
+      y = math.max y, if n then n.bounds\bottom! + dy else y
+  addAcuteAccent = false
+  if startBrace.shape == BraceShape.RoundBrace
+    self.braces[#self.braces + 1] = RoundBraceVisualizer.new ctxt,
+      startBrace\getAttachmentX(startNote), note.braceEnd\getAttachmentX(note), y, startBrace.isAbove
+  else
+    addAcuteAccent = true if startBrace.shape == BraceShape.AccentedCurlyBrace
+    self.braces[#self.braces + 1] = CurlyBraceVisualizer.new ctxt,
+      startBrace\getAttachmentX(startNote), note.braceEnd\getAttachmentX(note), y, startBrace.isAbove, addAcuteAccent
+  ctxt.lastStartBrace = nil
+
+-- ChantLine.ts:2346
+ChantLine.finishLayout = (self, ctxt) ->
+  self.ledgerLines = {}
+  self.slurs = {}
+  customLedgerLines = {}
+  notations = self.score.notations
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  addLedgerLine = (x1, x2, staffPosition) ->
+    x2 = math.min x2, self.staffRight
+    last = nil
+    i = #self.ledgerLines
+    while i >= 1 and not last
+      last = self.ledgerLines[i] if self.ledgerLines[i].staffPosition == staffPosition
+      i -= 1
+    if last and x1 <= last.x2 and x2 >= last.x1
+      last.x1 = math.min last.x1, x1
+      last.x2 = math.max last.x2, x2
+      return
+    if last and x1 > last.x2 and x1 - last.x2 <= ctxt.staffInterval * ctxt.minLedgerSeparation
+      halfWidth = (x1 - last.x2) / 2
+      last.x2 += halfWidth
+      x1 -= halfWidth
+    self.ledgerLines[#self.ledgerLines + 1] = { x1: x1, x2: x2, staffPosition: staffPosition }
+  processElementForLedgerLine = (line) ->
+    offsetX = line.element.neume.bounds.x
+    overhang = ctxt.staffInterval * ledgerLineOverhang
+    x1 = if line.x1 == nil then line.element.bounds.x else line.x1
+    x2 = if line.x2 == nil then line.endElem.bounds\right! else line.x2
+    addLedgerLine offsetX + x1 - overhang, offsetX + x2 + overhang, line.staffPosition
+  processSignForLedgerLine = (notation) ->
+    lines = {}
+    overhang = ctxt.staffInterval * ledgerLineOverhang
+    if notation.isAccidental and not notation.hidden
+      for isAbove in *{ false, true }
+        if hasDrawnLedgerLine(notation, isAbove)
+          lines[#lines + 1] = { x1: notation.bounds.x - overhang, x2: notation.bounds\right! + overhang, isAbove: isAbove }
+    elseif isClass notation, Custos
+      custosOverhang = ctxt.staffInterval * custosLedgerLineOverhang
+      isAbove = notation.staffPosition >= ledgerLinePosition(ctxt, true)
+      if isAbove or notation.staffPosition <= ledgerLinePosition(ctxt, false)
+        lines[#lines + 1] = {
+          x1: notation.bounds.x - custosOverhang
+          x2: notation.bounds\right! + (if notation == self.custos then 0 else custosOverhang)
+          isAbove: isAbove
+        }
+    elseif notation.isDivider and notation.ledgerLineExtent
+      extent = notation.ledgerLineExtent
+      lines[#lines + 1] = {
+        x1: notation.bounds.x + extent.x1 - overhang
+        x2: notation.bounds.x + extent.x2 + overhang
+        isAbove: true
+      }
+    for line in *lines
+      addLedgerLine line.x1, line.x2, ledgerLinePosition(ctxt, line.isAbove)
+  episemata = {}
+  startBrace = nil
+  positionNonLyricText = (text, neume, rightX, leftX) ->
+    leftX = 0 if leftX == nil
+    text\setMaxWidth ctxt, self.staffRight - self.textLeft
+    text.bounds.x = leftX
+    text.bounds.x = (text.bounds.x + rightX - text.bounds.width) / 2 if rightX != nil
+    beyondStaffRight = neume.bounds.x + text.bounds\right! - self.staffRight
+    text.bounds.x -= beyondStaffRight if beyondStaffRight > 0
+    if neume.bounds.x + text.bounds.x < self.textLeft
+      text.bounds.x = self.textLeft - neume.bounds.x
+  for i = self.notationsStartIndex, lastIndex - 1
+    neume = notations[i + 1]
+    if isClass neume, Custos
+      processSignForLedgerLine neume
+      continue
+    processSignForLedgerLine neume
+    if neume.alText
+      for text in *neume.alText
+        positionNonLyricText text, neume
+    if neume.translationText
+      for text in *neume.translationText
+        if text.endNeume
+          endIndex = text.endNeume.notationIndex
+          endsOnLine = nil
+          if endIndex != nil and notations[endIndex + 1] == text.endNeume
+            endsOnLine = endIndex >= i and endIndex < lastIndex
+          else
+            endsOnLine = false
+            for k = i, lastIndex - 1
+              endsOnLine = true if notations[k + 1] == text.endNeume
+          rightX = nil
+          if not endsOnLine
+            rightX = self.staffRight
+          elseif text.endNeume\hasLyrics!
+            rights = {}
+            for lyric in *text.endNeume.lyrics
+              rights[#rights + 1] = lyric.bounds\right!
+            rightX = text.endNeume.bounds.x + js.jsmax(unpack(rights))
+          else
+            rightX = text.endNeume.bounds\right!
+          rightX -= neume.bounds.x
+          positionNonLyricText text, neume, rightX
+        elseif ctxt.translationCentering == "center"
+          lyric = if neume\hasLyrics! then neume.lyrics[1] else nil
+          lyricLeft = if lyric then lyric.bounds.x else 0
+          lyricRight = if lyric then lyric.bounds.x + lyric.widthWithoutConnector else neume.bounds.width
+          positionNonLyricText text, neume, lyricRight, lyricLeft
+        else
+          positionNonLyricText text, neume
+    continue unless neume.isNeume
+    for line in *neume.ledgerLines
+      processElementForLedgerLine line
+    for j = 1, #neume.notes
+      note = neume.notes[j]
+      episemata = {} if #note.episemata == 0
+      for k = 1, #note.episemata
+        episema = note.episemata[k]
+        episema.bounds = episema.layoutBounds\clone! if episema.layoutBounds
+        spaceBetweenEpisemata = 0
+        if #episemata > 0
+          spaceBetweenEpisemata = neume.bounds.x + episema.bounds.x -
+            (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds\right!)
+        if #episemata == 0 or episemata[#episemata].positionHint != episema.positionHint or
+            episemata[#episemata].terminating == true or
+            episemata[#episemata].alignment == HorizontalEpisemaAlignment.Left or
+            episemata[#episemata].alignment == HorizontalEpisemaAlignment.Center or
+            episema.alignment == HorizontalEpisemaAlignment.Right or
+            episema.alignment == HorizontalEpisemaAlignment.Center or
+            (spaceBetweenEpisemata > ctxt.intraNeumeSpacing * 2 and note.glyphVisualizer.glyphCode != GlyphCode.None)
+          episemata = { episema }
+        else
+          newY = nil
+          if episema.positionHint == MarkingPositionHint.Below
+            newY = math.max episema.bounds.y, episemata[#episemata].bounds.y
+          else
+            newY = math.min episema.bounds.y, episemata[#episemata].bounds.y
+          if episema.bounds.y != newY
+            episema.bounds.y = newY
+          else
+            for l = 1, #episemata
+              episemata[l].bounds.y = newY
+          newWidth = neume.bounds.x + episema.bounds.x -
+            (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds.x)
+          if newWidth < 0
+            newWidth *= -1
+            episemata[#episemata].bounds.x -= newWidth
+          episemata[#episemata].bounds.width = newWidth
+          episemata[#episemata + 1] = episema
+      self\handleSlurs ctxt, note if note.slurs
+      self\handleCustomLedgerLines ctxt, note, customLedgerLines if note.customLedgerLines
+      self\handleEndBrace ctxt, note, i if note.braceEnd
+      if note.braceStart
+        ctxt.lastStartBrace = note.braceStart
+        startBrace = note.braceStart
+        startBrace.notationIndex = i
+  blockNotations = {}
+  for i = self.notationsStartIndex, lastIndex - 1
+    blockNotations[#blockNotations + 1] = notations[i + 1]
+  self\alignEpisemaBlocks blockNotations
+  iAfterLoop = lastIndex
+  if startBrace != nil
+    if self.custos
+      nextNotation = notations[lastIndex + 1]
+      nextNote = nextNotation and nextNotation.notes and nextNotation.notes[1]
+      nextNotationButOne = notations[lastIndex + 2]
+      nextNoteButOne = nextNotationButOne and nextNotationButOne.notes and nextNotationButOne.notes[1]
+      braceEnd = (nextNote and nextNote.braceEnd) or
+        (nextNotation and nextNotation.isAccidental and nextNoteButOne and nextNoteButOne.braceEnd)
+      if braceEnd
+        self.custos.braceEnd = braceEnd
+        self\handleEndBrace ctxt, self.custos, iAfterLoop
+      else
+        self.braceStart = startBrace
+        self.custos.braceEnd = BracePoint.new self.custos, startBrace.isAbove, startBrace.shape, BraceAttachment.Right
+        self\handleEndBrace ctxt, self.custos, iAfterLoop - 1
+        ctxt.lastStartBrace = BracePoint.new nil, startBrace.isAbove, startBrace.shape, BraceAttachment.Left
+        ctxt.lastStartBrace.notationIndex = iAfterLoop
+  processSignForLedgerLine self.custos if self.custos
+  openSlurs = ctxt.openSlurs or {}
+  for side in *{ "above", "below" }
+    startObj = openSlurs[side]
+    continue if not startObj or lastIndex >= #notations
+    self.slurs[#self.slurs + 1] = Slur.new ctxt, self\startX(startObj), startObj.y, self.staffRight, startObj.y, side == "above"
+    startObj.x = nil
+  openLedgerLines = ctxt.openLedgerLines or {}
+  for side in *{ "above", "below" }
+    startObj = openLedgerLines[side]
+    continue if not startObj or lastIndex >= #notations
+    customLedgerLines[#customLedgerLines + 1] = {
+      x1: self\startX(startObj), x2: self.staffRight, staffPosition: ledgerLinePosition(ctxt, side == "above")
+    }
+    startObj.x = nil
+  for line in *customLedgerLines
+    line.x1 = math.max line.x1, self.staffLeft
+    line.x2 = math.min line.x2, self.staffRight
+    self.ledgerLines[#self.ledgerLines + 1] = line
+
+-- ChantLine.ts:2664
+ChantLine.startX = (self, startObj) ->
+  if startObj.x == nil then self.startingClef.bounds\right! else startObj.x
+
+-- ChantLine.ts:2672
+ChantLine.handleCustomLedgerLines = (self, ctxt, note, customLedgerLines) ->
+  openLedgerLines = ctxt.openLedgerLines or {}
+  ctxt.openLedgerLines = openLedgerLines
+  extent = (e) -> (if e == "overhang" then ledgerLineOverhang else e) * ctxt.staffInterval
+  for line in *note.customLedgerLines
+    side = if line.isAbove then "above" else "below"
+    staffPosition = ledgerLinePosition ctxt, line.isAbove
+    x = note.neume.bounds.x + (if line.before then note.bounds.x else note.bounds\right!)
+    startObj = openLedgerLines[side]
+    if line.kind == "fixed"
+      customLedgerLines[#customLedgerLines + 1] = { x1: x - extent(line.left), x2: x + extent(line.right), staffPosition: staffPosition }
+    elseif line.kind == "start"
+      openLedgerLines[side] = { x: x - extent(line.left), right: line.right } unless startObj
+    elseif startObj
+      customLedgerLines[#customLedgerLines + 1] = { x1: self\startX(startObj), x2: x + extent(startObj.right), staffPosition: staffPosition }
+      openLedgerLines[side] = nil
+
+-- ChantLine.ts:2699
+ChantLine.alignEpisemaBlocks = (self, notations) ->
+  blocks = {}
+  blockOrder = {}
+  for notation in *notations
+    for note in *(notation.notes or {})
+      for episema in *note.episemata
+        isAbove = episema.positionHint != MarkingPositionHint.Below
+        tuning = note.episemaTuning and note.episemaTuning[if isAbove then "above" else "below"]
+        if tuning and tuning.block
+          unless blocks[tuning]
+            blocks[tuning] = {}
+            blockOrder[#blockOrder + 1] = tuning
+          blocks[tuning][#blocks[tuning] + 1] = episema
+  for tuning in *blockOrder
+    episemata = blocks[tuning]
+    y = nil
+    if episemata[1].positionHint == MarkingPositionHint.Below
+      y = -math.huge
+      for e in *episemata
+        y = math.max y, e.bounds.y
+    else
+      y = math.huge
+      for e in *episemata
+        y = math.min y, e.bounds.y
+    for e in *episemata
+      e.bounds.y = y
+
+-- ChantLine.ts:2720
+ChantLine.handleSlurs = (self, ctxt, note) ->
+  openSlurs = ctxt.openSlurs or {}
+  ctxt.openSlurs = openSlurs
+  for mark in *note.slurs
+    side = if mark.isAbove then "above" else "below"
+    point = Slur.pointOnNote ctxt, note, mark
+    startObj = openSlurs[side]
+    if mark.kind == "fixed"
+      self.slurs[#self.slurs + 1] = Slur.new ctxt, point.x, point.y,
+        point.x + mark.width * ctxt.staffInterval, point.y - mark.height * ctxt.staffInterval, mark.isAbove
+    elseif mark.kind == "start"
+      openSlurs[side] = point unless startObj
+    elseif startObj
+      y = if startObj.x == nil then point.y else startObj.y
+      self.slurs[#self.slurs + 1] = Slur.new ctxt, self\startX(startObj), y, point.x, point.y, mark.isAbove
+      openSlurs[side] = nil
+
+-- ChantLine.ts:2752
+ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNotationBoundary, condensableSpaces) ->
+  condensableSpaces = { sum: 0 } if condensableSpaces == nil
+  condensableSpaces.sum = 0 if condensableSpaces.sum == nil
+  space = { notation: curr, total: 0, condensable: 0 }
+  fixedX = false
+  if (not curr.hasNoWidth or curr.firstWithNoWidth == curr) and prev.firstWithNoWidth
+    curr.bounds.x = prev.firstWithNoWidth.bounds.x
+    fixedX = true
+  else
+    curr.bounds.x = prev.bounds\right!
+  if (isClass(curr, TextOnly) and self.extraTextOnlyIndex == nil) or
+      (not curr\hasLyrics! and prev.calculatedTrailingSpace < 0 and not hasBackspace(ctxt, prev))
+    if hasBackspace ctxt, prev
+      curr.bounds.x += prev.calculatedTrailingSpace
+    curr.calculatedTrailingSpace = if hasBackspace(ctxt, prev) then 0 else prev.calculatedTrailingSpace
+    if curr\hasLyrics!
+      curr.calculatedTrailingSpace -= curr.lyrics[1].bounds.width
+    if isClass(curr, TextOnly) and #curr.lyrics == 1
+      curr.lyrics[1]\setMaxWidth ctxt, self.staffRight,
+        self.staffRight - LyricArray.getRight(prevLyrics) - ctxt.minLyricWordSpacing
+  elseif not fixedX
+    curr.bounds.x += prev.calculatedTrailingSpace
+  if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
+    curr.bounds.x += ctxt.intraNeumeSpacing * ctxt.interVerbalMultiplier
+  startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex != nil and
+    self.score.notations[curr.notationIndex + 1] == curr and self\startsWithClefChangeAt(curr.notationIndex)
+  if curr.hasNoWidth or fixedX
+    space.total = 0
+    space.condensable = 0
+  elseif self.extraTextOnlyIndex != nil and isClass(curr, TextOnly)
+    curr.bounds.x = 0
+    space.total = 0
+    space.condensable = 0
+  else
+    space.total = curr.bounds.x - prev.bounds\right!
+    space.condensable = if hasBackspace(ctxt, prev) then 0 else space.total * ctxt.condensingTolerance
+    if curr.firstOfParentheses or curr.nabcNeumes
+      notations = self.score.notations
+      stop = if prev.notationIndex != nil and notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
+      shift = math.max 0, nabcRight(self, curr.notationIndex - 1, stop) - prev.bounds\right!
+      if ctxt.nabcAlignment == "neume"
+        for nabc in *(curr.nabcNeumes or {})
+          shift += math.max 0, (if nabc then -nabc.bounds.x else 0)
+      curr.bounds.x += shift
+      space.total += shift
+  space.condensable = 0 if startsWithClefChange
+  currRight = -> self\notationRight curr
+  clearShift = ->
+    shift = 0
+    for lyric in *curr.lyrics
+      continue unless lyric.clear
+      shift = math.max shift, prev.bounds\right! - lyric\getLeft!
+      if #prevLyrics > 0
+        shift = math.max shift, LyricArray.getRight(prevLyrics) - curr.bounds.x
+    shift
+  cleared = false
+  for lyric in *curr.lyrics
+    cleared = true if lyric.clear
+  if cleared
+    shift = clearShift!
+    curr.bounds.x += shift
+    space.total += shift
+    space.condensable = 0
+  if #prevLyrics == 0
+    maxRight = currRight! + curr.calculatedTrailingSpace
+    for i = 1, #curr.lyrics
+      currLyric = curr.lyrics[i]
+      needsConnector = currLyric\allowsConnector! and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
+      currLyric\setNeedsConnector needsConnector
+      minLeft = self.staffLeft - self.paddingLeft
+      if currLyric\getLeft! < minLeft
+        curr.bounds.x -= currLyric\getLeft! - minLeft
+      space.condensable = math.min space.condensable, currLyric\getLeft! - minLeft
+      maxRight = math.max maxRight, currLyric\getRight! - (currLyric.protrusionWidth or 0)
+    if maxRight > rightNotationBoundary + condensableSpaces.sum + space.condensable
+      return false
+    condensableSpaces[#condensableSpaces + 1] = space
+    condensableSpaces.sum += space.condensable
+    return true
+  else
+    if curr.firstOfSyllable and #prevLyrics > 0 and not curr\hasLyrics!
+      curr.bounds.x = math.max curr.bounds.x, prevLyrics[1]\getRight!
+      space.total = curr.bounds.x - prev.bounds\right!
+      space.condensable = if startsWithClefChange then 0 else space.total * ctxt.condensingTolerance
+  space.condensable = 0 if isClass curr, ChantLineBreak
+  if curr\hasLyrics! == false
+    if currRight! + curr.calculatedTrailingSpace > rightNotationBoundary + condensableSpaces.sum + space.condensable
+      return false
+    condensableSpaces[#condensableSpaces + 1] = space
+    condensableSpaces.sum += space.condensable
+    return true
+  condensed = false
+  while true
+    hasShifted = false
+    atLeastOneWithoutConnector = false
+    for i = 1, #curr.lyrics
+      continue unless curr.lyrics[i].originalText
+      prevLyricRight = 0
+      condensableSpacesSincePrevLyric = { sum: 0 }
+      condensableSpaceSincePrevLyric = nil
+      if i <= #prevLyrics and prevLyrics[i]
+        prevLyricRight = prevLyrics[i]\getRight!
+        notationI = #condensableSpaces - 1
+        while notationI >= 0 and condensableSpaces[notationI + 1].notation != prevLyrics[i].notation
+          notationI -= 1
+        if notationI >= 0
+          for k = notationI + 2, #condensableSpaces
+            condensableSpacesSincePrevLyric[#condensableSpacesSincePrevLyric + 1] = condensableSpaces[k]
+          condensableSpacesSincePrevLyric.sum = sumCondensable condensableSpacesSincePrevLyric
+        else
+          condensableSpacesSincePrevLyric.sum = 0
+        condensableSpacesSincePrevLyric.sum = 0 if cleared
+      curr.lyrics[i]\setNeedsConnector false
+      currLyricLeft = curr.lyrics[i]\getLeft!
+      unless prevLyrics[i] and prevLyrics[i]\allowsConnector!
+        extraSpace = currLyricLeft - prevLyricRight - ctxt.minLyricWordSpacing
+        if extraSpace < 0
+          shift = prevLyricRight + ctxt.minLyricWordSpacing - currLyricLeft
+          curr.bounds.x += shift
+          condensableSpaceSincePrevLyric = 0
+          hasShifted = shift > 0.5
+        else
+          condensableSpaceSincePrevLyric = extraSpace
+      else
+        if prevLyricRight + 0.1 > currLyricLeft - condensableSpacesSincePrevLyric.sum - space.condensable
+          shift = prevLyricRight - currLyricLeft
+          if shift < -0.1
+            multiplier = shift / (condensableSpacesSincePrevLyric.sum + space.condensable)
+            offset = 0
+            for s in *condensableSpacesSincePrevLyric
+              offset += multiplier * s.condensable
+              s.notation.bounds.x += offset
+          curr.bounds.x += shift
+          condensableSpaceSincePrevLyric = 0
+          atLeastOneWithoutConnector = true
+          hasShifted = shift > 0.5
+        else
+          if ctxt.minLyricWordSpacing < ctxt.hyphenWidth
+            spaceBetweenSyls = currLyricLeft - prevLyricRight
+            if spaceBetweenSyls < ctxt.hyphenWidth
+              shrinkConnector ctxt, prevLyrics[i], #prevLyrics, spaceBetweenSyls
+          prevLyrics[i]\setNeedsConnector true
+          prevLyricRight = prevLyrics[i]\getRight!
+          if prevLyricRight + 0.1 > currLyricLeft
+            shift = prevLyricRight - currLyricLeft
+            curr.bounds.x += shift
+            condensableSpaceSincePrevLyric = 0
+            hasShifted = shift > 0.5
+          else
+            condensableSpaceSincePrevLyric = currLyricLeft - prevLyricRight
+      if condensableSpaceSincePrevLyric != nil
+        if condensableSpaceSincePrevLyric < condensableSpacesSincePrevLyric.sum + space.condensable
+          multiplier = condensableSpaceSincePrevLyric / (condensableSpacesSincePrevLyric.sum + space.condensable)
+          space.condensable *= multiplier
+          if condensableSpacesSincePrevLyric.sum != 0
+            for s in *condensableSpacesSincePrevLyric
+              s.condensable *= multiplier
+            condensed = true
+    break unless #curr.lyrics > 1 and hasShifted and atLeastOneWithoutConnector
+  condensableSpaces.sum = sumCondensable(condensableSpaces) if condensed
+  curr.bounds.x += clearShift! if cleared
+  i = math.min(#curr.lyrics, #prevLyrics) - 1
+  while i >= 0
+    pLyrics = prevLyrics[i + 1]
+    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth)
+      currLyricLeft = curr.lyrics[i + 1]\getLeft!
+      prevLyricRight = pLyrics\getRight! - pLyrics.connectorWidth
+      spaceBetweenSyls = currLyricLeft - prevLyricRight
+      spaceBetweenSyls = 0 if spaceBetweenSyls >= ctxt.hyphenWidth
+      pLyrics\setConnectorWidth spaceBetweenSyls
+    i -= 1
+  if currRight! + curr.calculatedTrailingSpace < rightNotationBoundary + condensableSpaces.sum + space.condensable and
+      (rightNotationBoundary == math.huge or
+       LyricArray.getRight(curr.lyrics, true, true) <= self.staffRight + condensableSpaces.sum + space.condensable)
+    if prev.isAccidental and not prev.hidden
+      shift = curr.bounds.x - prev.bounds.width - prev.calculatedTrailingSpace - prev.bounds.x
+      prev.bounds.x += shift
+      if math.abs(shift) > 0.1
+        lastCondensable = condensableSpaces[#condensableSpaces]
+        condensableSpaces.sum -= lastCondensable.condensable
+        lastCondensable.condensable = 0
+    condensableSpaces[#condensableSpaces + 1] = space
+    condensableSpaces.sum += space.condensable
+    return true
+  false
+
+-- ChantLine.ts:3110
+ChantLine.repeatVerseNumbers = (self, ctxt, index) ->
+  notations = self.score.notations
+  notation = notations[index + 1]
+  return if not ctxt.repeatVerseNumbers or not notation\hasLyrics!
+  repeated = false
+  for lyricIndex = 1, #notation.lyrics
+    lyric = notation.lyrics[lyricIndex]
+    continue unless lyric.verseNumberInEffect and lyric.originalText
+    beforeFound = false
+    for i = self.notationsStartIndex, index - 1
+      before = notations[i + 1].lyrics[lyricIndex]
+      if before and before.originalText
+        beforeFound = true
+        break
+    continue if beforeFound
+    lyric.repeatedVerseNumber = lyric\getRepeatedVerseNumber ctxt
+    repeated = true
+  notation\alignLyrics ctxt if repeated
+
+-- ChantLine.ts:3128
+ChantLine.lyricRow = (self, index) ->
+  if index < #self.lyricRows then self.lyricRows[index + 1] else self.numLyricLines
+
+-- ChantLine.ts:3136
+ChantLine.bisectNotationAtX = (self, x, useMidpoint) ->
+  useMidpoint = true if useMidpoint == nil
+  minIndex = -1
+  maxIndex = math.min self.numNotationsOnLine, math.huge
+  curIndex = minIndex + half(maxIndex - minIndex)
+  startIndex = self.notationsStartIndex
+  length = math.max 0, math.min(self.numNotationsOnLine, #self.score.notations - startIndex)
+  notationAt = (index) ->
+    if index >= 0 and index < length then self.score.notations[startIndex + index + 1] else nil
+  while minIndex < curIndex
+    notation = notationAt curIndex
+    notationX = notation.bounds.x
+    if notationX > x then maxIndex = curIndex else minIndex = curIndex
+    curIndex = minIndex + half(maxIndex - minIndex)
+  notation = notationAt curIndex
+  if useMidpoint and notation and notation.bounds.width == 0 and curIndex + 1 < length
+    nextNotation = notationAt curIndex + 1
+    closenessToLeft = x - notation.bounds.x
+    closenessToRight = nextNotation.bounds.x - x
+    curIndex += 1 if nextNotation.bounds.width == 0 and closenessToRight < closenessToLeft
+  notationAt curIndex
+
+return {
+  :ChantLine, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
+  :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore
+  :copyBeginningLyrics, :resetNotation, :hasBackspace, :shrinkConnector, :sumCondensable
+}
