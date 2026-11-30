@@ -1,13 +1,16 @@
 -- GABC → SVG → paginated MuPDF blitbuffers.
 --
 -- Le moteur exsurge est appelé ici et nulle part ailleurs (render_svg).
--- Le SVG produit est une longue bande : on le découpe entre les lignes de
--- chant repérées par leurs groupes `class="chantLine"`, puis MuPDF rend
--- chaque tranche dans un BlitBuffer. Un seul tampon de page est conservé.
+-- Le SVG produit est gravé à la largeur réelle de l'écran (unités SVG =
+-- pixels / zoom) et le moteur fournit les bornes verticales de chaque ligne
+-- de chant, ce qui permet de couper les pages entre deux portées sans jamais
+-- trancher une ligne. MuPDF rend chaque tranche dans un BlitBuffer ; un seul
+-- tampon de page est conservé.
 
 Exsurge = nil
 Mupdf = nil
 DrawContext = nil
+Gabc_font = nil
 
 load_mupdf = ->
   unless Mupdf
@@ -29,6 +32,7 @@ parse_size = (svg) ->
   w, h
 
 -- Positions verticales des groupes de lignes de chant, en unités SVG.
+-- Conservé pour les SVG sans bornes fournies par le moteur (et les tests).
 line_positions = (svg) ->
   ys = {}
   seen = {}
@@ -82,6 +86,45 @@ page_bounds = (svg, screen_w, screen_h, reserve) ->
     start = best
   bounds
 
+-- Découpes à partir des bornes {top, bottom} de chaque ChantLine, en unités
+-- SVG. Une ligne n'est jamais coupée : la frontière tombe dans le blanc qui
+-- la sépare de la suivante (au plus tôt à sa fin, au plus tard à la hauteur
+-- disponible). Une ligne plus haute que la page déborde seule.
+line_page_bounds = (lines, svg_h, capacity) ->
+  capacity = 1 if not capacity or capacity < 1
+  svg_h = 0 if not svg_h or svg_h < 0
+  bounds = {}
+  start = 0
+  i = 1
+  guard = 0
+  while start < svg_h - 0.001 and guard < 10000
+    guard += 1
+    while i <= #lines and lines[i].bottom <= start + 0.001
+      i += 1
+    fit = nil
+    j = i
+    while j <= #lines and lines[j].bottom - start <= capacity + 0.001
+      fit = j
+      j += 1
+    cut = nil
+    if fit
+      if fit < #lines
+        cut = math.min lines[fit + 1].top, start + capacity
+        cut = math.max cut, lines[fit].bottom
+      else
+        cut = svg_h
+    else
+      line = lines[i]
+      if line
+        cut = math.max line.bottom, start + 0.001
+      else
+        cut = start + capacity
+    cut = math.min cut, svg_h
+    cut = svg_h if cut <= start
+    table.insert bounds, {start, cut}
+    start = cut
+  bounds
+
 -- Réécrit l'en-tête du SVG pour ne rendre que la tranche [y0, y1).
 svg_for_page = (svg, y0, y1) ->
   svg_w = parse_size svg
@@ -103,11 +146,30 @@ svg_for_page = (svg, y0, y1) ->
   i, j = svg\find head, 1, true
   svg\sub(1, i - 1) .. new_head .. svg\sub(j + 1)
 
+-- Message lisible : le préfixe « fichier:ligne: » et les traces Lua ne
+-- doivent pas apparaître dans le visualiseur.
+readable_error = (err) ->
+  msg = tostring err
+  msg = msg\gsub "^[^\n]-%:%d+%:%s*", ""
+  msg = msg\match "^([^\n]*)" or msg
+  if msg\match "NABC"
+    "NABC non pris en charge : seul le GABC est rendu"
+  elseif msg\match "police MuPDF introuvable"
+    "police de rendu introuvable : fonts/urw manque dans KOReader"
+  elseif msg\match "cannot read" or msg\match "impossible de lire"
+    msg
+  elseif msg\match "attempt to" or msg\match "exsurge/"
+    "GABC invalide : la syntaxe du fichier n'est pas reconnue"
+  else
+    "GABC invalide : " .. msg
+
 M = {
   :parse_size
   :line_positions
   :page_bounds
+  :line_page_bounds
   :svg_for_page
+  :readable_error
 
   path: nil
   svg: nil
@@ -115,22 +177,70 @@ M = {
   svg_h: 0
   zoom: 1
   bounds: {}
+  lines: {}
   pages: 0
   w: 0
   h: 0
   reserve: 0
   note_scale: 1
   text_scale: 1
+  base_staff: nil
+  base_text: nil
   cached_index: -1
   cached_bb: nil
   cached_h: 0
   last_error: nil
+  font_time: 0
+  render_time: 0
 }
 
 -- Facteurs transmis à exsurge : 100 % = 1.0.
 M.set_sizes = (note, text) ->
   M.note_scale = note if note
   M.text_scale = text if text
+
+-- Force les tailles de base (dp) au lieu de les déduire de l'écran : utilisé
+-- par test/perf.lua pour reproduire un écran donné sans charger Device.
+M.set_base_sizes = (staff, text) ->
+  M.base_staff = staff
+  M.base_text = text
+
+-- Le moteur grave à la largeur réelle de l'écran, avec la mesure FreeType
+-- de la police que MuPDF dessine (famille serif = Times/Nimbus Roman).
+render = (source, w) ->
+  Exsurge = require "exsurge.init" unless Exsurge
+  Gabc_font = require "gabc_font" unless Gabc_font
+  started = os.clock!
+  font = Gabc_font.load!
+  M.font_time = os.clock! - started
+  -- Tailles de référence en dp : KOReader les convertit avec
+  -- Device.screen:scaleBySize (facteur lié à la taille de l'écran, ou au DPI
+  -- s'il est forcé), pour que 100 % garde une taille physique comparable.
+  staff_interval = M.base_staff
+  text_size = M.base_text
+  unless staff_interval
+    staff_interval = Gabc_font.BASE_STAFF_INTERVAL
+    text_size = Gabc_font.BASE_TEXT_SIZE
+    ok, Device = pcall require, "device"
+    if ok and Device and Device.screen
+      staff_interval = Device.screen\scaleBySize staff_interval
+      text_size = Device.screen\scaleBySize text_size
+  started = os.clock!
+  opts = {
+    font: font.dictionary.Regular
+    font_family: font.family
+    font_dictionary: font.dictionary
+    staff_interval: staff_interval
+    note_scale: M.note_scale
+    text_size: text_size
+    text_scale: M.text_scale
+    path: M.path
+  }
+  ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
+  unless ok
+    return nil, nil, tostring svg
+  M.render_time = os.clock! - started
+  svg, lines, nil
 
 M.open = (path, w, h, reserve) ->
   -- Le tampon courant reste valide jusqu'à ce que la nouvelle page soit
@@ -142,26 +252,24 @@ M.open = (path, w, h, reserve) ->
   M.reserve = reserve or 0
   f = io.open path, "rb"
   unless f
-    M.last_error = "cannot read " .. tostring path
+    M.last_error = "impossible de lire " .. tostring path
     return nil, M.last_error
   source = f\read "*a"
   f\close!
-  -- Le répertoire du plugin est dans package.path, mais pas ses sous-dossiers :
-  -- on charge explicitement l'init du module moteur.
-  Exsurge = require "exsurge.init" unless Exsurge
-  ok, svg = pcall Exsurge.render_svg, source, w, {
-    font: "Fake"
-    note_scale: M.note_scale
-    text_scale: M.text_scale
-    path: path
-  }
-  unless ok
-    M.last_error = tostring svg
+  svg, lines, err = render source, w
+  unless svg
+    M.last_error = readable_error err
     return nil, M.last_error
   M.svg = svg
+  M.lines = lines or {}
   M.svg_w, M.svg_h = parse_size svg
   M.zoom = w / M.svg_w
-  M.bounds = page_bounds svg, w, h, M.reserve
+  M.zoom = 0.01 if M.zoom <= 0
+  capacity = (h - M.reserve) / M.zoom
+  if #M.lines > 0
+    M.bounds = line_page_bounds M.lines, M.svg_h, capacity
+  else
+    M.bounds = page_bounds svg, w, h, M.reserve
   M.pages = #M.bounds
   M.cached_index = -1
   M.last_error = nil
@@ -177,7 +285,7 @@ M.page = (index, w, h) ->
     return M.cached_bb, M.cached_h
   bounds = M.bounds[index + 1]
   unless bounds
-    return nil, "page out of range"
+    return nil, "page hors limites"
   y0, y1 = bounds[1], bounds[2]
   piece = svg_for_page M.svg, y0, y1
   Mupdf, DrawContext = load_mupdf!
@@ -214,6 +322,7 @@ M.close = ->
   M.path = nil
   M.pages = 0
   M.bounds = {}
+  M.lines = {}
   true
 
 M.version = -> "gabc viewer"

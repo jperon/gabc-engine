@@ -22,18 +22,43 @@ local fakeFont = {
     }
   end
 }
+local line_extents
+line_extents = function(score)
+  local out = { }
+  local _list_0 = score.lines
+  for _index_0 = 1, #_list_0 do
+    local line = _list_0[_index_0]
+    local nb = line.notationBounds
+    local top = line.bounds.y + (nb and nb.y or 0)
+    local height = nb and nb.height or line.bounds.height
+    out[#out + 1] = {
+      top = top,
+      bottom = top + height
+    }
+  end
+  return out
+end
 local render_svg
 render_svg = function(source, width, opts)
   local ctxt = Drawing.ChantContext.new()
-  local font = (opts and opts.font) or fakeFont
-  ctxt:setFont("Fake", 16, { }, {
+  local dictionary = opts and opts.font_dictionary
+  local font = (opts and opts.font) or (dictionary and dictionary.Regular) or fakeFont
+  local family = (opts and opts.font_family) or "Fake"
+  local text_size = (opts and opts.text_size) or 16
+  local text_scale = (opts and opts.text_scale) or 1
+  ctxt:setFont(family, text_size * text_scale, { }, dictionary or {
     Regular = font
   })
+  if opts and opts.staff_interval then
+    local note_scale = opts.note_scale or 1
+    ctxt:setGlyphScaling((opts.staff_interval * note_scale) / ctxt.glyphPunctumWidth)
+  end
   local mappings = Gabc.createMappingsFromSource(ctxt, source)
   local score = Chant.ChantScore.new(ctxt, mappings, false)
   score:performLayout(ctxt)
   score:layoutChantLines(ctxt, width)
-  return score:createSvg(ctxt)
+  local svg = score:createSvg(ctxt)
+  return svg, line_extents(score)
 end
 return {
   render_svg = render_svg,

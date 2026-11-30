@@ -1,5 +1,8 @@
 -- Public entry point of the port, matching tools/ref/svg.mjs: the fake font is
 -- the contract documented in README.md and docs/agents/port.md.
+--
+-- render_svg returns (svg, lines) where lines is a list of {top, bottom} per
+-- ChantLine, in SVG units, for pagination without cutting a staff.
 
 js = require "exsurge.js"
 Gabc = require "exsurge.gabc"
@@ -19,17 +22,45 @@ fakeFont =
   layout: (text) ->
     { advanceWidth: 500 * js.length16(text), bbox: { minX: 0, maxY: 700, height: 900 } }
 
+-- Vertical extent of each laid-out ChantLine in SVG coordinates. The line
+-- group is translated by line.bounds.y and its content starts at
+-- notationBounds.y (local), so the top is the sum of the two.
+line_extents = (score) ->
+  out = {}
+  for line in *score.lines
+    nb = line.notationBounds
+    top = line.bounds.y + (nb and nb.y or 0)
+    height = nb and nb.height or line.bounds.height
+    out[#out + 1] = { top: top, bottom: top + height }
+  out
+
 -- gabc.render_svg(source, width, opts) -> SVG string, as svg.mjs makes it.
--- opts.font replaces the fake font (the same object contract).
+-- opts:
+--   font            mesure du texte (contrat {unitsPerEm, layout})
+--   font_family     famille CSS/SVG (défaut « Fake »)
+--   font_dictionary styles Regular/Italic/Bold/BoldItalic (défaut Regular=font)
+--   text_size       taille de base, avant text_scale (défaut 16)
+--   text_scale      facteur du réglage « texte » (défaut 1)
+--   staff_interval  intervalle de portée à 100 %, en unités SVG
+--   note_scale      facteur du réglage « notes » (défaut 1)
+-- Sans opts, le rendu est exactement celui de l'oracle (police factice).
 render_svg = (source, width, opts) ->
   ctxt = Drawing.ChantContext.new!
-  font = (opts and opts.font) or fakeFont
-  ctxt\setFont "Fake", 16, {}, { Regular: font }
+  dictionary = opts and opts.font_dictionary
+  font = (opts and opts.font) or (dictionary and dictionary.Regular) or fakeFont
+  family = (opts and opts.font_family) or "Fake"
+  text_size = (opts and opts.text_size) or 16
+  text_scale = (opts and opts.text_scale) or 1
+  ctxt\setFont family, text_size * text_scale, {}, dictionary or { Regular: font }
+  if opts and opts.staff_interval
+    note_scale = opts.note_scale or 1
+    ctxt\setGlyphScaling (opts.staff_interval * note_scale) / ctxt.glyphPunctumWidth
   mappings = Gabc.createMappingsFromSource ctxt, source
   score = Chant.ChantScore.new ctxt, mappings, false
   score\performLayout ctxt
   score\layoutChantLines ctxt, width
-  score\createSvg ctxt
+  svg = score\createSvg ctxt
+  svg, line_extents score
 
 return {
   :render_svg
