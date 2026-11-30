@@ -586,6 +586,7 @@ local ChantContext = oop.extend(nil, {
     self.textMeasuringStrategy = textMeasuringStrategy
     self.getFontFilenameForProperties = getFontFilenameForProperties
     self.defs = { }
+    self.defOrder = { }
     self.makeDefs = { }
     self.textStyles = { }
     self.textColor = "#000"
@@ -1382,6 +1383,7 @@ local GlyphVisualizer = oop.extend(ChantLayoutElement, {
           end
           return attrs
         end
+        ctxt.defOrder[#ctxt.defOrder + 1] = glyphId
         local makeDef
         makeDef = function()
           ctxt.defs[glyphId] = QuickSvg.createFragment("g", getDefProps(), QuickSvg.svgFragmentForGlyph(glyph, ctxt.negativeFillColor))
