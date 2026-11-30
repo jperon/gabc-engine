@@ -540,6 +540,8 @@ ChantLine = oop.extend ChantLayoutElement, {
       ctxt.lastStartBrace.note = self.startingClef
     lastLyricsBeforeTextOnly = nil
     textOnlyStartIndex = nil
+    -- (hoisted as a var upstream: it isn't reset on each notation)
+    firstOnLine = nil
     self.furthestLaidOut = newElementStart
     i = newElementStart
     while i <= lastNotationIndex
@@ -616,7 +618,6 @@ ChantLine = oop.extend ChantLayoutElement, {
       if planned and not forceBreak and fitsOnLine == false and not candidateForExtraTextOnlyLine
         fitsOnLine = self\positionNotationElement ctxt, self.lastLyrics, prevNeume, curr, math.huge, condensableSpaces
       if candidateForExtraTextOnlyLine
-        firstOnLine = nil
         extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
         if self.extraTextOnlyIndex == nil and #notations[(textOnlyStartIndex or -1) + 1].lyrics > 0
           if textOnlyStartIndex == self.notationsStartIndex or not ctxt.startExtraTextOnlyFromFirst
@@ -799,9 +800,10 @@ ChantLine = oop.extend ChantLayoutElement, {
     if self.lastLyricsBeforeTextOnly
       self.lastLyrics = self.lastLyricsBeforeTextOnly
       self.lastLyricsBeforeTextOnly = nil
+    whitespace = nil
+    rightEdge = self.staffRight
     if width > 0
       whitespace = self\getWhitespaceOnRight!
-      rightEdge = self.staffRight
       rightEdge -= whitespace if whitespace < 0
     k = 1
     while self.lastLyrics and self.lastLyrics[k]

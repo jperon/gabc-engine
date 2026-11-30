@@ -803,6 +803,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     end
     local lastLyricsBeforeTextOnly = nil
     local textOnlyStartIndex = nil
+    local firstOnLine = nil
     self.furthestLaidOut = newElementStart
     local i = newElementStart
     while i <= lastNotationIndex do
@@ -897,7 +898,6 @@ local ChantLine = oop.extend(ChantLayoutElement, {
           fitsOnLine = self:positionNotationElement(ctxt, self.lastLyrics, prevNeume, curr, math.huge, condensableSpaces)
         end
         if candidateForExtraTextOnlyLine then
-          local firstOnLine = nil
           extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
           if self.extraTextOnlyIndex == nil and #notations[(textOnlyStartIndex or -1) + 1].lyrics > 0 then
             if textOnlyStartIndex == self.notationsStartIndex or not ctxt.startExtraTextOnlyFromFirst then
@@ -1194,9 +1194,10 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       self.lastLyrics = self.lastLyricsBeforeTextOnly
       self.lastLyricsBeforeTextOnly = nil
     end
+    local whitespace = nil
+    local rightEdge = self.staffRight
     if width > 0 then
-      local whitespace = self:getWhitespaceOnRight()
-      local rightEdge = self.staffRight
+      whitespace = self:getWhitespaceOnRight()
       if whitespace < 0 then
         rightEdge = rightEdge - whitespace
       end
@@ -1207,7 +1208,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       if lyric:allowsConnector() then
         lyric:setNeedsConnector(true, 0)
         if width > 0 and ctxt.minLyricWordSpacing < ctxt.hyphenWidth then
-          local whitespace = rightEdge - lyric:getRight()
+          whitespace = rightEdge - lyric:getRight()
           if whitespace < 0 then
             shrinkConnector(ctxt, lyric, #self.lastLyrics, ctxt.hyphenWidth + whitespace)
           end
