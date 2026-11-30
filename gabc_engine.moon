@@ -151,14 +151,15 @@ svg_for_page = (svg, y0, y1) ->
 readable_error = (err) ->
   msg = tostring err
   msg = msg\gsub "^[^\n]-%:%d+%:%s*", ""
-  msg = msg\match "^([^\n]*)" or msg
+  first = msg\match "^([^\n]*)"
+  msg = first or msg
   if msg\match "NABC"
     "NABC non pris en charge : seul le GABC est rendu"
   elseif msg\match "police MuPDF introuvable"
     "police de rendu introuvable : fonts/urw manque dans KOReader"
-  elseif msg\match "cannot read" or msg\match "impossible de lire"
+  elseif (msg\match "cannot read") or (msg\match "impossible de lire")
     msg
-  elseif msg\match "attempt to" or msg\match "exsurge/"
+  elseif (msg\match "attempt to") or (msg\match "exsurge/")
     "GABC invalide : la syntaxe du fichier n'est pas reconnue"
   else
     "GABC invalide : " .. msg

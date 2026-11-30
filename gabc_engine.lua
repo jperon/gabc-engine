@@ -234,14 +234,15 @@ local readable_error
 readable_error = function(err)
   local msg = tostring(err)
   msg = msg:gsub("^[^\n]-%:%d+%:%s*", "")
-  msg = msg:match("^([^\n]*)" or msg)
+  local first = msg:match("^([^\n]*)")
+  msg = first or msg
   if msg:match("NABC") then
     return "NABC non pris en charge : seul le GABC est rendu"
   elseif msg:match("police MuPDF introuvable") then
     return "police de rendu introuvable : fonts/urw manque dans KOReader"
-  elseif msg:match("cannot read" or msg:match("impossible de lire")) then
+  elseif (msg:match("cannot read")) or (msg:match("impossible de lire")) then
     return msg
-  elseif msg:match("attempt to" or msg:match("exsurge/")) then
+  elseif (msg:match("attempt to")) or (msg:match("exsurge/")) then
     return "GABC invalide : la syntaxe du fichier n'est pas reconnue"
   else
     return "GABC invalide : " .. msg
