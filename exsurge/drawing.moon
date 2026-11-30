@@ -323,8 +323,9 @@ QuickSvg.svgFragmentForGlyph = (glyph, negativeFillColor) ->
   negativeFillColor = "#fff" if negativeFillColor == nil
   src = {}
   for path in *glyph.paths
-    attrs = A "d", (path.data or nil), "fill", (if path.type == "negative" then negativeFillColor else nil)
-    src[#src + 1] = QuickSvg.createFragment (if path.data then "path" else "g"), attrs
+    hasData = js.truthy path.data
+    attrs = A "d", (if hasData then path.data else nil), "fill", (if path.type == "negative" then negativeFillColor else nil)
+    src[#src + 1] = QuickSvg.createFragment (if hasData then "path" else "g"), attrs
   table.concat src
 
 -- Exsurge.Drawing.ts:911
@@ -1038,12 +1039,14 @@ GlyphVisualizer = oop.extend ChantLayoutElement, {
     if ctxt.scaleDefs == true
       x = self.bounds.x + self.origin.x
       y = self.bounds.y + self.origin.y
+      scaleTransform = nil
       if self.scale != 1
-        put result, "transform", "scale(" .. js.numstr(self.scale) .. ")"
+        scaleTransform = "scale(" .. js.numstr(self.scale) .. ")"
         x /= self.scale
         y /= self.scale
       put result, "x", x
       put result, "y", y
+      put result, "transform", scaleTransform if scaleTransform
     else
       glyphScaling = ctxt.glyphScaling * self.scale
       put result, "x", (self.bounds.x + self.origin.x) / glyphScaling
@@ -2013,6 +2016,9 @@ Lyric = oop.extend TextElement, {
     self.centerLength = js.length16 text
     self.needsConnector = false
     self.preventConnector = false
+    self.widthWithoutConnector = 0
+    self.connectorWidth = 0
+    self.defaultConnectorWidth = 0
     self.language = nil
     self.verseNumberX = 0
     if self\allowsConnector!
@@ -2067,7 +2073,8 @@ Lyric = oop.extend TextElement, {
     self\clearConnectorWidth!
     self.bounds.width = self.widthWithoutConnector
 
-  getConnectorWidth: (self) -> self.connectorWidth or self.defaultConnectorWidth
+  getConnectorWidth: (self) ->
+    if js.truthy self.connectorWidth then self.connectorWidth else self.defaultConnectorWidth
   getLeft: (self) -> self.notation.bounds.x + self\leftOffset!
   leftOffset: (self) -> self.bounds.x + (if self\shownVerseNumber! then math.min(0, self.verseNumberX) else 0)
 
@@ -2336,6 +2343,7 @@ VerseNumber = oop.extend TextElement, {
 
 -- Drawing.ts:5218
 choralSignStaffPosition = (note, positionHint) ->
+  staffPosition = 0
   if positionHint == MarkingPositionHint.Below
     offset = -1
     staffPosition = note.staffPosition + 2 * offset

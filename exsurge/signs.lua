@@ -68,12 +68,12 @@ local Custos = oop.extend(ChantNotationElement, {
     if self.auto then
       local neume = ctxt:findNextNeume()
       if neume then
-        self.staffPosition = Custos.automaticStaffPosition(ctxt.activeClef, neume.notes[1].pitch, ctxt.staffLineCount)
+        self.staffPosition = getmetatable(self).automaticStaffPosition(ctxt.activeClef, neume.notes[1].pitch, ctxt.staffLineCount)
       else
         self.staffPosition = 2
       end
     end
-    local glyph = GlyphVisualizer.new(ctxt, Custos.getGlyphCode(self.staffPosition, ctxt.staffLineCount))
+    local glyph = GlyphVisualizer.new(ctxt, getmetatable(self).getGlyphCode(self.staffPosition, ctxt.staffLineCount))
     glyph:setStaffPosition(ctxt, self.staffPosition)
     self:addVisualizer(glyph)
     return self:finishLayout(ctxt)

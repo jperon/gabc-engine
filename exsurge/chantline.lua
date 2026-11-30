@@ -1,4 +1,5 @@
 local js = require("exsurge.js")
+local R = require("exsurge.regex")
 local oop = require("exsurge.oop")
 local bit = require("bit")
 local core = require("exsurge.core")
@@ -1093,7 +1094,11 @@ local ChantLine = oop.extend(ChantLayoutElement, {
           end)()) + 1
           local nextNotation = self.score.notations[nextIndex]
           if nextNotation and startsWordWithLyrics(nextNotation) and (self.custos or self:wantsEolCustos(ctxt)) then
-            self.toJustify[#self.toJustify + 1] = self.custos
+            if self.custos then
+              self.toJustify[#self.toJustify + 1] = self.custos
+            else
+              self.toJustify[#self.toJustify + 1] = false
+            end
           end
           if j - 1 >= self.notationsStartIndex and notations[j + 1].isDivider and isClass(notations[j], Custos) then
             local prevOnLine
@@ -1339,7 +1344,7 @@ ChantLine.centerDividers = function(self)
             rightPoint = 0
           end
         end
-        if leftPoint and rightPoint then
+        if js.truthy(leftPoint) and js.truthy(rightPoint) then
           curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
         end
         if curr:hasLyrics() then
@@ -1457,7 +1462,7 @@ ChantLine.canJustifyBefore = function(self, prev, curr, nextOrCurr, index, prevL
   if prev.keepWithNext == true then
     return false
   end
-  if (isClass(prev, Custos) or prev.isClef) and self.score.notations[prev.notationIndex + 1] == prev and self:startsWithClefChangeAt(prev.notationIndex) then
+  if (isClass(prev, Custos) or prev.isClef) and prev.notationIndex ~= nil and self.score.notations[prev.notationIndex + 1] == prev and self:startsWithClefChangeAt(prev.notationIndex) then
     return false
   end
   local hasLyrics = nextOrCurr:hasLyrics()
@@ -1988,17 +1993,13 @@ ChantLine.finishLayout = function(self, ctxt)
             if not endsOnLine then
               rightX = self.staffRight
             elseif text.endNeume:hasLyrics() then
-              rightX = text.endNeume.bounds.x + js.jsmax(((function()
-                local _accum_0 = { }
-                local _len_0 = 1
-                local _list_1 = text.endNeume.lyrics
-                for _index_1 = 1, #_list_1 do
-                  local lyric = _list_1[_index_1]
-                  _accum_0[_len_0] = lyric.bounds:right()
-                  _len_0 = _len_0 + 1
-                end
-                return _accum_0
-              end)()))
+              local rights = { }
+              local _list_1 = text.endNeume.lyrics
+              for _index_1 = 1, #_list_1 do
+                local lyric = _list_1[_index_1]
+                rights[#rights + 1] = lyric.bounds:right()
+              end
+              rightX = text.endNeume.bounds.x + js.jsmax(unpack(rights))
             else
               rightX = text.endNeume.bounds:right()
             end
@@ -2106,6 +2107,7 @@ ChantLine.finishLayout = function(self, ctxt)
     blockNotations[#blockNotations + 1] = notations[i + 1]
   end
   self:alignEpisemaBlocks(blockNotations)
+  local iAfterLoop = lastIndex
   if startBrace ~= nil then
     if self.custos then
       local nextNotation = notations[lastIndex + 1]
@@ -2115,13 +2117,13 @@ ChantLine.finishLayout = function(self, ctxt)
       local braceEnd = (nextNote and nextNote.braceEnd) or (nextNotation and nextNotation.isAccidental and nextNoteButOne and nextNoteButOne.braceEnd)
       if braceEnd then
         self.custos.braceEnd = braceEnd
-        self:handleEndBrace(ctxt, self.custos, i)
+        self:handleEndBrace(ctxt, self.custos, iAfterLoop)
       else
         self.braceStart = startBrace
         self.custos.braceEnd = BracePoint.new(self.custos, startBrace.isAbove, startBrace.shape, BraceAttachment.Right)
-        self:handleEndBrace(ctxt, self.custos, i - 1)
+        self:handleEndBrace(ctxt, self.custos, iAfterLoop - 1)
         ctxt.lastStartBrace = BracePoint.new(nil, startBrace.isAbove, startBrace.shape, BraceAttachment.Left)
-        ctxt.lastStartBrace.notationIndex = i
+        ctxt.lastStartBrace.notationIndex = iAfterLoop
       end
     end
   end
@@ -2370,7 +2372,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr) then
     curr.bounds.x = curr.bounds.x + (ctxt.intraNeumeSpacing * ctxt.interVerbalMultiplier)
   end
-  local startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and self.score.notations[curr.notationIndex + 1] == curr and self:startsWithClefChangeAt(curr.notationIndex)
+  local startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex ~= nil and self.score.notations[curr.notationIndex + 1] == curr and self:startsWithClefChangeAt(curr.notationIndex)
   if curr.hasNoWidth or fixedX then
     space.total = 0
     space.condensable = 0
@@ -2388,7 +2390,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     if curr.firstOfParentheses or curr.nabcNeumes then
       local notations = self.score.notations
       local stop
-      if notations[prev.notationIndex + 1] == prev then
+      if prev.notationIndex ~= nil and notations[prev.notationIndex + 1] == prev then
         stop = prev.notationIndex
       else
         stop = self.notationsStartIndex
@@ -2610,7 +2612,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
   local i = math.min(#curr.lyrics, #prevLyrics) - 1
   while i >= 0 do
     local pLyrics = prevLyrics[i + 1]
-    if pLyrics and pLyrics.needsConnector and pLyrics.connectorWidth then
+    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth) then
       local currLyricLeft = curr.lyrics[i + 1]:getLeft()
       local prevLyricRight = pLyrics:getRight() - pLyrics.connectorWidth
       local spaceBetweenSyls = currLyricLeft - prevLyricRight

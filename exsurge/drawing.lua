@@ -522,7 +522,14 @@ QuickSvg.svgFragmentForGlyph = function(glyph, negativeFillColor)
   local _list_0 = glyph.paths
   for _index_0 = 1, #_list_0 do
     local path = _list_0[_index_0]
-    local attrs = A("d", (path.data or nil), "fill", ((function()
+    local hasData = js.truthy(path.data)
+    local attrs = A("d", ((function()
+      if hasData then
+        return path.data
+      else
+        return nil
+      end
+    end)()), "fill", ((function()
       if path.type == "negative" then
         return negativeFillColor
       else
@@ -530,7 +537,7 @@ QuickSvg.svgFragmentForGlyph = function(glyph, negativeFillColor)
       end
     end)()))
     src[#src + 1] = QuickSvg.createFragment(((function()
-      if path.data then
+      if hasData then
         return "path"
       else
         return "g"
@@ -1451,13 +1458,17 @@ local GlyphVisualizer = oop.extend(ChantLayoutElement, {
     if ctxt.scaleDefs == true then
       local x = self.bounds.x + self.origin.x
       local y = self.bounds.y + self.origin.y
+      local scaleTransform = nil
       if self.scale ~= 1 then
-        put(result, "transform", "scale(" .. js.numstr(self.scale) .. ")")
+        scaleTransform = "scale(" .. js.numstr(self.scale) .. ")"
         x = x / self.scale
         y = y / self.scale
       end
       put(result, "x", x)
       put(result, "y", y)
+      if scaleTransform then
+        put(result, "transform", scaleTransform)
+      end
     else
       local glyphScaling = ctxt.glyphScaling * self.scale
       put(result, "x", (self.bounds.x + self.origin.x) / glyphScaling)
@@ -2781,6 +2792,9 @@ local Lyric = oop.extend(TextElement, {
     self.centerLength = js.length16(text)
     self.needsConnector = false
     self.preventConnector = false
+    self.widthWithoutConnector = 0
+    self.connectorWidth = 0
+    self.defaultConnectorWidth = 0
     self.language = nil
     self.verseNumberX = 0
     if self:allowsConnector() then
@@ -2851,7 +2865,11 @@ local Lyric = oop.extend(TextElement, {
     self.bounds.width = self.widthWithoutConnector
   end,
   getConnectorWidth = function(self)
-    return self.connectorWidth or self.defaultConnectorWidth
+    if js.truthy(self.connectorWidth) then
+      return self.connectorWidth
+    else
+      return self.defaultConnectorWidth
+    end
   end,
   getLeft = function(self)
     return self.notation.bounds.x + self:leftOffset()
@@ -3285,9 +3303,10 @@ local VerseNumber = oop.extend(TextElement, {
 })
 local choralSignStaffPosition
 choralSignStaffPosition = function(note, positionHint)
+  local staffPosition = 0
   if positionHint == MarkingPositionHint.Below then
     local offset = -1
-    local staffPosition = note.staffPosition + 2 * offset
+    staffPosition = note.staffPosition + 2 * offset
     staffPosition = staffPosition + (function()
       if js.jsmod(staffPosition, 2) == 0 then
         return 0.3
@@ -3297,7 +3316,7 @@ choralSignStaffPosition = function(note, positionHint)
     end)()
   else
     local offset = 1
-    local staffPosition = note.staffPosition + 2 * offset
+    staffPosition = note.staffPosition + 2 * offset
     staffPosition = staffPosition + (function()
       if js.jsmod(staffPosition, 2) == 0 then
         return 0.3

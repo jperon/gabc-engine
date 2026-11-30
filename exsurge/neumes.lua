@@ -501,14 +501,15 @@ local NeumeBuilder = oop.extend(nil, {
     return self
   end,
   withClivisLower = function(self, lower)
+    local lowerGlyph = nil
     if band(lower.liquescent, LiquescentType.Small) ~= 0 then
-      local lowerGlyph = GlyphCode.TerminatingDesLiquescent
+      lowerGlyph = GlyphCode.TerminatingDesLiquescent
     elseif lower.liquescent == LiquescentType.Ascending then
-      local lowerGlyph = GlyphCode.PunctumQuadratumAscLiquescent
+      lowerGlyph = GlyphCode.PunctumQuadratumAscLiquescent
     elseif lower.liquescent == LiquescentType.Descending then
-      local lowerGlyph = GlyphCode.PunctumQuadratumDesLiquescent
+      lowerGlyph = GlyphCode.PunctumQuadratumDesLiquescent
     else
-      local lowerGlyph = GlyphCode.PunctumQuadratum
+      lowerGlyph = GlyphCode.PunctumQuadratum
     end
     return self:noteAt(lower, lowerGlyph)
   end,
@@ -822,10 +823,18 @@ local Neume = oop.extend(ChantNotationElement, {
     end
   end,
   positionInclinataMorae = function(self, notes)
-    notes = {
-      notes[#notes - 1],
-      notes[#notes]
-    }
+    local sliced = { }
+    if #notes >= 2 then
+      sliced = {
+        notes[#notes - 1],
+        notes[#notes]
+      }
+    elseif #notes == 1 then
+      sliced = {
+        notes[1]
+      }
+    end
+    notes = sliced
     if #notes < 2 or notes[2].staffPosition > notes[1].staffPosition then
       return 
     end
@@ -833,17 +842,18 @@ local Neume = oop.extend(ChantNotationElement, {
     local topNote = notes[1]
     if math.abs(js.jsmod(bottomNote.staffPosition, 2)) == 1 and topNote.staffPosition - bottomNote.staffPosition == 1 and #bottomNote.morae > 0 then
       local mark = bottomNote.morae[#bottomNote.morae]
-      if mark.positionHint == MarkingPositionHint.Default then
+      if mark and mark.positionHint == MarkingPositionHint.Default then
         mark.positionHint = MarkingPositionHint.Below
       end
     end
   end,
   positionPodatusMorae = function(self, bottomNote, topNote)
+    local mark = nil
     if math.abs(js.jsmod(bottomNote.staffPosition, 2)) == 1 then
       if #bottomNote.morae == 1 then
-        local mark = bottomNote.morae[1]
+        mark = bottomNote.morae[1]
       elseif #topNote.morae > 1 then
-        local mark = topNote.morae[1]
+        mark = topNote.morae[1]
       end
       if mark and mark.positionHint == MarkingPositionHint.Default then
         mark.positionHint = MarkingPositionHint.Below
@@ -859,13 +869,18 @@ local Neume = oop.extend(ChantNotationElement, {
   end,
   positionTorculusMarkings = function(self, firstNote, secondNote, thirdNote)
     local hasTopEpisema = self:positionClivisMarkings(secondNote, thirdNote)
-    hasTopEpisema = self:positionEpisemata(firstNote, ((function()
-      if hasTopEpisema then
+    local n = self:positionEpisemata(firstNote, ((function()
+      if js.truthy(hasTopEpisema) then
         return MarkingPositionHint.Above
       else
         return MarkingPositionHint.Below
       end
-    end)())) and hasTopEpisema
+    end)()))
+    if js.truthy(n) then
+      hasTopEpisema = hasTopEpisema
+    else
+      hasTopEpisema = n
+    end
     return hasTopEpisema
   end,
   positionClivisMorae = function(self, firstNote, secondNote)
@@ -887,7 +902,7 @@ local Neume = oop.extend(ChantNotationElement, {
   positionClivisEpisemata = function(self, firstNote, secondNote)
     local hasTopEpisema = self:positionEpisemataAbove(firstNote)
     self:positionEpisemata(secondNote, ((function()
-      if hasTopEpisema then
+      if js.truthy(hasTopEpisema) then
         return MarkingPositionHint.Above
       else
         return MarkingPositionHint.Below
@@ -905,9 +920,14 @@ local Neume = oop.extend(ChantNotationElement, {
   end,
   positionPorrectusFlexusMarkings = function(self, first, second, third, fourth)
     local hasTopEpisema = self:positionEpisemataAbove(first)
-    hasTopEpisema = self:positionClivisMarkings(third, fourth) or hasTopEpisema
+    local r = self:positionClivisMarkings(third, fourth)
+    if js.truthy(r) then
+      hasTopEpisema = r
+    else
+      hasTopEpisema = hasTopEpisema
+    end
     return self:positionEpisemata(second, ((function()
-      if hasTopEpisema then
+      if js.truthy(hasTopEpisema) then
         return MarkingPositionHint.Above
       else
         return MarkingPositionHint.Below
@@ -1440,7 +1460,7 @@ local SalicusFlexus = oop.extend(Neume, {
   positionMarkings = function(self)
     local hasTopEpisema = self:positionTorculusMarkings(self.notes[2], self.notes[3], self.notes[4])
     return self:positionEpisemata(self.notes[1], ((function()
-      if hasTopEpisema then
+      if js.truthy(hasTopEpisema) then
         return MarkingPositionHint.Above
       else
         return MarkingPositionHint.Below

@@ -125,7 +125,7 @@ local HorizontalEpisema = oop.extend(SvgShape, {
     y = (step - ctxt.staffLineCount) * ctxt.staffInterval
     local width = self.note.bounds.width
     local x = self.note.bounds.x
-    if self.note.glyphVisualizer.porrectusNoteDiff then
+    if js.truthy(self.note.glyphVisualizer.porrectusNoteDiff) then
       width = ctxt.glyphPunctumWidth * ctxt.glyphScaling
     elseif glyphCode == GlyphCode.None then
       width = ctxt.glyphPunctumWidth * ctxt.glyphScaling
@@ -193,7 +193,13 @@ local HorizontalEpisema = oop.extend(SvgShape, {
       local _list_0 = notes[i + 1].episemata
       for _index_0 = 1, #_list_0 do
         local episema = _list_0[_index_0]
-        if (episema.positionHint or MarkingPositionHint.Above) == hint then
+        if ((function()
+          if js.truthy(episema.positionHint) then
+            return episema.positionHint
+          else
+            return MarkingPositionHint.Above
+          end
+        end)()) == hint then
           return true
         end
       end
@@ -288,15 +294,15 @@ local HorizontalEpisema = oop.extend(SvgShape, {
         staffPosition = math.ceil(self.note.staffPosition) - 1
       end
       local isOnLine = math.abs(js.jsmod(staffPosition, 2)) == 1 and ((staffPosition > 0 and staffPosition < 2 * ctxt.staffLineCount) or (staffPosition == ledgerLinePosition(ctxt, isAbove) and self:supposesLedgerLine(ctxt, isAbove)))
-      staffPosition = staffPosition + (function()
-        if isAbove then
-          return 1
-        else
-          if isOnLine then
+      if isOnLine then
+        staffPosition = staffPosition + (function()
+          if isAbove then
+            return 1
+          else
             return -1
           end
-        end
-      end)()
+        end)()
+      end
       local position = tuning.position
       if position == "l" or position == "h" then
         position = ((function()
@@ -326,7 +332,12 @@ local Ictus = oop.extend(GlyphVisualizer, {
   end,
   performLayout = function(self, ctxt)
     local glyphCode = self.note.glyphVisualizer.glyphCode
-    local positionHint = self.positionHint or MarkingPositionHint.Below
+    local positionHint
+    if js.truthy(self.positionHint) then
+      positionHint = self.positionHint
+    else
+      positionHint = MarkingPositionHint.Below
+    end
     local staffPosition = self.note.staffPosition + ((function()
       if positionHint == MarkingPositionHint.Above then
         return 1
@@ -334,7 +345,13 @@ local Ictus = oop.extend(GlyphVisualizer, {
         return -1
       end
     end)())
-    local collisionWithEpisema = #self.note.episemata > 0 and (self.note.episemata[1].positionHint or MarkingPositionHint.Above) == positionHint
+    local collisionWithEpisema = #self.note.episemata > 0 and ((function()
+      if js.truthy(self.note.episemata[1].positionHint) then
+        return self.note.episemata[1].positionHint
+      else
+        return MarkingPositionHint.Above
+      end
+    end)()) == positionHint
     local horizontalOffset = 0
     local verticalOffset = 1
     local shortOffset = -0.2
@@ -350,7 +367,7 @@ local Ictus = oop.extend(GlyphVisualizer, {
       end
     end
     local collisionWithStaffLine = js.jsmod(staffPosition, 2) ~= 0 and (math.abs(ctxt:convertStaffPositionToSymmetric(staffPosition)) < ctxt.staffLineCount or onLedgerLine)
-    if self.note.glyphVisualizer.porrectusNoteDiff then
+    if js.truthy(self.note.glyphVisualizer.porrectusNoteDiff) then
       horizontalOffset = (ctxt.glyphPunctumWidth * ctxt.glyphScaling) / 2
     elseif glyphCode == GlyphCode.None then
       horizontalOffset = -(ctxt.glyphPunctumWidth * ctxt.glyphScaling) / 2

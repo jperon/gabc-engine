@@ -338,6 +338,7 @@ NeumeBuilder = oop.extend nil, {
       self\noteAt upper, glyph
     self
   withClivisLower: (self, lower) ->
+    lowerGlyph = nil
     if band(lower.liquescent, LiquescentType.Small) != 0
       lowerGlyph = GlyphCode.TerminatingDesLiquescent
     elseif lower.liquescent == LiquescentType.Ascending
@@ -525,15 +526,21 @@ Neume = oop.extend ChantNotationElement, {
     self\positionEpisemataAbove topNote
     topNote.ictus.positionHint = MarkingPositionHint.Above if topNote.ictus
   positionInclinataMorae: (self, notes) ->
-    notes = { notes[#notes - 1], notes[#notes] }
+    sliced = {}
+    if #notes >= 2
+      sliced = { notes[#notes - 1], notes[#notes] }
+    elseif #notes == 1
+      sliced = { notes[1] }
+    notes = sliced
     return if #notes < 2 or notes[2].staffPosition > notes[1].staffPosition
     bottomNote = notes[2]
     topNote = notes[1]
     if math.abs(js.jsmod(bottomNote.staffPosition, 2)) == 1 and
         topNote.staffPosition - bottomNote.staffPosition == 1 and #bottomNote.morae > 0
       mark = bottomNote.morae[#bottomNote.morae]
-      mark.positionHint = MarkingPositionHint.Below if mark.positionHint == MarkingPositionHint.Default
+      mark.positionHint = MarkingPositionHint.Below if mark and mark.positionHint == MarkingPositionHint.Default
   positionPodatusMorae: (self, bottomNote, topNote) ->
+    mark = nil
     if math.abs(js.jsmod(bottomNote.staffPosition, 2)) == 1
       if #bottomNote.morae == 1
         mark = bottomNote.morae[1]
@@ -548,7 +555,8 @@ Neume = oop.extend ChantNotationElement, {
     self\positionPodatusMorae bottomNote, topNote
   positionTorculusMarkings: (self, firstNote, secondNote, thirdNote) ->
     hasTopEpisema = self\positionClivisMarkings secondNote, thirdNote
-    hasTopEpisema = self\positionEpisemata(firstNote, (if hasTopEpisema then MarkingPositionHint.Above else MarkingPositionHint.Below)) and hasTopEpisema
+    n = self\positionEpisemata firstNote, (if js.truthy(hasTopEpisema) then MarkingPositionHint.Above else MarkingPositionHint.Below)
+    hasTopEpisema = if js.truthy(n) then hasTopEpisema else n
     hasTopEpisema
   positionClivisMorae: (self, firstNote, secondNote) ->
     morae = {}
@@ -561,7 +569,7 @@ Neume = oop.extend ChantNotationElement, {
       morae[#morae].positionHint = MarkingPositionHint.Below
   positionClivisEpisemata: (self, firstNote, secondNote) ->
     hasTopEpisema = self\positionEpisemataAbove firstNote
-    self\positionEpisemata secondNote, (if hasTopEpisema then MarkingPositionHint.Above else MarkingPositionHint.Below)
+    self\positionEpisemata secondNote, (if js.truthy(hasTopEpisema) then MarkingPositionHint.Above else MarkingPositionHint.Below)
     hasTopEpisema
   positionClivisMarkings: (self, firstNote, secondNote) ->
     self\positionClivisMorae firstNote, secondNote
@@ -571,8 +579,9 @@ Neume = oop.extend ChantNotationElement, {
     self\positionPodatusMarkings secondNote, thirdNote
   positionPorrectusFlexusMarkings: (self, first, second, third, fourth) ->
     hasTopEpisema = self\positionEpisemataAbove first
-    hasTopEpisema = self\positionClivisMarkings(third, fourth) or hasTopEpisema
-    self\positionEpisemata second, (if hasTopEpisema then MarkingPositionHint.Above else MarkingPositionHint.Below)
+    r = self\positionClivisMarkings third, fourth
+    hasTopEpisema = if js.truthy(r) then r else hasTopEpisema
+    self\positionEpisemata second, (if js.truthy(hasTopEpisema) then MarkingPositionHint.Above else MarkingPositionHint.Below)
   positionMarkings: (self) -> nil
 }
 
@@ -991,7 +1000,7 @@ SalicusFlexus = oop.extend Neume, {
   className: "SalicusFlexus"
   positionMarkings: (self) ->
     hasTopEpisema = self\positionTorculusMarkings self.notes[2], self.notes[3], self.notes[4]
-    self\positionEpisemata self.notes[1], (if hasTopEpisema then MarkingPositionHint.Above else MarkingPositionHint.Below)
+    self\positionEpisemata self.notes[1], (if js.truthy(hasTopEpisema) then MarkingPositionHint.Above else MarkingPositionHint.Below)
   performLayout: (self, ctxt) ->
     Neume.performLayout self, ctxt
     first = self.notes[1]

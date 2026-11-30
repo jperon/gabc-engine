@@ -1,6 +1,7 @@
 -- Port of Exsurge.Chant.ChantLine.ts (40a2f01).
 
 js = require "exsurge.js"
+R = require "exsurge.regex"
 oop = require "exsurge.oop"
 bit = require "bit"
 core = require "exsurge.core"
@@ -735,7 +736,8 @@ ChantLine = oop.extend ChantLayoutElement, {
         nextIndex = (if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex) + 1
         nextNotation = self.score.notations[nextIndex]
         if nextNotation and startsWordWithLyrics(nextNotation) and (self.custos or self\wantsEolCustos(ctxt))
-          self.toJustify[#self.toJustify + 1] = self.custos
+          -- (a null slot, as JS push(undefined) makes, when there is no custos)
+          self.toJustify[#self.toJustify + 1] = if self.custos then self.custos else false
         if j - 1 >= self.notationsStartIndex and notations[j + 1].isDivider and isClass(notations[j], Custos)
           prevOnLine = if j - 2 >= self.notationsStartIndex then notations[j - 1] else self.startingClef
           prevLyrics = {}
@@ -889,7 +891,7 @@ ChantLine.centerDividers = (self) ->
             rightPoint = nextAlt.bounds.x
           elseif rightPoint < curr.bounds\right!
             rightPoint = 0
-        if leftPoint and rightPoint
+        if js.truthy(leftPoint) and js.truthy(rightPoint)
           curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
         if curr\hasLyrics!
           offset = oldBoundsX - curr.bounds.x
@@ -987,8 +989,8 @@ ChantLine.findNeumesToJustify = (self, prevLyrics) ->
 -- ChantLine.ts:1951
 ChantLine.canJustifyBefore = (self, prev, curr, nextOrCurr, index, prevLyrics) ->
   return false if prev.keepWithNext == true
-  if (isClass(prev, Custos) or prev.isClef) and self.score.notations[prev.notationIndex + 1] == prev and
-      self\startsWithClefChangeAt(prev.notationIndex)
+  if (isClass(prev, Custos) or prev.isClef) and prev.notationIndex != nil and
+      self.score.notations[prev.notationIndex + 1] == prev and self\startsWithClefChangeAt(prev.notationIndex)
     return false
   hasLyrics = nextOrCurr\hasLyrics!
   if not curr.isDivider and #prevLyrics > 0 and prevLyrics[1]\allowsConnector! and hasLyrics
@@ -1314,8 +1316,10 @@ ChantLine.finishLayout = (self, ctxt) ->
           if not endsOnLine
             rightX = self.staffRight
           elseif text.endNeume\hasLyrics!
-            rightX = text.endNeume.bounds.x + js.jsmax((for lyric in *text.endNeume.lyrics
-              lyric.bounds\right!))
+            rights = {}
+            for lyric in *text.endNeume.lyrics
+              rights[#rights + 1] = lyric.bounds\right!
+            rightX = text.endNeume.bounds.x + js.jsmax(unpack(rights))
           else
             rightX = text.endNeume.bounds\right!
           rightX -= neume.bounds.x
@@ -1377,6 +1381,7 @@ ChantLine.finishLayout = (self, ctxt) ->
   for i = self.notationsStartIndex, lastIndex - 1
     blockNotations[#blockNotations + 1] = notations[i + 1]
   self\alignEpisemaBlocks blockNotations
+  iAfterLoop = lastIndex
   if startBrace != nil
     if self.custos
       nextNotation = notations[lastIndex + 1]
@@ -1387,13 +1392,13 @@ ChantLine.finishLayout = (self, ctxt) ->
         (nextNotation and nextNotation.isAccidental and nextNoteButOne and nextNoteButOne.braceEnd)
       if braceEnd
         self.custos.braceEnd = braceEnd
-        self\handleEndBrace ctxt, self.custos, i
+        self\handleEndBrace ctxt, self.custos, iAfterLoop
       else
         self.braceStart = startBrace
         self.custos.braceEnd = BracePoint.new self.custos, startBrace.isAbove, startBrace.shape, BraceAttachment.Right
-        self\handleEndBrace ctxt, self.custos, i - 1
+        self\handleEndBrace ctxt, self.custos, iAfterLoop - 1
         ctxt.lastStartBrace = BracePoint.new nil, startBrace.isAbove, startBrace.shape, BraceAttachment.Left
-        ctxt.lastStartBrace.notationIndex = i
+        ctxt.lastStartBrace.notationIndex = iAfterLoop
   processSignForLedgerLine self.custos if self.custos
   openSlurs = ctxt.openSlurs or {}
   for side in *{ "above", "below" }
@@ -1507,7 +1512,7 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     curr.bounds.x += prev.calculatedTrailingSpace
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
     curr.bounds.x += ctxt.intraNeumeSpacing * ctxt.interVerbalMultiplier
-  startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and
+  startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex != nil and
     self.score.notations[curr.notationIndex + 1] == curr and self\startsWithClefChangeAt(curr.notationIndex)
   if curr.hasNoWidth or fixedX
     space.total = 0
@@ -1521,7 +1526,7 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     space.condensable = if hasBackspace(ctxt, prev) then 0 else space.total * ctxt.condensingTolerance
     if curr.firstOfParentheses or curr.nabcNeumes
       notations = self.score.notations
-      stop = if notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
+      stop = if prev.notationIndex != nil and notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
       shift = math.max 0, nabcRight(self, curr.notationIndex - 1, stop) - prev.bounds\right!
       if ctxt.nabcAlignment == "neume"
         for nabc in *(curr.nabcNeumes or {})
@@ -1647,7 +1652,7 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
   i = math.min(#curr.lyrics, #prevLyrics) - 1
   while i >= 0
     pLyrics = prevLyrics[i + 1]
-    if pLyrics and pLyrics.needsConnector and pLyrics.connectorWidth
+    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth)
       currLyricLeft = curr.lyrics[i + 1]\getLeft!
       prevLyricRight = pLyrics\getRight! - pLyrics.connectorWidth
       spaceBetweenSyls = currLyricLeft - prevLyricRight
