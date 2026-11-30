@@ -230,6 +230,36 @@ svg_for_page = function(svg, y0, y1)
   local i, j = svg:find(head, 1, true)
   return svg:sub(1, i - 1) .. new_head .. svg:sub(j + 1)
 end
+local inline_text_styles
+inline_text_styles = function(svg, family)
+  local styles = { }
+  for cls, body in svg:gmatch("%.([%w_%-]+)%{([^}]*)}") do
+    local size = body:match("font%-size:%s*([%d%.]+)")
+    if size then
+      styles[cls] = {
+        size = size,
+        family = body:match("font%-family:%s*([^;]+)")
+      }
+    end
+  end
+  return svg:gsub("<text([^>]*)>", function(attrs)
+    if attrs:match("font%-size%s*=") then
+      return "<text" .. attrs .. ">"
+    end
+    local cls = attrs:match('class="([^"]*)"')
+    local style = nil
+    if cls then
+      for name in cls:gmatch("%S+") do
+        style = styles[name] or style
+      end
+    end
+    if not (style) then
+      return "<text" .. attrs .. ">"
+    end
+    local fam = family or style.family or "serif"
+    return '<text' .. attrs .. ' font-family="' .. fam .. '" font-size="' .. style.size .. '">'
+  end)
+end
 local readable_error
 readable_error = function(err)
   local msg = tostring(err)
@@ -255,11 +285,15 @@ local M = {
   line_page_bounds = line_page_bounds,
   svg_for_page = svg_for_page,
   readable_error = readable_error,
+  inline_text_styles = inline_text_styles,
   path = nil,
   svg = nil,
   svg_w = 400,
   svg_h = 0,
   zoom = 1,
+  margin_x = 0,
+  margin_y = 0,
+  page_w = 400,
   bounds = { },
   lines = { },
   pages = 0,
@@ -316,7 +350,7 @@ render = function(source, w)
     font = font.dictionary.Regular,
     font_family = font.family,
     font_dictionary = font.dictionary,
-    staff_interval = staff_interval,
+    staff_interval = staff_interval / 2,
     note_scale = M.note_scale,
     text_size = text_size,
     text_scale = M.text_scale,
@@ -329,14 +363,17 @@ render = function(source, w)
   if not (ok) then
     return nil, nil, tostring(svg)
   end
+  svg = inline_text_styles(svg, opts.font_family)
   M.render_time = os.clock() - started
   return svg, lines, nil
 end
-M.open = function(path, w, h, reserve)
+M.open = function(path, w, h, reserve, margin_x, margin_y)
   M.path = path
   M.w = w
   M.h = h
   M.reserve = reserve or 0
+  M.margin_x = margin_x or 0
+  M.margin_y = margin_y or 0
   local f = io.open(path, "rb")
   if not (f) then
     M.last_error = "impossible de lire " .. tostring(path)
@@ -344,7 +381,8 @@ M.open = function(path, w, h, reserve)
   end
   local source = f:read("*a")
   f:close()
-  local svg, lines, err = render(source, w)
+  local engrave_w = math.max(1, w - 2 * M.margin_x)
+  local svg, lines, err = render(source, engrave_w)
   if not (svg) then
     M.last_error = readable_error(err)
     return nil, M.last_error
@@ -352,15 +390,16 @@ M.open = function(path, w, h, reserve)
   M.svg = svg
   M.lines = lines or { }
   M.svg_w, M.svg_h = parse_size(svg)
-  M.zoom = w / M.svg_w
+  M.zoom = engrave_w / M.svg_w
   if M.zoom <= 0 then
     M.zoom = 0.01
   end
-  local capacity = (h - M.reserve) / M.zoom
+  M.page_w = math.max(1, math.ceil(M.svg_w * M.zoom))
+  local capacity = (h - M.reserve - 2 * M.margin_y) / M.zoom
   if #M.lines > 0 then
     M.bounds = line_page_bounds(M.lines, M.svg_h, capacity)
   else
-    M.bounds = page_bounds(svg, w, h, M.reserve)
+    M.bounds = page_bounds(svg, M.page_w, h - 2 * M.margin_y, M.reserve)
   end
   M.pages = #M.bounds
   M.cached_index = -1
@@ -398,7 +437,7 @@ M.page = function(index, w, h)
     local dc = DrawContext.new()
     dc:setZoom(M.zoom)
     ph = math.ceil((y1 - y0) * M.zoom)
-    bb = p:draw_new(dc, w, ph, 0, 0)
+    bb = p:draw_new(dc, M.page_w, ph, 0, 0)
     p:close()
     return bb, ph
   end)

@@ -1,11 +1,11 @@
 -- GABC → SVG → paginated MuPDF blitbuffers.
 --
 -- Le moteur exsurge est appelé ici et nulle part ailleurs (render_svg).
--- Le SVG produit est gravé à la largeur réelle de l'écran (unités SVG =
--- pixels / zoom) et le moteur fournit les bornes verticales de chaque ligne
--- de chant, ce qui permet de couper les pages entre deux portées sans jamais
--- trancher une ligne. MuPDF rend chaque tranche dans un BlitBuffer ; un seul
--- tampon de page est conservé.
+-- Le SVG produit est gravé à la largeur utile de l'écran (largeur écran moins
+-- les marges, unités SVG = pixels / zoom) et le moteur fournit les bornes
+-- verticales de chaque ligne de chant, ce qui permet de couper les pages entre
+-- deux portées sans jamais trancher une ligne. MuPDF rend chaque tranche dans
+-- un BlitBuffer ; un seul tampon de page est conservé.
 
 Exsurge = nil
 Mupdf = nil
@@ -146,6 +146,34 @@ svg_for_page = (svg, y0, y1) ->
   i, j = svg\find head, 1, true
   svg\sub(1, i - 1) .. new_head .. svg\sub(j + 1)
 
+-- MuPDF ne lit pas la feuille <style> de l'SVG : sans taille explicite il
+-- dessine chaque texte à sa taille par défaut, d'où des syllabes minuscules
+-- (et une mesure FreeType qui ne correspond plus au dessin). On recopie donc
+-- la taille et la famille déclarées pour chaque classe CSS sur les éléments
+-- <text> correspondants. Le SVG de référence de l'oracle n'est pas touché :
+-- ce chemin n'est utilisé que par le visualiseur, via gabc_engine.
+inline_text_styles = (svg, family) ->
+  styles = {}
+  for cls, body in svg\gmatch "%.([%w_%-]+)%{([^}]*)}"
+    size = body\match "font%-size:%s*([%d%.]+)"
+    if size
+      styles[cls] = {
+        size: size
+        family: body\match "font%-family:%s*([^;]+)"
+      }
+  svg\gsub "<text([^>]*)>", (attrs) ->
+    if attrs\match "font%-size%s*="
+      return "<text" .. attrs .. ">"
+    cls = attrs\match 'class="([^"]*)"'
+    style = nil
+    if cls
+      for name in cls\gmatch "%S+"
+        style = styles[name] or style
+    return "<text" .. attrs .. ">" unless style
+    fam = family or style.family or "serif"
+    '<text' .. attrs .. ' font-family="' .. fam .. '" font-size="' ..
+      style.size .. '">'
+
 -- Message lisible : le préfixe « fichier:ligne: » et les traces Lua ne
 -- doivent pas apparaître dans le visualiseur.
 readable_error = (err) ->
@@ -171,12 +199,16 @@ M = {
   :line_page_bounds
   :svg_for_page
   :readable_error
+  :inline_text_styles
 
   path: nil
   svg: nil
   svg_w: 400
   svg_h: 0
   zoom: 1
+  margin_x: 0
+  margin_y: 0
+  page_w: 400
   bounds: {}
   lines: {}
   pages: 0
@@ -206,8 +238,9 @@ M.set_base_sizes = (staff, text) ->
   M.base_staff = staff
   M.base_text = text
 
--- Le moteur grave à la largeur réelle de l'écran, avec la mesure FreeType
--- de la police que MuPDF dessine (famille serif = Times/Nimbus Roman).
+-- Le moteur grave à la largeur utile de l'écran (hors marges), avec la mesure
+-- FreeType de la police que MuPDF dessine (famille serif = Times/Nimbus
+-- Roman).
 render = (source, w) ->
   Exsurge = require "exsurge.init" unless Exsurge
   Gabc_font = require "gabc_font" unless Gabc_font
@@ -231,7 +264,9 @@ render = (source, w) ->
     font: font.dictionary.Regular
     font_family: font.family
     font_dictionary: font.dictionary
-    staff_interval: staff_interval
+    -- exsurge nomme staffInterval le demi-écart entre deux lignes : le
+    -- réglage « notes » est un interligne, d'où la division par deux.
+    staff_interval: staff_interval / 2
     note_scale: M.note_scale
     text_size: text_size
     text_scale: M.text_scale
@@ -245,10 +280,11 @@ render = (source, w) ->
   ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
   unless ok
     return nil, nil, tostring svg
+  svg = inline_text_styles svg, opts.font_family
   M.render_time = os.clock! - started
   svg, lines, nil
 
-M.open = (path, w, h, reserve) ->
+M.open = (path, w, h, reserve, margin_x, margin_y) ->
   -- Le tampon courant reste valide jusqu'à ce que la nouvelle page soit
   -- rendue : une ouverture ratée ne doit pas laisser le visualiseur lire
   -- une blitbuffer libérée.
@@ -256,26 +292,30 @@ M.open = (path, w, h, reserve) ->
   M.w = w
   M.h = h
   M.reserve = reserve or 0
+  M.margin_x = margin_x or 0
+  M.margin_y = margin_y or 0
   f = io.open path, "rb"
   unless f
     M.last_error = "impossible de lire " .. tostring path
     return nil, M.last_error
   source = f\read "*a"
   f\close!
-  svg, lines, err = render source, w
+  engrave_w = math.max 1, w - 2 * M.margin_x
+  svg, lines, err = render source, engrave_w
   unless svg
     M.last_error = readable_error err
     return nil, M.last_error
   M.svg = svg
   M.lines = lines or {}
   M.svg_w, M.svg_h = parse_size svg
-  M.zoom = w / M.svg_w
+  M.zoom = engrave_w / M.svg_w
   M.zoom = 0.01 if M.zoom <= 0
-  capacity = (h - M.reserve) / M.zoom
+  M.page_w = math.max 1, math.ceil(M.svg_w * M.zoom)
+  capacity = (h - M.reserve - 2 * M.margin_y) / M.zoom
   if #M.lines > 0
     M.bounds = line_page_bounds M.lines, M.svg_h, capacity
   else
-    M.bounds = page_bounds svg, w, h, M.reserve
+    M.bounds = page_bounds svg, M.page_w, h - 2 * M.margin_y, M.reserve
   M.pages = #M.bounds
   M.cached_index = -1
   M.last_error = nil
@@ -305,7 +345,7 @@ M.page = (index, w, h) ->
     dc = DrawContext.new!
     dc\setZoom M.zoom
     ph = math.ceil (y1 - y0) * M.zoom
-    bb = p\draw_new dc, w, ph, 0, 0
+    bb = p\draw_new dc, M.page_w, ph, 0, 0
     p\close!
     bb, ph
   unless ok
