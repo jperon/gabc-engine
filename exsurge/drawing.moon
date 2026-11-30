@@ -1088,6 +1088,7 @@ NabcNeumes = oop.extend ChantLayoutElement, {
     ChantLayoutElement.init self
     self.voice = voice
     self.phantom = phantom or false
+    self.xOffset = 0
     unit = (ctxt.nabcSize * ctxt.staffInterval) / font.unitsPerEm
     self.unit = unit
     layout = nabc.layoutNabc items, font, {

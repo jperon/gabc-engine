@@ -6,6 +6,7 @@ read = function(path)
   f:close()
   return data
 end
+local options = dofile("test/corpus/options.lua")
 local names = { }
 local p = io.popen("ls -1 test/corpus/*.gabc")
 for line in p:lines() do
@@ -22,7 +23,9 @@ for _index_0 = 1, #names do
     local name = names[_index_0]
     local source = read("test/corpus/" .. tostring(name) .. ".gabc")
     local expected = read("test/reference/" .. tostring(name) .. ".svg")
-    local ok, actual = pcall(gabc.render_svg, source, 400)
+    local opts = options[name] or { }
+    local width = opts.width or 400
+    local ok, actual = pcall(gabc.render_svg, source, width, opts)
     if not (ok) then
       io.write("ERROR " .. tostring(name) .. ": " .. tostring(actual) .. "\n")
       _continue_0 = true

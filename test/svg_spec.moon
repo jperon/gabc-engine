@@ -1,4 +1,5 @@
--- The oracle: every corpus GABC rendered at width 400, compared byte for byte
+-- The oracle: every corpus GABC rendered with its options (test/corpus/options.lua,
+-- written by tools/ref/extract-corpus.mjs) at its width, compared byte for byte
 -- with the SVG that exsurge makes under Node (test/reference).
 
 gabc = require "exsurge"
@@ -8,6 +9,8 @@ read = (path) ->
   data = f\read "*a"
   f\close!
   data
+
+options = dofile "test/corpus/options.lua"
 
 names = {}
 p = io.popen "ls -1 test/corpus/*.gabc"
@@ -20,7 +23,9 @@ identical = 0
 for name in *names
   source = read "test/corpus/#{name}.gabc"
   expected = read "test/reference/#{name}.svg"
-  ok, actual = pcall gabc.render_svg, source, 400
+  opts = options[name] or {}
+  width = opts.width or 400
+  ok, actual = pcall gabc.render_svg, source, width, opts
   unless ok
     io.write "ERROR #{name}: #{actual}\n"
     continue

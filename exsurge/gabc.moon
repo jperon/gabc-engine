@@ -371,8 +371,7 @@ GabcHeader = oop.extend nil, {
           self[key] = self[m[1]] if key != m[1]
         else
           cm = R.exec_at headerCommentRegex, line, 0
-          continue unless cm
-          unless R.test headerEndLineRegex, line
+          if cm and not R.test headerEndLineRegex, line
             m2 = matchHeaderLine js.slice16(line, 1)
             if m2
               key = camelCaseKey m2[1]

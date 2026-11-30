@@ -22,6 +22,51 @@ local fakeFont = {
     }
   end
 }
+local applyOptions
+applyOptions = function(ctxt, opts)
+  if not (opts) then
+    return 
+  end
+  if opts.nabcFont then
+    ctxt.nabcFonts = {
+      require("exsurge.nabc." .. tostring(opts.nabcFont))
+    }
+  end
+  if opts.nabcFonts then
+    ctxt.nabcFonts = opts.nabcFonts
+  end
+  if opts.nabcAlignment ~= nil then
+    ctxt.nabcAlignment = opts.nabcAlignment
+  end
+  if opts.nabcVisibility ~= nil then
+    ctxt.nabcVisibility = opts.nabcVisibility
+  end
+  if opts.lineBreaking ~= nil then
+    ctxt.lineBreaking = opts.lineBreaking
+  end
+  if opts.dropCapLines ~= nil then
+    ctxt.dropCapLines = opts.dropCapLines
+  end
+  if opts.translationCentering ~= nil then
+    ctxt.translationCentering = opts.translationCentering
+  end
+  if opts.eolCustos ~= nil then
+    ctxt.eolCustos = opts.eolCustos
+  end
+  if opts.minSyllablesLastLine ~= nil then
+    ctxt.minSyllablesLastLine = opts.minSyllablesLastLine
+  end
+  if opts.minNotesLastLine ~= nil then
+    ctxt.minNotesLastLine = opts.minNotesLastLine
+  end
+  if opts.staffHeight then
+    ctxt:setStaffHeight(opts.staffHeight[1], opts.staffHeight[2])
+  end
+  if opts.hyphenThird then
+    ctxt:updateHyphenWidth()
+    ctxt.minLyricWordSpacing = ctxt.hyphenWidth / 3
+  end
+end
 local render_svg
 render_svg = function(source, width, opts)
   local ctxt = Drawing.ChantContext.new()
@@ -29,10 +74,19 @@ render_svg = function(source, width, opts)
   ctxt:setFont("Fake", 16, { }, {
     Regular = font
   })
+  applyOptions(ctxt, opts)
   local mappings = Gabc.createMappingsFromSource(ctxt, source)
-  local score = Chant.ChantScore.new(ctxt, mappings, false)
+  local score = Chant.ChantScore.new(ctxt, mappings, js.truthy(opts and opts.useDropCap))
   score:performLayout(ctxt)
   score:layoutChantLines(ctxt, width)
+  if opts and opts.relayoutWidths then
+    local _list_0 = opts.relayoutWidths
+    for _index_0 = 1, #_list_0 do
+      local relayoutWidth = _list_0[_index_0]
+      score:performLayout(ctxt)
+      score:layoutChantLines(ctxt, relayoutWidth)
+    end
+  end
   return score:createSvg(ctxt)
 end
 return {
