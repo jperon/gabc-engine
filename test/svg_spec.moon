@@ -19,26 +19,44 @@ for line in p\lines!
   names[#names + 1] = name if name
 p\close!
 
+check = (name, source, expected, width, opts) ->
+  ok, actual = pcall gabc.render_svg, source, width, opts
+  unless ok
+    io.write "ERROR #{name}: #{actual}\n"
+    return false
+  if actual == expected
+    return true
+  n = math.min #actual, #expected
+  i = 1
+  while i <= n and actual\byte(i) == expected\byte(i)
+    i += 1
+  io.write "DIFF #{name} at byte #{i}:\n"
+  io.write "  ours: #{string.format "%q", actual\sub(math.max(1, i - 80), i + 120)}\n"
+  io.write "  ref : #{string.format "%q", expected\sub(math.max(1, i - 80), i + 120)}\n"
+  false
+
 identical = 0
+total = 0
 for name in *names
+  total += 1
   source = read "test/corpus/#{name}.gabc"
   expected = read "test/reference/#{name}.svg"
   opts = options[name] or {}
   width = opts.width or 400
-  ok, actual = pcall gabc.render_svg, source, width, opts
-  unless ok
-    io.write "ERROR #{name}: #{actual}\n"
-    continue
-  if actual == expected
-    identical += 1
-  else
-    n = math.min #actual, #expected
-    i = 1
-    while i <= n and actual\byte(i) == expected\byte(i)
-      i += 1
-    io.write "DIFF #{name} at byte #{i}:\n"
-    io.write "  ours: #{string.format "%q", actual\sub(math.max(1, i - 80), i + 120)}\n"
-    io.write "  ref : #{string.format "%q", expected\sub(math.max(1, i - 80), i + 120)}\n"
+  identical += 1 if check name, source, expected, width, opts
 
-print "svg_spec: #{identical}/#{#names} identical"
-assert identical == #names, "#{#names - identical} corpus cases differ"
+-- A real-world GABC with NABC but no nabc-lines header: both renderings must
+-- match the oracle, with and without the NABC font.
+standalone = "offertoire-ad-te-domine"
+standalone_source = read "test/#{standalone}.gabc"
+for entry in *{
+  { suffix: "", opts: {} }
+  { suffix: "-nabc", opts: { nabcFont: "gregall" } }
+}
+  name = "#{standalone}#{entry.suffix}"
+  total += 1
+  expected = read "test/reference/#{name}.svg"
+  identical += 1 if check name, standalone_source, expected, 400, entry.opts
+
+print "svg_spec: #{identical}/#{total} identical"
+assert identical == total, "#{total - identical} corpus cases differ"

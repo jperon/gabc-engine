@@ -16,38 +16,61 @@ for line in p:lines() do
   end
 end
 p:close()
+local check
+check = function(name, source, expected, width, opts)
+  local ok, actual = pcall(gabc.render_svg, source, width, opts)
+  if not (ok) then
+    io.write("ERROR " .. tostring(name) .. ": " .. tostring(actual) .. "\n")
+    return false
+  end
+  if actual == expected then
+    return true
+  end
+  local n = math.min(#actual, #expected)
+  local i = 1
+  while i <= n and actual:byte(i) == expected:byte(i) do
+    i = i + 1
+  end
+  io.write("DIFF " .. tostring(name) .. " at byte " .. tostring(i) .. ":\n")
+  io.write("  ours: " .. tostring(string.format("%q", actual:sub(math.max(1, i - 80), i + 120))) .. "\n")
+  io.write("  ref : " .. tostring(string.format("%q", expected:sub(math.max(1, i - 80), i + 120))) .. "\n")
+  return false
+end
 local identical = 0
+local total = 0
 for _index_0 = 1, #names do
-  local _continue_0 = false
-  repeat
-    local name = names[_index_0]
-    local source = read("test/corpus/" .. tostring(name) .. ".gabc")
-    local expected = read("test/reference/" .. tostring(name) .. ".svg")
-    local opts = options[name] or { }
-    local width = opts.width or 400
-    local ok, actual = pcall(gabc.render_svg, source, width, opts)
-    if not (ok) then
-      io.write("ERROR " .. tostring(name) .. ": " .. tostring(actual) .. "\n")
-      _continue_0 = true
-      break
-    end
-    if actual == expected then
-      identical = identical + 1
-    else
-      local n = math.min(#actual, #expected)
-      local i = 1
-      while i <= n and actual:byte(i) == expected:byte(i) do
-        i = i + 1
-      end
-      io.write("DIFF " .. tostring(name) .. " at byte " .. tostring(i) .. ":\n")
-      io.write("  ours: " .. tostring(string.format("%q", actual:sub(math.max(1, i - 80), i + 120))) .. "\n")
-      io.write("  ref : " .. tostring(string.format("%q", expected:sub(math.max(1, i - 80), i + 120))) .. "\n")
-    end
-    _continue_0 = true
-  until true
-  if not _continue_0 then
-    break
+  local name = names[_index_0]
+  total = total + 1
+  local source = read("test/corpus/" .. tostring(name) .. ".gabc")
+  local expected = read("test/reference/" .. tostring(name) .. ".svg")
+  local opts = options[name] or { }
+  local width = opts.width or 400
+  if check(name, source, expected, width, opts) then
+    identical = identical + 1
   end
 end
-print("svg_spec: " .. tostring(identical) .. "/" .. tostring(#names) .. " identical")
-return assert(identical == #names, tostring(#names - identical) .. " corpus cases differ")
+local standalone = "offertoire-ad-te-domine"
+local standalone_source = read("test/" .. tostring(standalone) .. ".gabc")
+local _list_0 = {
+  {
+    suffix = "",
+    opts = { }
+  },
+  {
+    suffix = "-nabc",
+    opts = {
+      nabcFont = "gregall"
+    }
+  }
+}
+for _index_0 = 1, #_list_0 do
+  local entry = _list_0[_index_0]
+  local name = tostring(standalone) .. tostring(entry.suffix)
+  total = total + 1
+  local expected = read("test/reference/" .. tostring(name) .. ".svg")
+  if check(name, standalone_source, expected, 400, entry.opts) then
+    identical = identical + 1
+  end
+end
+print("svg_spec: " .. tostring(identical) .. "/" .. tostring(total) .. " identical")
+return assert(identical == total, tostring(total - identical) .. " corpus cases differ")
