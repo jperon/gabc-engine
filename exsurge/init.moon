@@ -62,6 +62,7 @@ line_extents = (score) ->
 --   text_scale      facteur du réglage « texte » (défaut 1)
 --   staff_interval  intervalle de portée à 100 %, en unités SVG
 --   note_scale      facteur du réglage « notes » (défaut 1)
+--   nabc_scale      facteur du réglage « neumes NABC » (défaut 1)
 --   nabcFont        police NABC (« gregall », « gresgmodern », « grelaon »)
 --   lineBreaking    « optimal » pour les sauts choisis sur tout le score
 --   useDropCap, width, relayoutWidths et les réglages de contexte du corpus
@@ -77,6 +78,11 @@ render_svg = (source, width, opts) ->
   if opts and opts.staff_interval
     note_scale = opts.note_scale or 1
     ctxt\setGlyphScaling (opts.staff_interval * note_scale) / ctxt.glyphPunctumWidth
+  -- nabcSize pilote l'unité des neumes et la taille des messages d'erreur
+  -- (drawing.moon) : le multiplier après la création du contexte suffit, le
+  -- défaut 1 laisse le rendu de l'oracle inchangé.
+  nabc_scale = (opts and opts.nabc_scale) or 1
+  ctxt.nabcSize *= nabc_scale
   applyOptions ctxt, opts
   mappings = Gabc.createMappingsFromSource ctxt, source
   score = Chant.ChantScore.new ctxt, mappings, js.truthy(opts and opts.useDropCap)

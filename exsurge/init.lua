@@ -98,6 +98,8 @@ render_svg = function(source, width, opts)
     local note_scale = opts.note_scale or 1
     ctxt:setGlyphScaling((opts.staff_interval * note_scale) / ctxt.glyphPunctumWidth)
   end
+  local nabc_scale = (opts and opts.nabc_scale) or 1
+  ctxt.nabcSize = ctxt.nabcSize * nabc_scale
   applyOptions(ctxt, opts)
   local mappings = Gabc.createMappingsFromSource(ctxt, source)
   local score = Chant.ChantScore.new(ctxt, mappings, js.truthy(opts and opts.useDropCap))
