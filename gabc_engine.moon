@@ -31,6 +31,30 @@ parse_size = (svg) ->
   h = 0 unless h and h > 0
   w, h
 
+-- L'en-tête GABC s'arrête à la première ligne %% ; tout ce qui suit est la
+-- notation et ne doit pas être pris pour un en-tête.
+-- initial-style suit Gregorio : 0 = sans lettrine, 1 = une ligne, 2 = deux ;
+-- en-tête absent ou valeur inconnue = 1 (défaut).
+initial_style = (source) ->
+  header = source
+  pos = 1
+  while pos <= #source
+    nl = source\find "\n", pos, true
+    stop = nl or (#source + 1)
+    line = source\sub pos, stop - 1
+    if line\match "^[ \t]*%%+[ \t\r]*$"
+      header = source\sub 1, pos - 1
+      break
+    break unless nl
+    pos = nl + 1
+  for line in header\gmatch "[^\n]+"
+    value = line\match "^[ \t]*initial%-style[ \t]*:[ \t]*([%d]+)[ \t]*;"
+    if value
+      n = tonumber value
+      return n if n == 0 or n == 1 or n == 2
+      break
+  1
+
 -- Positions verticales des groupes de lignes de chant, en unités SVG.
 -- Conservé pour les SVG sans bornes fournies par le moteur (et les tests).
 line_positions = (svg) ->
@@ -194,6 +218,7 @@ readable_error = (err) ->
 
 M = {
   :parse_size
+  :initial_style
   :line_positions
   :page_bounds
   :line_page_bounds
@@ -272,6 +297,10 @@ render = (source, w) ->
     text_scale: M.text_scale
     path: M.path
   }
+  -- Lettrine : initial-style 0 la supprime, 1/2 fixent sa hauteur en lignes.
+  style = initial_style source
+  opts.useDropCap = style != 0
+  opts.dropCapLines = style
   -- Le GABC ne nomme pas sa police NABC (Gregorio la choisit à part) :
   -- gregall, la police St-Gall de référence, quand l'en-tête annonce des
   -- lignes de NABC. Sans cette police, exsurge ne dessine pas le NABC.

@@ -42,6 +42,35 @@ parse_size = function(svg)
   end
   return w, h
 end
+local initial_style
+initial_style = function(source)
+  local header = source
+  local pos = 1
+  while pos <= #source do
+    local nl = source:find("\n", pos, true)
+    local stop = nl or (#source + 1)
+    local line = source:sub(pos, stop - 1)
+    if line:match("^[ \t]*%%+[ \t\r]*$") then
+      header = source:sub(1, pos - 1)
+      break
+    end
+    if not (nl) then
+      break
+    end
+    pos = nl + 1
+  end
+  for line in header:gmatch("[^\n]+") do
+    local value = line:match("^[ \t]*initial%-style[ \t]*:[ \t]*([%d]+)[ \t]*;")
+    if value then
+      local n = tonumber(value)
+      if n == 0 or n == 1 or n == 2 then
+        return n
+      end
+      break
+    end
+  end
+  return 1
+end
 local line_positions
 line_positions = function(svg)
   local ys = { }
@@ -280,6 +309,7 @@ readable_error = function(err)
 end
 local M = {
   parse_size = parse_size,
+  initial_style = initial_style,
   line_positions = line_positions,
   page_bounds = page_bounds,
   line_page_bounds = line_page_bounds,
@@ -356,6 +386,9 @@ render = function(source, w)
     text_scale = M.text_scale,
     path = M.path
   }
+  local style = initial_style(source)
+  opts.useDropCap = style ~= 0
+  opts.dropCapLines = style
   if source:match("nabc%-lines%s*:%s*[1-9]") then
     opts.nabcFont = "gregall"
   end
