@@ -199,6 +199,36 @@ with_nabc_header = (source) ->
     return "nabc-lines: 1;\n" .. source, true if group\match "|"
   source, false
 
+-- Dans chaque groupe de notes, les parties NABC sont aux positions paires :
+-- (gabc|nabc|gabc|nabc).
+nabc_segments = (source) ->
+  _, body = split_header source
+  segments = {}
+  for group in body\gmatch "%(([^%)]*)%)"
+    part = 0
+    pos = 1
+    while pos <= #group
+      sep = group\find "|", pos, true
+      sep = #group + 1 unless sep
+      part += 1
+      if part % 2 == 0
+        segments[#segments + 1] = group\sub pos, sep - 1
+      pos = sep + 1
+  segments
+
+-- Une seule mesure par rendu : la police qui laisse le moins de neumes en
+-- erreur, gregall (St-Gall) en cas d'égalité.
+nabc_font_for = (source) ->
+  import countNabcErrors from require "exsurge.nabc"
+  gregall = require "exsurge.nabc.gregall"
+  grelaon = require "exsurge.nabc.grelaon"
+  st_gall = 0
+  laon = 0
+  for segment in *nabc_segments source
+    st_gall += countNabcErrors segment, gregall
+    laon += countNabcErrors segment, grelaon
+  laon < st_gall and "grelaon" or "gregall"
+
 -- MuPDF ne lit pas la feuille <style> de l'SVG : sans taille explicite il
 -- dessine chaque texte à sa taille par défaut, d'où des syllabes minuscules
 -- (et une mesure FreeType qui ne correspond plus au dessin). On recopie donc
@@ -341,12 +371,11 @@ render = (source, w) ->
   style = initial_style source
   opts.useDropCap = style != 0
   opts.dropCapLines = style
-  -- Le GABC ne nomme pas sa police NABC (Gregorio la choisit à part) :
-  -- gregall, la police St-Gall de référence, quand l'en-tête annonce des
-  -- lignes de NABC, ou quand on vient d'ajouter cet en-tête au vu des notes.
-  -- Sans cette police, exsurge ne dessine pas le NABC.
+  -- Le GABC ne nomme pas sa police NABC : on prend celle qui dessine le
+  -- mieux ses neumes (St-Gall à égalité) quand l'en-tête l'annonce ou quand
+  -- on vient de l'ajouter au vu des notes.
   if nabc_added or (source\match "nabc%-lines%s*:%s*[1-9]")
-    opts.nabcFont = "gregall"
+    opts.nabcFont = nabc_font_for source
   ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
   unless ok
     return nil, nil, tostring svg

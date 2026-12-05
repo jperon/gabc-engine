@@ -290,6 +290,44 @@ with_nabc_header = function(source)
   end
   return source, false
 end
+local nabc_segments
+nabc_segments = function(source)
+  local body
+  _, body = split_header(source)
+  local segments = { }
+  for group in body:gmatch("%(([^%)]*)%)") do
+    local part = 0
+    local pos = 1
+    while pos <= #group do
+      local sep = group:find("|", pos, true)
+      if not (sep) then
+        sep = #group + 1
+      end
+      part = part + 1
+      if part % 2 == 0 then
+        segments[#segments + 1] = group:sub(pos, sep - 1)
+      end
+      pos = sep + 1
+    end
+  end
+  return segments
+end
+local nabc_font_for
+nabc_font_for = function(source)
+  local countNabcErrors
+  countNabcErrors = require("exsurge.nabc").countNabcErrors
+  local gregall = require("exsurge.nabc.gregall")
+  local grelaon = require("exsurge.nabc.grelaon")
+  local st_gall = 0
+  local laon = 0
+  local _list_0 = nabc_segments(source)
+  for _index_0 = 1, #_list_0 do
+    local segment = _list_0[_index_0]
+    st_gall = st_gall + countNabcErrors(segment, gregall)
+    laon = laon + countNabcErrors(segment, grelaon)
+  end
+  return laon < st_gall and "grelaon" or "gregall"
+end
 local inline_text_styles
 inline_text_styles = function(svg, family)
   local styles = { }
@@ -433,7 +471,7 @@ render = function(source, w)
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
   if nabc_added or (source:match("nabc%-lines%s*:%s*[1-9]")) then
-    opts.nabcFont = "gregall"
+    opts.nabcFont = nabc_font_for(source)
   end
   local ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
   if not (ok) then
