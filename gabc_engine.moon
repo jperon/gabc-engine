@@ -7,6 +7,8 @@
 -- deux portées sans jamais trancher une ligne. MuPDF rend chaque tranche dans
 -- un BlitBuffer ; un seul tampon de page est conservé.
 
+_ = require "gettext"
+
 Exsurge = nil
 Mupdf = nil
 DrawContext = nil
@@ -32,11 +34,11 @@ parse_size = (svg) ->
   w, h
 
 -- L'en-tête GABC s'arrête à la première ligne %% ; tout ce qui suit est la
--- notation et ne doit pas être pris pour un en-tête.
--- initial-style suit Gregorio : 0 = sans lettrine, 1 = une ligne, 2 = deux ;
--- en-tête absent ou valeur inconnue = 1 (défaut).
-initial_style = (source) ->
+-- notation et ne doit pas être pris pour un en-tête. Sans %% le source entier
+-- reste corps et en-tête, comme le faisaient initial_style et has_note_group.
+split_header = (source) ->
   header = source
+  body = source
   pos = 1
   while pos <= #source
     nl = source\find "\n", pos, true
@@ -44,9 +46,16 @@ initial_style = (source) ->
     line = source\sub pos, stop - 1
     if line\match "^[ \t]*%%+[ \t\r]*$"
       header = source\sub 1, pos - 1
+      body = source\sub stop, #source
       break
     break unless nl
     pos = nl + 1
+  header, body
+
+-- initial-style suit Gregorio : 0 = sans lettrine, 1 = une ligne, 2 = deux ;
+-- en-tête absent ou valeur inconnue = 1 (défaut).
+initial_style = (source) ->
+  header = split_header source
   for line in header\gmatch "[^\n]+"
     value = line\match "^[ \t]*initial%-style[ \t]*:[ \t]*([%d]+)[ \t]*;"
     if value
@@ -175,17 +184,7 @@ svg_for_page = (svg, y0, y1) ->
 -- corps après %% (ou tout le source s'il n'y a pas d'en-tête) et on exige un
 -- groupe de neumes contenant au moins une note.
 has_note_group = (source) ->
-  body = source
-  pos = 1
-  while pos <= #source
-    nl = source\find "\n", pos, true
-    stop = nl or (#source + 1)
-    line = source\sub pos, stop - 1
-    if line\match "^[ \t]*%%+[ \t\r]*$"
-      body = source\sub stop, #source
-      break
-    break unless nl
-    pos = nl + 1
+  _, body = split_header source
   for group in body\gmatch "%(([^%)]*)%)"
     return true if group\match "[a-mA-M]"
   false
@@ -225,7 +224,11 @@ readable_error = (err) ->
   msg = msg\gsub "^[^\n]-%:%d+%:%s*", ""
   first = msg\match "^([^\n]*)"
   msg = first or msg
-  if msg\match "NABC"
+  -- render renvoie déjà un message traduit et lisible : ne pas le préfixer
+  -- une seconde fois.
+  if msg\match "^GABC invalide"
+    msg
+  elseif msg\match "NABC"
     "NABC non pris en charge : seul le GABC est rendu"
   elseif msg\match "police MuPDF introuvable"
     "police de rendu introuvable : fonts/urw manque dans KOReader"
@@ -287,6 +290,9 @@ M.set_base_sizes = (staff, text) ->
 -- FreeType de la police que MuPDF dessine (famille serif = Times/Nimbus
 -- Roman).
 render = (source, w) ->
+  -- Refus avant toute charge de police : un GABC sans note n'a pas à être gravé.
+  unless has_note_group source
+    return nil, nil, _("GABC invalide : aucune note dans le GABC")
   Exsurge = require "exsurge.init" unless Exsurge
   Gabc_font = require "gabc_font" unless Gabc_font
   started = os.clock!
@@ -326,14 +332,14 @@ render = (source, w) ->
   -- lignes de NABC. Sans cette police, exsurge ne dessine pas le NABC.
   if source\match "nabc%-lines%s*:%s*[1-9]"
     opts.nabcFont = "gregall"
-  unless has_note_group source
-    return nil, nil, "aucune note dans le GABC"
   ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
   unless ok
     return nil, nil, tostring svg
   svg = inline_text_styles svg, opts.font_family
   M.render_time = os.clock! - started
   svg, lines, nil
+
+M.render = render
 
 M.open = (path, w, h, reserve, margin_x, margin_y) ->
   -- Le tampon courant reste valide jusqu'à ce que la nouvelle page soit

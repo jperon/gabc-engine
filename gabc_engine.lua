@@ -1,3 +1,4 @@
+local _ = require("gettext")
 local Exsurge = nil
 local Mupdf = nil
 local DrawContext = nil
@@ -42,9 +43,10 @@ parse_size = function(svg)
   end
   return w, h
 end
-local initial_style
-initial_style = function(source)
+local split_header
+split_header = function(source)
   local header = source
+  local body = source
   local pos = 1
   while pos <= #source do
     local nl = source:find("\n", pos, true)
@@ -52,6 +54,7 @@ initial_style = function(source)
     local line = source:sub(pos, stop - 1)
     if line:match("^[ \t]*%%+[ \t\r]*$") then
       header = source:sub(1, pos - 1)
+      body = source:sub(stop, #source)
       break
     end
     if not (nl) then
@@ -59,6 +62,11 @@ initial_style = function(source)
     end
     pos = nl + 1
   end
+  return header, body
+end
+local initial_style
+initial_style = function(source)
+  local header = split_header(source)
   for line in header:gmatch("[^\n]+") do
     local value = line:match("^[ \t]*initial%-style[ \t]*:[ \t]*([%d]+)[ \t]*;")
     if value then
@@ -261,21 +269,8 @@ svg_for_page = function(svg, y0, y1)
 end
 local has_note_group
 has_note_group = function(source)
-  local body = source
-  local pos = 1
-  while pos <= #source do
-    local nl = source:find("\n", pos, true)
-    local stop = nl or (#source + 1)
-    local line = source:sub(pos, stop - 1)
-    if line:match("^[ \t]*%%+[ \t\r]*$") then
-      body = source:sub(stop, #source)
-      break
-    end
-    if not (nl) then
-      break
-    end
-    pos = nl + 1
-  end
+  local body
+  _, body = split_header(source)
   for group in body:gmatch("%(([^%)]*)%)") do
     if group:match("[a-mA-M]") then
       return true
@@ -319,7 +314,9 @@ readable_error = function(err)
   msg = msg:gsub("^[^\n]-%:%d+%:%s*", "")
   local first = msg:match("^([^\n]*)")
   msg = first or msg
-  if msg:match("NABC") then
+  if msg:match("^GABC invalide") then
+    return msg
+  elseif msg:match("NABC") then
     return "NABC non pris en charge : seul le GABC est rendu"
   elseif msg:match("police MuPDF introuvable") then
     return "police de rendu introuvable : fonts/urw manque dans KOReader"
@@ -379,6 +376,9 @@ M.set_base_sizes = function(staff, text)
 end
 local render
 render = function(source, w)
+  if not (has_note_group(source)) then
+    return nil, nil, _("GABC invalide : aucune note dans le GABC")
+  end
   if not (Exsurge) then
     Exsurge = require("exsurge.init")
   end
@@ -416,9 +416,6 @@ render = function(source, w)
   if source:match("nabc%-lines%s*:%s*[1-9]") then
     opts.nabcFont = "gregall"
   end
-  if not (has_note_group(source)) then
-    return nil, nil, "aucune note dans le GABC"
-  end
   local ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
   if not (ok) then
     return nil, nil, tostring(svg)
@@ -427,6 +424,7 @@ render = function(source, w)
   M.render_time = os.clock() - started
   return svg, lines, nil
 end
+M.render = render
 M.open = function(path, w, h, reserve, margin_x, margin_y)
   M.path = path
   M.w = w
