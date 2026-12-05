@@ -434,8 +434,21 @@ neumeOps = (neume, font, alignment, layout) ->
     table.insert ops, 1, { kern: -widths[10] }
   ops
 
+-- Nombre d'éléments que la police ne sait pas dessiner, sans produire de SVG :
+-- les erreurs de parseNabc et les neumes dont neumeOps renvoie { {error:true} }.
+countNabcErrors = (nabc, font) ->
+  count = 0
+  for item in *parseNabc nabc
+    if item.type == "error"
+      count += 1
+    elseif item.type == "neume"
+      layout = { raised: 0, lowered: 0 }
+      for op in *neumeOps(item, font, "full", layout)
+        count += 1 if op.error
+  count
+
 return {
-  :parseNabc, :layoutNabc, :glyphNameOfNabc, :nabcNameOfGlyph
+  :parseNabc, :layoutNabc, :countNabcErrors, :glyphNameOfNabc, :nabcNameOfGlyph
   :nabcGlyphName, :nabcAliases
   neumes: neumes
 }

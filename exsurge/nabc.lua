@@ -897,9 +897,34 @@ neumeOps = function(neume, font, alignment, layout)
   end
   return ops
 end
+local countNabcErrors
+countNabcErrors = function(nabc, font)
+  local count = 0
+  local _list_2 = parseNabc(nabc)
+  for _index_0 = 1, #_list_2 do
+    local item = _list_2[_index_0]
+    if item.type == "error" then
+      count = count + 1
+    elseif item.type == "neume" then
+      local layout = {
+        raised = 0,
+        lowered = 0
+      }
+      local _list_3 = neumeOps(item, font, "full", layout)
+      for _index_1 = 1, #_list_3 do
+        local op = _list_3[_index_1]
+        if op.error then
+          count = count + 1
+        end
+      end
+    end
+  end
+  return count
+end
 return {
   parseNabc = parseNabc,
   layoutNabc = layoutNabc,
+  countNabcErrors = countNabcErrors,
   glyphNameOfNabc = glyphNameOfNabc,
   nabcNameOfGlyph = nabcNameOfGlyph,
   nabcGlyphName = nabcGlyphName,
