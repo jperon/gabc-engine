@@ -1748,7 +1748,7 @@ createMappingFromWord = function(ctxt, word, sourceIndex, lastTranslationNeumes,
       if printedText == "" then
         lyricText = ""
       end
-      if currSyllable == 0 and R.test((R.compile([==[[a-z]]==], "i")), printedText) and R.test((R.compile([==[[a-np]]==], "i")), notationData) then
+      if currSyllable == 0 and R.test((R.compile([==[[a-z]]==], "i")), printedText) and R.test((R.compile([==[[a-np]]==], "i")), notationData or "undefined") then
         ctxt.activeClef:resetAccidentals()
         resetAccidentals = true
       end

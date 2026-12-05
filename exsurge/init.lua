@@ -101,12 +101,24 @@ render_svg = function(source, width, opts)
   applyOptions(ctxt, opts)
   local mappings = Gabc.createMappingsFromSource(ctxt, source)
   local score = Chant.ChantScore.new(ctxt, mappings, js.truthy(opts and opts.useDropCap))
+  local has_neume = false
+  local _list_0 = score.notations
+  for _index_0 = 1, #_list_0 do
+    local notation = _list_0[_index_0]
+    if notation.isNeume then
+      has_neume = true
+      break
+    end
+  end
+  if not (has_neume) then
+    error("GABC invalide : aucune notation")
+  end
   score:performLayout(ctxt)
   score:layoutChantLines(ctxt, width)
   if opts and opts.relayoutWidths then
-    local _list_0 = opts.relayoutWidths
-    for _index_0 = 1, #_list_0 do
-      local relayoutWidth = _list_0[_index_0]
+    local _list_1 = opts.relayoutWidths
+    for _index_0 = 1, #_list_1 do
+      local relayoutWidth = _list_1[_index_0]
       score:performLayout(ctxt)
       score:layoutChantLines(ctxt, relayoutWidth)
     end

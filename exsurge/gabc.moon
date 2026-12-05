@@ -1054,8 +1054,11 @@ createMappingFromWord = (ctxt, word, sourceIndex, lastTranslationNeumes, inserti
     areas = {}
     printedText = readSyllableControls lyricText, areas
     lyricText = "" if printedText == ""
+    -- Gabc.ts:2576 calls /[a-np]/i.test(notationData): JavaScript coerces an
+    -- undefined argument to "undefined", which matches [a-np] via 'n'. The
+    -- capture match[2] is absent for a word with no notations (Gabc.ts:2535-2543).
     if currSyllable == 0 and R.test((R.compile [==[[a-z]]==], "i"), printedText) and
-        R.test((R.compile [==[[a-np]]==], "i"), notationData)
+        R.test((R.compile [==[[a-np]]==], "i"), notationData or "undefined")
       ctxt.activeClef\resetAccidentals!
       resetAccidentals = true
     notationsSourceIndex = sourceIndex + match.index + js.length16(match[1]) + 1
