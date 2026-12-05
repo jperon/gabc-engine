@@ -170,6 +170,26 @@ svg_for_page = (svg, y0, y1) ->
   i, j = svg\find head, 1, true
   svg\sub(1, i - 1) .. new_head .. svg\sub(j + 1)
 
+-- Exsurge rend sans erreur un texte qui ne contient aucune notation : c'est
+-- le visualiseur qui refuse un tel fichier (README.md:50). On regarde le
+-- corps après %% (ou tout le source s'il n'y a pas d'en-tête) et on exige un
+-- groupe de neumes contenant au moins une note.
+has_note_group = (source) ->
+  body = source
+  pos = 1
+  while pos <= #source
+    nl = source\find "\n", pos, true
+    stop = nl or (#source + 1)
+    line = source\sub pos, stop - 1
+    if line\match "^[ \t]*%%+[ \t\r]*$"
+      body = source\sub stop, #source
+      break
+    break unless nl
+    pos = nl + 1
+  for group in body\gmatch "%(([^%)]*)%)"
+    return true if group\match "[a-mA-M]"
+  false
+
 -- MuPDF ne lit pas la feuille <style> de l'SVG : sans taille explicite il
 -- dessine chaque texte à sa taille par défaut, d'où des syllabes minuscules
 -- (et une mesure FreeType qui ne correspond plus au dessin). On recopie donc
@@ -306,6 +326,8 @@ render = (source, w) ->
   -- lignes de NABC. Sans cette police, exsurge ne dessine pas le NABC.
   if source\match "nabc%-lines%s*:%s*[1-9]"
     opts.nabcFont = "gregall"
+  unless has_note_group source
+    return nil, nil, "aucune note dans le GABC"
   ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
   unless ok
     return nil, nil, tostring svg

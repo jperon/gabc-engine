@@ -80,15 +80,6 @@ render_svg = (source, width, opts) ->
   applyOptions ctxt, opts
   mappings = Gabc.createMappingsFromSource ctxt, source
   score = Chant.ChantScore.new ctxt, mappings, js.truthy(opts and opts.useDropCap)
-  -- Le port refuse un GABC sans aucune note (test/viewer_spec.moon:119,
-  -- README.md:50) : ce refus était assuré auparavant par le plantage sur un
-  -- mot sans notation. Il doit rester après la correction de la coercition JS.
-  has_neume = false
-  for notation in *score.notations
-    if notation.isNeume
-      has_neume = true
-      break
-  error "GABC invalide : aucune notation" unless has_neume
   score\performLayout ctxt
   score\layoutChantLines ctxt, width
   if opts and opts.relayoutWidths

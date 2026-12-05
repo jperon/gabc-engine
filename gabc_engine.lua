@@ -259,6 +259,30 @@ svg_for_page = function(svg, y0, y1)
   local i, j = svg:find(head, 1, true)
   return svg:sub(1, i - 1) .. new_head .. svg:sub(j + 1)
 end
+local has_note_group
+has_note_group = function(source)
+  local body = source
+  local pos = 1
+  while pos <= #source do
+    local nl = source:find("\n", pos, true)
+    local stop = nl or (#source + 1)
+    local line = source:sub(pos, stop - 1)
+    if line:match("^[ \t]*%%+[ \t\r]*$") then
+      body = source:sub(stop, #source)
+      break
+    end
+    if not (nl) then
+      break
+    end
+    pos = nl + 1
+  end
+  for group in body:gmatch("%(([^%)]*)%)") do
+    if group:match("[a-mA-M]") then
+      return true
+    end
+  end
+  return false
+end
 local inline_text_styles
 inline_text_styles = function(svg, family)
   local styles = { }
@@ -391,6 +415,9 @@ render = function(source, w)
   opts.dropCapLines = style
   if source:match("nabc%-lines%s*:%s*[1-9]") then
     opts.nabcFont = "gregall"
+  end
+  if not (has_note_group(source)) then
+    return nil, nil, "aucune note dans le GABC"
   end
   local ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
   if not (ok) then
