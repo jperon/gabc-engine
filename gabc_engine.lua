@@ -278,6 +278,19 @@ has_note_group = function(source)
   end
   return false
 end
+local with_nabc_header
+with_nabc_header = function(source)
+  local header, body = split_header(source)
+  if header:match("nabc%-lines%s*:") then
+    return source, false
+  end
+  for group in body:gmatch("%(([^%)]*)%)") do
+    if group:match("|") then
+      return "nabc-lines: 1;\n" .. source, true
+    end
+  end
+  return source, false
+end
 local inline_text_styles
 inline_text_styles = function(svg, family)
   local styles = { }
@@ -379,6 +392,8 @@ render = function(source, w)
   if not (has_note_group(source)) then
     return nil, nil, _("GABC invalide : aucune note dans le GABC")
   end
+  local nabc_added
+  source, nabc_added = with_nabc_header(source)
   if not (Exsurge) then
     Exsurge = require("exsurge.init")
   end
@@ -413,7 +428,7 @@ render = function(source, w)
   local style = initial_style(source)
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
-  if source:match("nabc%-lines%s*:%s*[1-9]") then
+  if nabc_added or (source:match("nabc%-lines%s*:%s*[1-9]")) then
     opts.nabcFont = "gregall"
   end
   local ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
@@ -425,6 +440,7 @@ render = function(source, w)
   return svg, lines, nil
 end
 M.render = render
+M.with_nabc_header = with_nabc_header
 M.open = function(path, w, h, reserve, margin_x, margin_y)
   M.path = path
   M.w = w

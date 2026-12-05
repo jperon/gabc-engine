@@ -189,6 +189,16 @@ has_note_group = (source) ->
     return true if group\match "[a-mA-M]"
   false
 
+-- Exsurge ne découpe le NABC que si l'en-tête annonce des lignes (splitNabc
+-- sépare le groupe de notes sur `|`). Un `|` hors des parenthèses n'est pas du
+-- NABC : on ne regarde que les groupes du corps.
+with_nabc_header = (source) ->
+  header, body = split_header source
+  return source, false if header\match "nabc%-lines%s*:"
+  for group in body\gmatch "%(([^%)]*)%)"
+    return "nabc-lines: 1;\n" .. source, true if group\match "|"
+  source, false
+
 -- MuPDF ne lit pas la feuille <style> de l'SVG : sans taille explicite il
 -- dessine chaque texte à sa taille par défaut, d'où des syllabes minuscules
 -- (et une mesure FreeType qui ne correspond plus au dessin). On recopie donc
@@ -293,6 +303,7 @@ render = (source, w) ->
   -- Refus avant toute charge de police : un GABC sans note n'a pas à être gravé.
   unless has_note_group source
     return nil, nil, _("GABC invalide : aucune note dans le GABC")
+  source, nabc_added = with_nabc_header source
   Exsurge = require "exsurge.init" unless Exsurge
   Gabc_font = require "gabc_font" unless Gabc_font
   started = os.clock!
@@ -329,8 +340,9 @@ render = (source, w) ->
   opts.dropCapLines = style
   -- Le GABC ne nomme pas sa police NABC (Gregorio la choisit à part) :
   -- gregall, la police St-Gall de référence, quand l'en-tête annonce des
-  -- lignes de NABC. Sans cette police, exsurge ne dessine pas le NABC.
-  if source\match "nabc%-lines%s*:%s*[1-9]"
+  -- lignes de NABC, ou quand on vient d'ajouter cet en-tête au vu des notes.
+  -- Sans cette police, exsurge ne dessine pas le NABC.
+  if nabc_added or (source\match "nabc%-lines%s*:%s*[1-9]")
     opts.nabcFont = "gregall"
   ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
   unless ok
@@ -340,6 +352,7 @@ render = (source, w) ->
   svg, lines, nil
 
 M.render = render
+M.with_nabc_header = with_nabc_header
 
 M.open = (path, w, h, reserve, margin_x, margin_y) ->
   -- Le tampon courant reste valide jusqu'à ce que la nouvelle page soit
