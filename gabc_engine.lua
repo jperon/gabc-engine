@@ -365,6 +365,7 @@ local M = {
   reserve = 0,
   note_scale = 1,
   text_scale = 1,
+  nabc_scale = 1,
   base_staff = nil,
   base_text = nil,
   cached_index = -1,
@@ -374,12 +375,15 @@ local M = {
   font_time = 0,
   render_time = 0
 }
-M.set_sizes = function(note, text)
+M.set_sizes = function(note, text, nabc)
   if note then
     M.note_scale = note
   end
   if text then
     M.text_scale = text
+  end
+  if nabc then
+    M.nabc_scale = nabc
   end
 end
 M.set_base_sizes = function(staff, text)
@@ -422,6 +426,7 @@ render = function(source, w)
     note_scale = M.note_scale,
     text_size = text_size,
     text_scale = M.text_scale,
+    nabc_scale = M.nabc_scale,
     path = M.path
   }
   local style = initial_style(source)

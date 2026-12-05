@@ -275,6 +275,7 @@ M = {
   reserve: 0
   note_scale: 1
   text_scale: 1
+  nabc_scale: 1
   base_staff: nil
   base_text: nil
   cached_index: -1
@@ -286,9 +287,10 @@ M = {
 }
 
 -- Facteurs transmis à exsurge : 100 % = 1.0.
-M.set_sizes = (note, text) ->
+M.set_sizes = (note, text, nabc) ->
   M.note_scale = note if note
   M.text_scale = text if text
+  M.nabc_scale = nabc if nabc
 
 -- Force les tailles de base (dp) au lieu de les déduire de l'écran : utilisé
 -- par test/perf.lua pour reproduire un écran donné sans charger Device.
@@ -332,6 +334,7 @@ render = (source, w) ->
     note_scale: M.note_scale
     text_size: text_size
     text_scale: M.text_scale
+    nabc_scale: M.nabc_scale
     path: M.path
   }
   -- Lettrine : initial-style 0 la supprime, 1/2 fixent sa hauteur en lignes.
