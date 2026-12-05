@@ -269,8 +269,7 @@ svg_for_page = function(svg, y0, y1)
 end
 local has_note_group
 has_note_group = function(source)
-  local body
-  _, body = split_header(source)
+  local body = select(2, split_header(source))
   for group in body:gmatch("%(([^%)]*)%)") do
     if group:match("[a-mA-M]") then
       return true

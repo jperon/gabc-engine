@@ -184,7 +184,7 @@ svg_for_page = (svg, y0, y1) ->
 -- corps après %% (ou tout le source s'il n'y a pas d'en-tête) et on exige un
 -- groupe de neumes contenant au moins une note.
 has_note_group = (source) ->
-  _, body = split_header source
+  body = select 2, split_header source
   for group in body\gmatch "%(([^%)]*)%)"
     return true if group\match "[a-mA-M]"
   false
