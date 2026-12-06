@@ -328,6 +328,13 @@ nabc_font_for = function(source)
   end
   return laon < st_gall and "grelaon" or "gregall"
 end
+local resolve_percent_font_sizes
+resolve_percent_font_sizes = function(content, size)
+  return content:gsub("font%-size%s*:%s*([%d%.]+)%%", function(pct)
+    local value = size * (tonumber(pct)) / 100
+    return "font-size: " .. (string.format("%.6g", value)) .. "px"
+  end)
+end
 local inline_text_styles
 inline_text_styles = function(svg, family)
   local styles = { }
@@ -340,7 +347,7 @@ inline_text_styles = function(svg, family)
       }
     end
   end
-  return svg:gsub("<text([^>]*)>", function(attrs)
+  svg = svg:gsub("<text([^>]*)>", function(attrs)
     if attrs:match("font%-size%s*=") then
       return "<text" .. attrs .. ">"
     end
@@ -357,6 +364,14 @@ inline_text_styles = function(svg, family)
     local fam = family or style.family or "serif"
     return '<text' .. attrs .. ' font-family="' .. fam .. '" font-size="' .. style.size .. '">'
   end)
+  svg = svg:gsub("(<text[^>]*>)(.-)(</text>)", function(open, content, close)
+    local size = tonumber(open:match('font%-size="([%d%.]+)"'))
+    if size then
+      content = resolve_percent_font_sizes(content, size)
+    end
+    return open .. content .. close
+  end)
+  return svg
 end
 local readable_error
 readable_error = function(err)

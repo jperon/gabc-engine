@@ -229,6 +229,15 @@ nabc_font_for = (source) ->
     laon += countNabcErrors segment, grelaon
   laon < st_gall and "grelaon" or "gregall"
 
+-- MuPDF lit « font-size: 90% » d'un style inline comme 90 unités (il
+-- l'analyse avec fz_strtof et ignore le signe pour cent), d'où des élisions
+-- grosses comme la lettrine. On remplace le pourcentage par la taille absolue
+-- calculée sur celle du <text> qui contient le <tspan>.
+resolve_percent_font_sizes = (content, size) ->
+  content\gsub "font%-size%s*:%s*([%d%.]+)%%", (pct) ->
+    value = size * (tonumber pct) / 100
+    "font-size: " .. (string.format "%.6g", value) .. "px"
+
 -- MuPDF ne lit pas la feuille <style> de l'SVG : sans taille explicite il
 -- dessine chaque texte à sa taille par défaut, d'où des syllabes minuscules
 -- (et une mesure FreeType qui ne correspond plus au dessin). On recopie donc
@@ -244,7 +253,7 @@ inline_text_styles = (svg, family) ->
         size: size
         family: body\match "font%-family:%s*([^;]+)"
       }
-  svg\gsub "<text([^>]*)>", (attrs) ->
+  svg = svg\gsub "<text([^>]*)>", (attrs) ->
     if attrs\match "font%-size%s*="
       return "<text" .. attrs .. ">"
     cls = attrs\match 'class="([^"]*)"'
@@ -256,6 +265,11 @@ inline_text_styles = (svg, family) ->
     fam = family or style.family or "serif"
     '<text' .. attrs .. ' font-family="' .. fam .. '" font-size="' ..
       style.size .. '">'
+  svg = svg\gsub "(<text[^>]*>)(.-)(</text>)", (open, content, close) ->
+    size = tonumber open\match 'font%-size="([%d%.]+)"'
+    content = resolve_percent_font_sizes content, size if size
+    open .. content .. close
+  svg
 
 -- Message lisible : le préfixe « fichier:ligne: » et les traces Lua ne
 -- doivent pas apparaître dans le visualiseur.
