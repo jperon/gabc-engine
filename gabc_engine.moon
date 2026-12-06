@@ -64,6 +64,55 @@ initial_style = (source) ->
       break
   1
 
+-- Valeurs d'un champ d'en-tête GABC (avant le premier %%), dans l'ordre.
+-- Le point-virgule final est retiré et les valeurs vides ignorées.
+header_values = (source, key) ->
+  header = split_header source
+  pattern = key\gsub "([^%w])", "%%%1"
+  values = {}
+  for line in header\gmatch "[^\n]+"
+    value = line\match "^[ \t]*" .. pattern .. "[ \t]*:[ \t]*(.-)[ \t\r]*$"
+    if value
+      value = value\match "^(.-)[ \t]*;[ \t]*$" or value
+      value = (value\match "^%s*(.-)%s*$") or value
+      values[#values + 1] = value if value != ""
+  values
+
+-- Mode d'une annotation : un chiffre 1–8, éventuellement suivi d'un suffixe
+-- (« 8g », « 4A »). Les valeurs p, e, d et vides sont inconnues et n'en
+-- reçoivent pas.
+annotation_mode = (mode) ->
+  return nil unless mode
+  mode = (tostring mode)\match "^%s*(.-)%s*$"
+  return nil unless mode and mode != ""
+  return mode if mode\match "^[1-8]"
+  nil
+
+-- Annotation au-dessus de la lettrine, comme dans les livres de Solesmes :
+-- les lignes `annotation:` (deux au plus, comme Gregorio) l'emportent ; sinon
+-- le mode en chiffres arabes, avec son modificateur et sa différentia. Rien
+-- sans lettrine (initial-style: 0).
+annotation_for = (source, style, fallback_mode) ->
+  return nil if style == 0
+  lines = header_values source, "annotation"
+  if #lines > 0
+    annotations = {}
+    limit = math.min 2, #lines
+    for i = 1, limit
+      annotations[#annotations + 1] = lines[i]
+    return { annotations: annotations }
+  modes = header_values source, "mode"
+  mode = annotation_mode modes[1]
+  mode = annotation_mode(fallback_mode) unless mode
+  return nil unless mode
+  modifiers = header_values source, "mode-modifier"
+  differentias = header_values source, "mode-differentia"
+  {
+    mode: mode
+    modifier: modifiers[1]
+    differentia: differentias[1]
+  }
+
 -- Positions verticales des groupes de lignes de chant, en unités SVG.
 -- Conservé pour les SVG sans bornes fournies par le moteur (et les tests).
 line_positions = (svg) ->
@@ -296,6 +345,9 @@ readable_error = (err) ->
 M = {
   :parse_size
   :initial_style
+  :header_values
+  :annotation_mode
+  :annotation_for
   :line_positions
   :page_bounds
   :line_page_bounds
@@ -344,8 +396,10 @@ M.set_base_sizes = (staff, text) ->
 
 -- Le moteur grave à la largeur utile de l'écran (hors marges), avec la mesure
 -- FreeType de la police que MuPDF dessine (famille serif = Times/Nimbus
--- Roman).
-render = (source, w) ->
+-- Roman). `render_opts.mode` sert de repli quand l'en-tête n'a pas de mode
+-- (l'API render_png y passe chants.mode).
+render = (source, w, render_opts) ->
+  render_opts = {} unless render_opts
   -- Refus avant toute charge de police : un GABC sans note n'a pas à être gravé.
   unless has_note_group source
     return nil, nil, _("GABC invalide : aucune note dans le GABC")
@@ -385,6 +439,17 @@ render = (source, w) ->
   style = initial_style source
   opts.useDropCap = style != 0
   opts.dropCapLines = style
+  -- Annotation au-dessus de la lettrine (mode ou en-tête annotation).
+  annotation = annotation_for source, style, render_opts.mode
+  if annotation
+    if annotation.annotations
+      opts.annotation = annotation.annotations
+    else
+      opts.mode = annotation.mode
+      opts.mode_modifier = annotation.modifier
+      opts.mode_differentia = annotation.differentia
+  opts.mode_number_system = "arabic"
+
   -- Le GABC ne nomme pas sa police NABC : on prend celle qui dessine le
   -- mieux ses neumes (St-Gall à égalité) quand l'en-tête l'annonce ou quand
   -- on vient de l'ajouter au vu des notes.

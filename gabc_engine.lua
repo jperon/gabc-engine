@@ -79,6 +79,69 @@ initial_style = function(source)
   end
   return 1
 end
+local header_values
+header_values = function(source, key)
+  local header = split_header(source)
+  local pattern = key:gsub("([^%w])", "%%%1")
+  local values = { }
+  for line in header:gmatch("[^\n]+") do
+    local value = line:match("^[ \t]*" .. pattern .. "[ \t]*:[ \t]*(.-)[ \t\r]*$")
+    if value then
+      value = value:match("^(.-)[ \t]*;[ \t]*$" or value)
+      value = (value:match("^%s*(.-)%s*$")) or value
+      if value ~= "" then
+        values[#values + 1] = value
+      end
+    end
+  end
+  return values
+end
+local annotation_mode
+annotation_mode = function(mode)
+  if not (mode) then
+    return nil
+  end
+  mode = (tostring(mode)):match("^%s*(.-)%s*$")
+  if not (mode and mode ~= "") then
+    return nil
+  end
+  if mode:match("^[1-8]") then
+    return mode
+  end
+  return nil
+end
+local annotation_for
+annotation_for = function(source, style, fallback_mode)
+  if style == 0 then
+    return nil
+  end
+  local lines = header_values(source, "annotation")
+  if #lines > 0 then
+    local annotations = { }
+    local limit = math.min(2, #lines)
+    for i = 1, limit do
+      annotations[#annotations + 1] = lines[i]
+    end
+    return {
+      annotations = annotations
+    }
+  end
+  local modes = header_values(source, "mode")
+  local mode = annotation_mode(modes[1])
+  if not (mode) then
+    mode = annotation_mode(fallback_mode)
+  end
+  if not (mode) then
+    return nil
+  end
+  local modifiers = header_values(source, "mode-modifier")
+  local differentias = header_values(source, "mode-differentia")
+  return {
+    mode = mode,
+    modifier = modifiers[1],
+    differentia = differentias[1]
+  }
+end
 local line_positions
 line_positions = function(svg)
   local ys = { }
@@ -396,6 +459,9 @@ end
 local M = {
   parse_size = parse_size,
   initial_style = initial_style,
+  header_values = header_values,
+  annotation_mode = annotation_mode,
+  annotation_for = annotation_for,
   line_positions = line_positions,
   page_bounds = page_bounds,
   line_page_bounds = line_page_bounds,
@@ -444,7 +510,10 @@ M.set_base_sizes = function(staff, text)
   M.base_text = text
 end
 local render
-render = function(source, w)
+render = function(source, w, render_opts)
+  if not (render_opts) then
+    render_opts = { }
+  end
   if not (has_note_group(source)) then
     return nil, nil, _("GABC invalide : aucune note dans le GABC")
   end
@@ -485,6 +554,17 @@ render = function(source, w)
   local style = initial_style(source)
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
+  local annotation = annotation_for(source, style, render_opts.mode)
+  if annotation then
+    if annotation.annotations then
+      opts.annotation = annotation.annotations
+    else
+      opts.mode = annotation.mode
+      opts.mode_modifier = annotation.modifier
+      opts.mode_differentia = annotation.differentia
+    end
+  end
+  opts.mode_number_system = "arabic"
   if nabc_added or (source:match("nabc%-lines%s*:%s*[1-9]")) then
     opts.nabcFont = nabc_font_for(source)
   end

@@ -47,6 +47,9 @@ applyOptions = function(ctxt, opts)
   if opts.dropCapLines ~= nil then
     ctxt.dropCapLines = opts.dropCapLines
   end
+  if opts.mode_number_system then
+    ctxt.modeNumberSystem = opts.mode_number_system
+  end
   if opts.translationCentering ~= nil then
     ctxt.translationCentering = opts.translationCentering
   end
@@ -83,6 +86,38 @@ line_extents = function(score)
   end
   return out
 end
+local place_annotation
+place_annotation = function(score, ctxt, opts)
+  if not (opts) then
+    return 
+  end
+  local texts = { }
+  local annotation = opts.annotation
+  if type(annotation) == "table" then
+    for _index_0 = 1, #annotation do
+      local text = annotation[_index_0]
+      if text and text ~= "" then
+        texts[#texts + 1] = text
+      end
+    end
+  elseif annotation and annotation ~= "" then
+    texts[#texts + 1] = annotation
+  end
+  if #texts == 0 and opts.mode and opts.mode ~= "" then
+    local text = Gabc.modeText(ctxt, opts.mode, opts.mode_modifier, opts.mode_differentia)
+    if text and text ~= "" then
+      texts[1] = text
+    end
+  end
+  if #texts == 0 then
+    return 
+  end
+  if #texts == 1 then
+    score.annotation = Drawing.Annotation.new(ctxt, texts[1])
+  else
+    score.annotation = Drawing.Annotations.new(ctxt, unpack(texts))
+  end
+end
 local render_svg
 render_svg = function(source, width, opts)
   local ctxt = Drawing.ChantContext.new()
@@ -103,6 +138,7 @@ render_svg = function(source, width, opts)
   applyOptions(ctxt, opts)
   local mappings = Gabc.createMappingsFromSource(ctxt, source)
   local score = Chant.ChantScore.new(ctxt, mappings, js.truthy(opts and opts.useDropCap))
+  place_annotation(score, ctxt, opts)
   score:performLayout(ctxt)
   score:layoutChantLines(ctxt, width)
   if opts and opts.relayoutWidths then
