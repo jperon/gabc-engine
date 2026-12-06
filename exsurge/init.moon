@@ -32,6 +32,7 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
   ctxt.dropCapLines = opts.dropCapLines if opts.dropCapLines != nil
+  ctxt.modeNumberSystem = opts.mode_number_system if opts.mode_number_system
   ctxt.translationCentering = opts.translationCentering if opts.translationCentering != nil
   ctxt.eolCustos = opts.eolCustos if opts.eolCustos != nil
   ctxt.minSyllablesLastLine = opts.minSyllablesLastLine if opts.minSyllablesLastLine != nil
@@ -66,7 +67,29 @@ line_extents = (score) ->
 --   nabcFont        police NABC (« gregall », « gresgmodern », « grelaon »)
 --   lineBreaking    « optimal » pour les sauts choisis sur tout le score
 --   useDropCap, width, relayoutWidths et les réglages de contexte du corpus
+--   annotation      texte (ou liste de deux textes) au-dessus de la lettrine
+--   mode            mode à écrire au-dessus de la lettrine si annotation est absent
+--   mode_modifier, mode_differentia  suffixes du mode (voir Gabc.modeText)
+--   mode_number_system  « arabic » pour des chiffres arabes (défaut exsurge : romain)
 -- Sans opts, le rendu est exactement celui de l'oracle (police factice).
+place_annotation = (score, ctxt, opts) ->
+  return unless opts
+  texts = {}
+  annotation = opts.annotation
+  if type(annotation) == "table"
+    for text in *annotation
+      texts[#texts + 1] = text if text and text != ""
+  elseif annotation and annotation != ""
+    texts[#texts + 1] = annotation
+  if #texts == 0 and opts.mode and opts.mode != ""
+    text = Gabc.modeText ctxt, opts.mode, opts.mode_modifier, opts.mode_differentia
+    texts[1] = text if text and text != ""
+  return if #texts == 0
+  if #texts == 1
+    score.annotation = Drawing.Annotation.new ctxt, texts[1]
+  else
+    score.annotation = Drawing.Annotations.new ctxt, unpack texts
+
 render_svg = (source, width, opts) ->
   ctxt = Drawing.ChantContext.new!
   dictionary = opts and opts.font_dictionary
@@ -86,6 +109,7 @@ render_svg = (source, width, opts) ->
   applyOptions ctxt, opts
   mappings = Gabc.createMappingsFromSource ctxt, source
   score = Chant.ChantScore.new ctxt, mappings, js.truthy(opts and opts.useDropCap)
+  place_annotation score, ctxt, opts
   score\performLayout ctxt
   score\layoutChantLines ctxt, width
   if opts and opts.relayoutWidths
