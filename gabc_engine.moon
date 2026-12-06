@@ -73,7 +73,7 @@ header_values = (source, key) ->
   for line in header\gmatch "[^\n]+"
     value = line\match "^[ \t]*" .. pattern .. "[ \t]*:[ \t]*(.-)[ \t\r]*$"
     if value
-      value = value\match "^(.-)[ \t]*;[ \t]*$" or value
+      value = (value\match "^(.-)[ \t]*;[ \t]*$") or value
       value = (value\match "^%s*(.-)%s*$") or value
       values[#values + 1] = value if value != ""
   values

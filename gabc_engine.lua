@@ -87,7 +87,7 @@ header_values = function(source, key)
   for line in header:gmatch("[^\n]+") do
     local value = line:match("^[ \t]*" .. pattern .. "[ \t]*:[ \t]*(.-)[ \t\r]*$")
     if value then
-      value = value:match("^(.-)[ \t]*;[ \t]*$" or value)
+      value = (value:match("^(.-)[ \t]*;[ \t]*$")) or value
       value = (value:match("^%s*(.-)%s*$")) or value
       if value ~= "" then
         values[#values + 1] = value
