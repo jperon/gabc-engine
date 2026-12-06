@@ -168,6 +168,32 @@ page_bounds = (svg, screen_w, screen_h, reserve) ->
     start = best
   bounds
 
+-- Bornes d'une image par système (ligne de chant), en unités SVG : une
+-- frontière tombe au milieu du blanc entre deux systèmes, la première image
+-- commence à 0 (annotation, lettrine et marge haute comprises) et la dernière
+-- finit à svg_h (marge basse comprise). La somme des hauteurs vaut donc la
+-- hauteur entière du SVG. Sans bornes connues, une seule image couvre tout.
+system_bounds = (lines, svg_h) ->
+  svg_h = tonumber(svg_h) or 0
+  svg_h = 1 if svg_h <= 0
+  ordered = {}
+  source_lines = lines or {}
+  for line in *source_lines
+    ordered[#ordered + 1] = line if line and line.top and line.bottom
+  table.sort ordered, (a, b) -> a.top < b.top
+  return {{0, svg_h}} if #ordered == 0
+  bounds = {}
+  for i = 1, #ordered
+    prev = ordered[i - 1]
+    nxt = ordered[i + 1]
+    top = if prev then (prev.bottom + ordered[i].top) / 2 else 0
+    bottom = if nxt then (ordered[i].bottom + nxt.top) / 2 else svg_h
+    top = 0 if top < 0
+    bottom = svg_h if bottom > svg_h
+    bottom = top + 0.001 if bottom <= top
+    bounds[#bounds + 1] = {top, bottom}
+  bounds
+
 -- Découpes à partir des bornes {top, bottom} de chaque ChantLine, en unités
 -- SVG. Une ligne n'est jamais coupée : la frontière tombe dans le blanc qui
 -- la sépare de la suivante (au plus tôt à sa fin, au plus tard à la hauteur
@@ -349,6 +375,7 @@ M = {
   :annotation_mode
   :annotation_for
   :line_positions
+  :system_bounds
   :page_bounds
   :line_page_bounds
   :svg_for_page

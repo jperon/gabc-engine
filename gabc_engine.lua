@@ -248,6 +248,63 @@ page_bounds = function(svg, screen_w, screen_h, reserve)
   end
   return bounds
 end
+local system_bounds
+system_bounds = function(lines, svg_h)
+  svg_h = tonumber(svg_h) or 0
+  if svg_h <= 0 then
+    svg_h = 1
+  end
+  local ordered = { }
+  local source_lines = lines or { }
+  for _index_0 = 1, #source_lines do
+    local line = source_lines[_index_0]
+    if line and line.top and line.bottom then
+      ordered[#ordered + 1] = line
+    end
+  end
+  table.sort(ordered, function(a, b)
+    return a.top < b.top
+  end)
+  if #ordered == 0 then
+    return {
+      {
+        0,
+        svg_h
+      }
+    }
+  end
+  local bounds = { }
+  for i = 1, #ordered do
+    local prev = ordered[i - 1]
+    local nxt = ordered[i + 1]
+    local top
+    if prev then
+      top = (prev.bottom + ordered[i].top) / 2
+    else
+      top = 0
+    end
+    local bottom
+    if nxt then
+      bottom = (ordered[i].bottom + nxt.top) / 2
+    else
+      bottom = svg_h
+    end
+    if top < 0 then
+      top = 0
+    end
+    if bottom > svg_h then
+      bottom = svg_h
+    end
+    if bottom <= top then
+      bottom = top + 0.001
+    end
+    bounds[#bounds + 1] = {
+      top,
+      bottom
+    }
+  end
+  return bounds
+end
 local line_page_bounds
 line_page_bounds = function(lines, svg_h, capacity)
   if not capacity or capacity < 1 then
@@ -463,6 +520,7 @@ local M = {
   annotation_mode = annotation_mode,
   annotation_for = annotation_for,
   line_positions = line_positions,
+  system_bounds = system_bounds,
   page_bounds = page_bounds,
   line_page_bounds = line_page_bounds,
   svg_for_page = svg_for_page,
