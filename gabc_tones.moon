@@ -90,11 +90,34 @@ TONES =
         med_cad: { accents: 1, prep: 0, after: 0 }
         term_cad: { accents: 1, prep: 1, after: 0 }
         final: "d"
+        -- Autre position du 2e ton (Tonus II*, AR II 2009 p. 739) : ténor,
+        -- intonation et médiante propres.
+        alt: "2*"
         terminations:
             d: notes: "hr g 'e fr f.", source: "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
-            a: notes: "hr g er 'ef f.", source: "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; jgabc g_tones['2. monasticus'] (l. 121–125) ; annotation 2*a"
-            c: notes: "i i i 'ihr h.", source: "GregoBase 18354 Tonus II*, alt c [f] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*c"
-            "--monasticus": notes: "hr g er 'ef f.", source: "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
+            "--monasticus": notes: "hr g er 'ef f.", source: "jgabc g_tones['2. monasticus'] (l. 121–125)"
+    -- Tonus II* (GregoBase 18354/18355, Antiphonale Romanum II 2009 p. 739) :
+    -- autre position du 2e ton. Le GABC donne l'intonation i hi, le ténor i,
+    -- la flexe hr et la médiante h i 'j ir i (Sic(i) in(hi)cí(i)pi(i)tur,
+    -- fléc(i)ti(hr)tur, me(h)di(i)a(j ir)tur;(i)).
+    ["2*"]:
+        id: 18354
+        mode: 2
+        page: "Antiphonale Romanum II, 2009, p. 739 (Tonus II*)"
+        source: "GregoBase 18354/18355 Tonus II* ; LU p. 114 (ton II, comparaison)"
+        clef: "f3"
+        tenor: "i"
+        flex: "hr"
+        intonation: "i hi"
+        mediant: "i hi hr h i 'j ir i."
+        med_cad: { accents: 1, prep: 2, after: 0 }
+        term_cad: { accents: 1, prep: 3, after: 0 }
+        final: "a"
+        terminations:
+            a: notes: "ir h i j 'h fr f.", source: "GregoBase 18355 Tonus II*, alt a [d] (AR II 2009, p. 739) ; annotation 2*a"
+            c: notes: "i i i 'ihr h.", source: "GregoBase 18354 Tonus II*, alt c [f] (AR II 2009, p. 739) ; annotation 2*c"
+            -- d [g] du II* : renommé d* car le d ordinaire (h g e f) existe déjà.
+            "d*": notes: "ir h i j 'h ir i.", source: "GregoBase 18354/18355 Tonus II*, alt d [g] (AR II 2009, p. 739)"
     ["3"]:
         id: 18356
         mode: 3
@@ -129,13 +152,31 @@ TONES =
         med_cad: { accents: 1, prep: 2, after: 0 }
         term_cad: { accents: 1, prep: 3, after: 1 }
         final: "E"
+        -- Autre position du même ton (LU p. 115, « Another position of the
+        -- same tone ») : ténor, flexe, intonation et médiante distincts.
+        alt: "4alt"
         terminations:
             E: notes: "hr g h ih gr 'gf e.", source: "jgabc 4.E ; GregoBase 18357 alt e ; LU p. 115"
             g: notes: "hr 'h gr g.", source: "jgabc 4.g ; GregoBase 18357 alt g ; LU p. 115"
-            "--alt": notes: "ir h i j 'h fr f.", source: "jgabc g_tones['4. alt'] (l. 161–168) ; LU p. 115, « Another position of the same tone »"
-            "--alt-A*": notes: "ir h i j 'h fr fg..", source: "jgabc 4.alt A* ; LU p. 115"
-            "--alt-c": notes: "ir 'i hr h.", source: "jgabc 4.alt c ; LU p. 115"
-            "--alt-d": notes: "ir h i j 'h ir i.", source: "jgabc 4.alt d ; LU p. 115"
+    ["4alt"]:
+        id: 18357
+        mode: 4
+        page: "LU p. 115 (Tonus IV, « Another position of the same tone »)"
+        source: "jgabc psalmtone.js g_tones['4. alt'] (l. 160–168) ; LU p. 115"
+        clef: "c3"
+        tenor: "i"
+        flex: "hr"
+        intonation: "i hi"
+        mediant: "i hi ir h i 'j ir i."
+        solemn: "i hi ir ih hj j 'ij ir i."
+        med_cad: { accents: 1, prep: 2, after: 0 }
+        term_cad: { accents: 1, prep: 3, after: 0 }
+        final: "A"
+        terminations:
+            A: notes: "ir h i j 'h fr f.", source: "jgabc g_tones['4. alt'].terminations['A'] (psalmtone.js l. 163–166) ; LU p. 115, « Another position of the same tone »"
+            "A*": notes: "ir h i j 'h fr fg..", source: "jgabc g_tones['4. alt'].terminations['A*'] (psalmtone.js l. 163–166) ; LU p. 115"
+            c: notes: "ir 'i hr h.", source: "jgabc g_tones['4. alt'].terminations['c'] (psalmtone.js l. 163–166) ; LU p. 115"
+            d: notes: "ir h i j 'h ir i.", source: "jgabc g_tones['4. alt'].terminations['d'] (psalmtone.js l. 163–166) ; LU p. 115"
     ["5"]:
         id: 18359
         mode: 5
@@ -206,8 +247,8 @@ TONES =
         final: "G"
         terminations:
             G: notes: "jr i j 'h gr g.", source: "jgabc 8.G ; GregoBase 18362 alt g ; LU p. 117"
-            "G*": notes: "jr i j 'h gr gh..", source: "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
-            g2: notes: "jr i j 'h gr gh..", source: "GregoBase 18362 Tonus VIII, alt g2 ; jgabc g_tones['8.'].terminations['G*'] (l. 208) ; LU p. 117 ; annotation 8g2"
+            "G*": notes: "jr i j 'h gr gh..", source: "jgabc 8.G* (psalmtone.js l. 208) ; LU p. 117"
+            g2: notes: "jr i j 'h gr ghg.", source: "GregoBase 18362 Tonus VIII, alt g2 (finale ghg) ; LU p. 117 ; annotation 8g2"
             c: notes: "jr h j 'k jr j.", source: "jgabc 8.c ; LU p. 117"
             e: notes: "jr i j 'h gr e.", source: "antienne 14194 « María dixit », finale e (GregoBase 14194) ; LU p. 117, terminaison à 1 accent et 2 préparatoires ; transposition de 8.G sur la différence e — cas absent de la table de démonstration"
     ["per"]:
@@ -251,26 +292,35 @@ ALIASES =
     "2f": "2"
     "3a": "3"
     "4E": "4"
+    "4A": "4alt"
+    "4A*": "4alt"
+    "4c": "4alt"
+    "4d": "4alt"
     "5a": "5"
     "6f": "6"
     "7a": "7"
     "8G": "8"
     "8g2": "8"
     "8e": "8"
-    "2a": "2"
-    "2c": "2"
+    "2a": "2*"
+    "2c": "2*"
+    "2d*": "2*"
     "P": "per"
     "peregrinus": "per"
     "per.": "per"
     "in_directum": "in_dir"
     "in dir. romanus": "in_dir"
 
+-- Une clé exacte (`4alt`) passe avant la lecture « mode + différence ».
 resolve = (name) ->
     key = tostring name or ""
     key = ALIASES[key] or key
-    -- Un nom `8g2`, `1D2`, `7c` est un mode suivi d'une différence.
-    key = (key\match "^(%d)") or key if key\match "^%d+[A-Za-z0-9%*%-]+$"
+    -- Un nom exact (`4alt`) l'emporte sur la lecture « mode + différence ».
     tone = TONES[key]
+    unless tone
+        -- Un nom `8g2`, `1D2`, `7c` est un mode suivi d'une différence.
+        key = (key\match "^(%d)") or key if key\match "^%d+[A-Za-z0-9%*%-]+$"
+        tone = TONES[key]
     unless tone
         return nil, "ton inconnu : #{tostring name}"
     tone
@@ -346,15 +396,16 @@ euouae_tokens = (gabc) ->
 
 gabc_tones.euouae_tokens = euouae_tokens
 
--- Clef du corps : première `(cN)`/`(fN)` du GABC.
+-- Clef du corps : première `(cN)`/`(fN)` du GABC (le bémol éventuel, `cb3`,
+-- ne change pas la hauteur relative des lettres).
 euouae_clef = (gabc) ->
-    for clef in (tostring gabc or "")\gmatch "%(([cf]%d)%)"
+    for clef in (tostring gabc or "")\gmatch "%(([cf]b?%d)%)"
         return clef
     nil
 
 -- Degré diatonique absolu (Do = 0) d'une lettre dans une clef.
 height_of = (letter, clef) ->
-    kind, line = clef\match "^([cf])(%d)$"
+    kind, line = clef\match "^([cf])b?(%d)$"
     return nil unless kind
     p = (letter\byte!) - ("c"\byte!)
     (if kind == "f" then 3 else 0) + p - (2 * tonumber(line) - 1)
@@ -395,15 +446,24 @@ difference_of = (gabc, mode) ->
     return nil unless tone
     ec = squeeze eu
     eiv = contour ec, clef
-    best, best_score, best_final = nil, -1, false
+    -- Un ton peut avoir une autre position (4 et 4alt) : ses terminaisons
+    -- concourent avec celles du ton, mais avec SA clef et SA finale.
+    positions = { tone }
+    positions[#positions + 1] = TONES[tone.alt] if tone.alt
+    candidates = {}
+    for t in *positions
+        for k, term in pairs t.terminations
+            continue if (k\sub 1, 2) == "--"
+            candidates[#candidates + 1] = { key: k, notes: term.notes, clef: t.clef, final: t.final, order: #candidates }
     -- Ordre trié : à égalité, le résultat ne dépend pas de l'ordre de `pairs`.
-    keys = [k for k in pairs tone.terminations when (k\sub 1, 2) != "--"]
-    table.sort keys
-    for key in *keys
-        term = tone.terminations[key]
-        tc = squeeze euouae_group term.notes
+    table.sort candidates, (a, b) ->
+        return a.key < b.key if a.key != b.key
+        a.order < b.order
+    best, best_score, best_final = nil, -1, false
+    for cand in *candidates
+        tc = squeeze euouae_group cand.notes
         continue if #tc == 0
-        tiv = contour tc, tone.clef
+        tiv = contour tc, cand.clef
         n = math.min #tiv, #eiv
         same = 0
         while same < n and eiv[#eiv - same] == tiv[#tiv - same]
@@ -411,11 +471,11 @@ difference_of = (gabc, mode) ->
         continue unless same == #tiv
         -- Même hauteur finale (classe de hauteur : les octaves d'une
         -- terminaison ne changent pas la différence).
-        final_equal = (height_of(tc\sub(#tc), tone.clef) % 7) == (height_of(ec\sub(#ec), clef) % 7)
+        final_equal = (height_of(tc\sub(#tc), cand.clef) % 7) == (height_of(ec\sub(#ec), clef) % 7)
         if (#tiv > best_score) or
             (#tiv == best_score and final_equal and not best_final) or
-            (#tiv == best_score and final_equal == best_final and key == tone.final)
-            best, best_score, best_final = key, #tiv, final_equal
+            (#tiv == best_score and final_equal == best_final and cand.key == cand.final)
+            best, best_score, best_final = cand.key, #tiv, final_equal
     best
 
 gabc_tones.difference_of = difference_of
@@ -498,6 +558,22 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     for i = first_i, last_i
         syls[i].notes = tone.tenor
     return if #tokens == 0
+    -- Syllabe de cadence : rôle marqué par mark_roles, ou après l'accent
+    -- (post-accent). Les autres sont la corde de récitation.
+    in_cadence = (i, a) ->
+        a != nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
+    -- Une note n'est creuse (`r`) que sur une syllabe de la cadence qui n'est
+    -- pas une préparation fixe de la formule : note flexible voisine de
+    -- l'accent (rôle accent) ou syllabe post-accent surnuméraire d'un
+    -- proparoxyton (dactyle). La récitation, les préparations de la formule et
+    -- la note finale restent pleines (convention des livres de Solesmes : la
+    -- syllabe ajoutée est la creuse). jgabc marque de même la note ouverte de
+    -- la syllabe voisine de l'accent (`[ocba]`, psalmtone.js l. 833/905).
+    note_of = (tok, i, a) ->
+        if tok.open and not tok.accent and i != last_i and
+                in_cadence(i, a) and syls[i].role != "prep"
+            return tok.notes
+        (tok.notes\gsub "r", "")
     -- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
     -- accent. jgabc cale le premier sur `lastAccentI` du second
     -- (psalmtone.js l. 792).
@@ -516,19 +592,19 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         -- N derniers jetons sur les N dernières syllabes.
         best_k = math.min #tokens, last_i - first_i + 1
         for j = 0, best_k - 1
-            syls[last_i - j].notes = tokens[#tokens - j].notes
+            syls[last_i - j].notes = note_of tokens[#tokens - j], last_i - j, nil
         return
-    syls[anchor].notes = tokens[acc_tok].notes
+    syls[anchor].notes = note_of tokens[acc_tok], anchor, anchor
     -- Après l'accent : du dernier jeton vers la fin ; syllabes post-toniques
     -- surnuméraires (dactyle) remplies par le jeton ouvert le plus proche.
     t, i = #tokens, last_i
     while t > acc_tok and i > anchor
         tok = tokens[t]
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of tok, i, anchor
         if tok.open and not tok.accent
             while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor
                 i -= 1
-                syls[i].notes = tok.notes
+                syls[i].notes = note_of tok, i, anchor
         i -= 1
         t -= 1
     -- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
@@ -543,18 +619,19 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     while t >= 1 and i >= first_i
         tok = tokens[t]
         if tok.open and not tok.accent
-            syls[i].notes = tok.notes
-            while (i - first_i) > (t - 1)
-                i -= 1
-                syls[i].notes = tok.notes
+            if in_cadence i, anchor
+                syls[i].notes = note_of tok, i, anchor
+                while (i - first_i) > (t - 1) and (i - 1) >= first_i and in_cadence(i - 1, anchor)
+                    i -= 1
+                    syls[i].notes = note_of tok, i, anchor
         elseif tok.accent
             while i >= first_i and syls[i].role != "accent"
                 i -= 1
-            syls[i].notes = tok.notes if i >= first_i
+            syls[i].notes = note_of(tok, i, anchor) if i >= first_i
         else
             while i >= first_i and syls[i].role != "prep"
                 i -= 1
-            syls[i].notes = tok.notes if i >= first_i
+            syls[i].notes = note_of(tok, i, anchor) if i >= first_i
         i -= 1
         t -= 1
 
@@ -603,6 +680,12 @@ psalm_verse = (text, tone_name, opts) ->
     opts = {} unless opts
     intone = opts.intone
     intone = true if intone == nil
+    -- Une différence d'une autre position du même ton (4A…) se chante avec
+    -- le ténor et la médiante de cette position, pas ceux du ton ordinaire.
+    requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
+    diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
+    if tone.alt and not tone.terminations[diff] and TONES[tone.alt].terminations[diff]
+        tone = TONES[tone.alt]
     parsed = parse_verse text
     syls = parsed.syls
     return nil, "verset vide" unless #syls > 0
@@ -626,14 +709,13 @@ psalm_verse = (text, tone_name, opts) ->
     if intone
         for i, tk in ipairs parse_notes(tone.intonation)
             break if i > med_at
-            syls[i].notes = tk.notes
+            -- L'intonation est obligatoire : jamais de note creuse.
+            syls[i].notes = (tk.notes\gsub "r", "")
     cad_start = if intone then intro + 1 else 1
     cad_start = 1 if cad_start > med_at
     apply_cadence syls, med_cad, tone, cad_start, med_at
 
     -- Les différences peuvent porter un suffixe numérique (g2, D2, a3).
-    requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
-    diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
     term = tone.terminations[diff]
     unless term
         return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"

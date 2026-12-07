@@ -112,22 +112,51 @@ local TONES = {
       after = 0
     },
     final = "d",
+    alt = "2*",
     terminations = {
       d = {
         notes = "hr g 'e fr f.",
         source = "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
       },
-      a = {
+      ["--monasticus"] = {
         notes = "hr g er 'ef f.",
-        source = "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; jgabc g_tones['2. monasticus'] (l. 121–125) ; annotation 2*a"
+        source = "jgabc g_tones['2. monasticus'] (l. 121–125)"
+      }
+    }
+  },
+  ["2*"] = {
+    id = 18354,
+    mode = 2,
+    page = "Antiphonale Romanum II, 2009, p. 739 (Tonus II*)",
+    source = "GregoBase 18354/18355 Tonus II* ; LU p. 114 (ton II, comparaison)",
+    clef = "f3",
+    tenor = "i",
+    flex = "hr",
+    intonation = "i hi",
+    mediant = "i hi hr h i 'j ir i.",
+    med_cad = {
+      accents = 1,
+      prep = 2,
+      after = 0
+    },
+    term_cad = {
+      accents = 1,
+      prep = 3,
+      after = 0
+    },
+    final = "a",
+    terminations = {
+      a = {
+        notes = "ir h i j 'h fr f.",
+        source = "GregoBase 18355 Tonus II*, alt a [d] (AR II 2009, p. 739) ; annotation 2*a"
       },
       c = {
         notes = "i i i 'ihr h.",
-        source = "GregoBase 18354 Tonus II*, alt c [f] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*c"
+        source = "GregoBase 18354 Tonus II*, alt c [f] (AR II 2009, p. 739) ; annotation 2*c"
       },
-      ["--monasticus"] = {
-        notes = "hr g er 'ef f.",
-        source = "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
+      ["d*"] = {
+        notes = "ir h i j 'h ir i.",
+        source = "GregoBase 18354/18355 Tonus II*, alt d [g] (AR II 2009, p. 739)"
       }
     }
   },
@@ -198,6 +227,7 @@ local TONES = {
       after = 1
     },
     final = "E",
+    alt = "4alt",
     terminations = {
       E = {
         notes = "hr g h ih gr 'gf e.",
@@ -206,22 +236,47 @@ local TONES = {
       g = {
         notes = "hr 'h gr g.",
         source = "jgabc 4.g ; GregoBase 18357 alt g ; LU p. 115"
-      },
-      ["--alt"] = {
+      }
+    }
+  },
+  ["4alt"] = {
+    id = 18357,
+    mode = 4,
+    page = "LU p. 115 (Tonus IV, « Another position of the same tone »)",
+    source = "jgabc psalmtone.js g_tones['4. alt'] (l. 160–168) ; LU p. 115",
+    clef = "c3",
+    tenor = "i",
+    flex = "hr",
+    intonation = "i hi",
+    mediant = "i hi ir h i 'j ir i.",
+    solemn = "i hi ir ih hj j 'ij ir i.",
+    med_cad = {
+      accents = 1,
+      prep = 2,
+      after = 0
+    },
+    term_cad = {
+      accents = 1,
+      prep = 3,
+      after = 0
+    },
+    final = "A",
+    terminations = {
+      A = {
         notes = "ir h i j 'h fr f.",
-        source = "jgabc g_tones['4. alt'] (l. 161–168) ; LU p. 115, « Another position of the same tone »"
+        source = "jgabc g_tones['4. alt'].terminations['A'] (psalmtone.js l. 163–166) ; LU p. 115, « Another position of the same tone »"
       },
-      ["--alt-A*"] = {
+      ["A*"] = {
         notes = "ir h i j 'h fr fg..",
-        source = "jgabc 4.alt A* ; LU p. 115"
+        source = "jgabc g_tones['4. alt'].terminations['A*'] (psalmtone.js l. 163–166) ; LU p. 115"
       },
-      ["--alt-c"] = {
+      c = {
         notes = "ir 'i hr h.",
-        source = "jgabc 4.alt c ; LU p. 115"
+        source = "jgabc g_tones['4. alt'].terminations['c'] (psalmtone.js l. 163–166) ; LU p. 115"
       },
-      ["--alt-d"] = {
+      d = {
         notes = "ir h i j 'h ir i.",
-        source = "jgabc 4.alt d ; LU p. 115"
+        source = "jgabc g_tones['4. alt'].terminations['d'] (psalmtone.js l. 163–166) ; LU p. 115"
       }
     }
   },
@@ -359,11 +414,11 @@ local TONES = {
       },
       ["G*"] = {
         notes = "jr i j 'h gr gh..",
-        source = "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
+        source = "jgabc 8.G* (psalmtone.js l. 208) ; LU p. 117"
       },
       g2 = {
-        notes = "jr i j 'h gr gh..",
-        source = "GregoBase 18362 Tonus VIII, alt g2 ; jgabc g_tones['8.'].terminations['G*'] (l. 208) ; LU p. 117 ; annotation 8g2"
+        notes = "jr i j 'h gr ghg.",
+        source = "GregoBase 18362 Tonus VIII, alt g2 (finale ghg) ; LU p. 117 ; annotation 8g2"
       },
       c = {
         notes = "jr h j 'k jr j.",
@@ -450,14 +505,19 @@ local ALIASES = {
   ["2f"] = "2",
   ["3a"] = "3",
   ["4E"] = "4",
+  ["4A"] = "4alt",
+  ["4A*"] = "4alt",
+  ["4c"] = "4alt",
+  ["4d"] = "4alt",
   ["5a"] = "5",
   ["6f"] = "6",
   ["7a"] = "7",
   ["8G"] = "8",
   ["8g2"] = "8",
   ["8e"] = "8",
-  ["2a"] = "2",
-  ["2c"] = "2",
+  ["2a"] = "2*",
+  ["2c"] = "2*",
+  ["2d*"] = "2*",
   ["P"] = "per",
   ["peregrinus"] = "per",
   ["per."] = "per",
@@ -468,10 +528,13 @@ local resolve
 resolve = function(name)
   local key = tostring(name or "")
   key = ALIASES[key] or key
-  if key:match("^%d+[A-Za-z0-9%*%-]+$") then
-    key = (key:match("^(%d)")) or key
-  end
   local tone = TONES[key]
+  if not (tone) then
+    if key:match("^%d+[A-Za-z0-9%*%-]+$") then
+      key = (key:match("^(%d)")) or key
+    end
+    tone = TONES[key]
+  end
   if not (tone) then
     return nil, "ton inconnu : " .. tostring(tostring(name))
   end
@@ -564,14 +627,14 @@ end
 gabc_tones.euouae_tokens = euouae_tokens
 local euouae_clef
 euouae_clef = function(gabc)
-  for clef in (tostring(gabc or "")):gmatch("%(([cf]%d)%)") do
+  for clef in (tostring(gabc or "")):gmatch("%(([cf]b?%d)%)") do
     return clef
   end
   return nil
 end
 local height_of
 height_of = function(letter, clef)
-  local kind, line = clef:match("^([cf])(%d)$")
+  local kind, line = clef:match("^([cf])b?(%d)$")
   if not (kind) then
     return nil
   end
@@ -632,31 +695,53 @@ difference_of = function(gabc, mode)
   end
   local ec = squeeze(eu)
   local eiv = contour(ec, clef)
-  local best, best_score, best_final = nil, -1, false
-  local keys
-  do
-    local _accum_0 = { }
-    local _len_0 = 1
-    for k in pairs(tone.terminations) do
-      if (k:sub(1, 2)) ~= "--" then
-        _accum_0[_len_0] = k
-        _len_0 = _len_0 + 1
+  local positions = {
+    tone
+  }
+  if tone.alt then
+    positions[#positions + 1] = TONES[tone.alt]
+  end
+  local candidates = { }
+  for _index_0 = 1, #positions do
+    local t = positions[_index_0]
+    for k, term in pairs(t.terminations) do
+      local _continue_0 = false
+      repeat
+        if (k:sub(1, 2)) == "--" then
+          _continue_0 = true
+          break
+        end
+        candidates[#candidates + 1] = {
+          key = k,
+          notes = term.notes,
+          clef = t.clef,
+          final = t.final,
+          order = #candidates
+        }
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
       end
     end
-    keys = _accum_0
   end
-  table.sort(keys)
-  for _index_0 = 1, #keys do
+  table.sort(candidates, function(a, b)
+    if a.key ~= b.key then
+      return a.key < b.key
+    end
+    return a.order < b.order
+  end)
+  local best, best_score, best_final = nil, -1, false
+  for _index_0 = 1, #candidates do
     local _continue_0 = false
     repeat
-      local key = keys[_index_0]
-      local term = tone.terminations[key]
-      local tc = squeeze(euouae_group(term.notes))
+      local cand = candidates[_index_0]
+      local tc = squeeze(euouae_group(cand.notes))
       if #tc == 0 then
         _continue_0 = true
         break
       end
-      local tiv = contour(tc, tone.clef)
+      local tiv = contour(tc, cand.clef)
       local n = math.min(#tiv, #eiv)
       local same = 0
       while same < n and eiv[#eiv - same] == tiv[#tiv - same] do
@@ -666,9 +751,9 @@ difference_of = function(gabc, mode)
         _continue_0 = true
         break
       end
-      local final_equal = (height_of(tc:sub(#tc), tone.clef) % 7) == (height_of(ec:sub(#ec), clef) % 7)
-      if (#tiv > best_score) or (#tiv == best_score and final_equal and not best_final) or (#tiv == best_score and final_equal == best_final and key == tone.final) then
-        best, best_score, best_final = key, #tiv, final_equal
+      local final_equal = (height_of(tc:sub(#tc), cand.clef) % 7) == (height_of(ec:sub(#ec), clef) % 7)
+      if (#tiv > best_score) or (#tiv == best_score and final_equal and not best_final) or (#tiv == best_score and final_equal == best_final and cand.key == cand.final) then
+        best, best_score, best_final = cand.key, #tiv, final_equal
       end
       _continue_0 = true
     until true
@@ -770,6 +855,17 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   if #tokens == 0 then
     return 
   end
+  local in_cadence
+  in_cadence = function(i, a)
+    return a ~= nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
+  end
+  local note_of
+  note_of = function(tok, i, a)
+    if tok.open and not tok.accent and i ~= last_i and in_cadence(i, a) and syls[i].role ~= "prep" then
+      return tok.notes
+    end
+    return (tok.notes:gsub("r", ""))
+  end
   local acc_tok = nil
   for t = #tokens, 1, -1 do
     if tokens[t].accent then
@@ -787,19 +883,19 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   if not (acc_tok and anchor) then
     local best_k = math.min(#tokens, last_i - first_i + 1)
     for j = 0, best_k - 1 do
-      syls[last_i - j].notes = tokens[#tokens - j].notes
+      syls[last_i - j].notes = note_of(tokens[#tokens - j], last_i - j, nil)
     end
     return 
   end
-  syls[anchor].notes = tokens[acc_tok].notes
+  syls[anchor].notes = note_of(tokens[acc_tok], anchor, anchor)
   local t, i = #tokens, last_i
   while t > acc_tok and i > anchor do
     local tok = tokens[t]
-    syls[i].notes = tok.notes
+    syls[i].notes = note_of(tok, i, anchor)
     if tok.open and not tok.accent then
       while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor do
         i = i - 1
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of(tok, i, anchor)
       end
     end
     i = i - 1
@@ -812,24 +908,26 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   while t >= 1 and i >= first_i do
     local tok = tokens[t]
     if tok.open and not tok.accent then
-      syls[i].notes = tok.notes
-      while (i - first_i) > (t - 1) do
-        i = i - 1
-        syls[i].notes = tok.notes
+      if in_cadence(i, anchor) then
+        syls[i].notes = note_of(tok, i, anchor)
+        while (i - first_i) > (t - 1) and (i - 1) >= first_i and in_cadence(i - 1, anchor) do
+          i = i - 1
+          syls[i].notes = note_of(tok, i, anchor)
+        end
       end
     elseif tok.accent then
       while i >= first_i and syls[i].role ~= "accent" do
         i = i - 1
       end
       if i >= first_i then
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of(tok, i, anchor)
       end
     else
       while i >= first_i and syls[i].role ~= "prep" do
         i = i - 1
       end
       if i >= first_i then
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of(tok, i, anchor)
       end
     end
     i = i - 1
@@ -884,6 +982,11 @@ psalm_verse = function(text, tone_name, opts)
   if intone == nil then
     intone = true
   end
+  local requested = (tostring(tone_name)):match("^%d+([A-Za-z0-9%*%-]+)$")
+  local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
+  if tone.alt and not tone.terminations[diff] and TONES[tone.alt].terminations[diff] then
+    tone = TONES[tone.alt]
+  end
   local parsed = parse_verse(text)
   local syls = parsed.syls
   if not (#syls > 0) then
@@ -914,7 +1017,7 @@ psalm_verse = function(text, tone_name, opts)
       if i > med_at then
         break
       end
-      syls[i].notes = tk.notes
+      syls[i].notes = (tk.notes:gsub("r", ""))
     end
   end
   local cad_start
@@ -927,8 +1030,6 @@ psalm_verse = function(text, tone_name, opts)
     cad_start = 1
   end
   apply_cadence(syls, med_cad, tone, cad_start, med_at)
-  local requested = (tostring(tone_name)):match("^%d+([A-Za-z0-9%*%-]+)$")
-  local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
   local term = tone.terminations[diff]
   if not (term) then
     return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
