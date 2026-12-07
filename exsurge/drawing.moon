@@ -538,6 +538,14 @@ ChantContext = oop.extend nil, {
     put self.fontStyleDictionary.c, "fill", color
     self\clearTextCache!
 
+  -- Aligne les accents rouges sur la couleur des lignes de portée : rubriques
+  -- <c> (et caractères spéciaux), astérisques de chœur, annotation du mode.
+  -- Une seule source, la couleur passée par render_svg.
+  setAccentColor: (self, color) ->
+    self\setRubricColor color
+    put self.asteriskProperties, "fill", color
+    self.annotationColor = color
+
   -- Exsurge.Drawing.ts:1792
   clearTextCache: (self) ->
     self.textMetricsCache = {}
@@ -2487,6 +2495,9 @@ TextLeftRight = oop.extend TitleTextElement, {
 
 -- Drawing.ts:5547
 Annotation = oop.extend TextElement, {
+  -- L'annotation du mode suit la couleur des lignes de portée quand elle est
+  -- imposée. La couleur va sur chaque span : MuPDF ne lit pas le style du
+  -- <text> extérieur, seulement celui des tspans.
   init: (self, ctxt, text, elementIndex) ->
     TextElement.init self, ctxt, (ctxt.textStyles.annotation.prefix or "") .. text,
       ((c) -> c.textStyles.annotation.font), ((c) -> c.textStyles.annotation.size),
@@ -2494,14 +2505,11 @@ Annotation = oop.extend TextElement, {
     self.elementIndex = elementIndex if type(elementIndex) == "number"
     self.padding = ctxt.staffInterval * ctxt.textStyles.annotation.padding
     self.dominantBaseline = "hanging"
-  -- L'annotation du mode suit la couleur des lignes de portée quand elle est
-  -- imposée ; sans couleur, le style reste celui de l'oracle (aucune propriété).
-  getExtraStyleProperties: (self, ctxt) ->
-    props = TextElement.getExtraStyleProperties self, ctxt
-    return props unless ctxt.annotationColor
-    out = copy_props props
-    put out, "fill", ctxt.annotationColor
-    out
+    if ctxt.annotationColor
+      for span in *self.spans
+        span.propertyArray[#span.propertyArray + 1] = A "fill", ctxt.annotationColor
+      -- Les métriques ont déjà mis les propriétés en cache : invalider.
+      ctxt\clearTextCache!
   letterBounds: (self, ctxt) ->
     strategy = ctxt.textMeasuringStrategy
     if strategy == TextMeasuringStrategy.OpenTypeJS

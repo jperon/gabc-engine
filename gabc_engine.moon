@@ -450,8 +450,8 @@ M.set_sizes = (note, text, nabc) ->
   M.nabc_scale = nabc if nabc
 
 -- Couleur des lignes de portée (et des lignes supplémentaires) ; nil garde
--- le noir du contexte exsurge. Les neumes et les clés restent noirs ;
--- l'annotation du mode suit cette couleur.
+-- le noir du contexte exsurge. Les neumes et les clés restent noirs ; les
+-- accents rouges (rubriques, astérisques, annotation) suivent cette couleur.
 M.set_staff_line_color = (color) ->
   M.staff_line_color = color
 
