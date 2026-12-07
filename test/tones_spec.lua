@@ -84,6 +84,8 @@ check(note_letters(tones.TONES["7"].mediant):sub(-6) == "kjjijj",
     "ton 7 : médiante 18361 k j j i j j")
 check(tones.TONES["1"].med_cad.accents == 2 and tones.TONES["4"].med_cad.prep == 2,
     "médiation à deux accents (ton 1) et à deux préparatoires (ton 4)")
+check(note_letters(tones.TONES["2*"].mediant):sub(-9) == "hhiihijii",
+    "ton 2* : médiante 18354 h h i i h i j i i")
 for _, key in ipairs {"1", "2", "3", "4", "5", "6", "7", "8"} do
     check(tones.TONES[key].solemn ~= nil,
         "ton " .. key .. " : médiation solennelle des cantiques (LU pp. 213–218)")

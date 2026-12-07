@@ -109,7 +109,7 @@ TONES =
         tenor: "i"
         flex: "hr"
         intonation: "i hi"
-        mediant: "i hi hr h i 'j ir i."
+        mediant: "i hi hr h i i h i 'j ir i."
         med_cad: { accents: 1, prep: 2, after: 0 }
         term_cad: { accents: 1, prep: 3, after: 0 }
         final: "a"
