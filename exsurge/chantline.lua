@@ -62,6 +62,26 @@ isTextOnlyBeforeDivider = function(notations, index)
   return false
 end
 local breakableSpaceRegex = R.compile([==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], "")
+local trailingSpace
+trailingSpace = function(source)
+  if not (source and source ~= "") then
+    return nil
+  end
+  local m = source:match("(/%[%-?[%d%.]+%])$")
+  if m then
+    return m
+  end
+  return source:match("([/ ]+)$")
+end
+local isExplicitBreak
+isExplicitBreak = function(source, allowBreak)
+  local space = trailingSpace(source)
+  if not (space and allowBreak) then
+    return false
+  end
+  local before = #source - #space
+  return not (before > 0 and source:sub(before, before) == "!")
+end
 local noteCounts
 noteCounts = function(score)
   if not (score.noteCounts) then
@@ -143,10 +163,7 @@ isUnbreakableBefore = function(ctxt, score, index)
   if not (lastNote.staffPosition == firstNote.staffPosition) then
     return false
   end
-  if lastNote.shape == NoteShape.Stropha or firstNote.shape == NoteShape.Stropha then
-    return false
-  end
-  local explicitSpace = R.test(breakableSpaceRegex, lastNote.sourceGabc or "") and prev.allowLineBreakBeforeNext ~= false
+  local explicitSpace = isExplicitBreak(lastNote.sourceGabc or "", prev.allowLineBreakBeforeNext ~= false)
   return not explicitSpace
 end
 local goesBelowLyrics

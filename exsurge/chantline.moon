@@ -55,6 +55,23 @@ isTextOnlyBeforeDivider = (notations, index) ->
 -- Un espace explicite du GABC se termine par « / », un blanc ou « /[n] ».
 breakableSpaceRegex = R.compile [==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], ""
 
+-- Dernier espace neumatique de la source GABC, ou nil : blanc, /, //, /[n].
+trailingSpace = (source) ->
+  return nil unless source and source != ""
+  m = source\match "(/%[%-?[%d%.]+%])$"
+  return m if m
+  source\match "([/ ]+)$"
+
+-- Un espace précédé de « ! » est une colle (en GABC, « ! » devant un espace le
+-- rend insécable) : ce n'est pas un point de coupure. `allowBreak` vient du
+-- parseur (allowLineBreakBeforeNext) : /0, /! et /[n<=0] ne coupent pas non
+-- plus.
+isExplicitBreak = (source, allowBreak) ->
+  space = trailingSpace source
+  return false unless space and allowBreak
+  before = #source - #space
+  not (before > 0 and source\sub(before, before) == "!")
+
 -- Comptes de notes par syllabe (les groupes entre parenthèses du GABC) :
 -- notesInSyllable[k] = total de la syllabe de la notation k,
 -- notesBeforeInSyllable[k] = notes avant k dans cette syllabe,
@@ -112,17 +129,17 @@ isUnbreakableBefore = (ctxt, score, index) ->
         notes - before < ctxt.unbreakableFinalNotes
       return true
   -- Unisson (pressus) : deux notes consécutives de même hauteur dans une même
-  -- syllabe ne se coupent pas, sauf strophæ (distropha/tristropha) et sauf
-  -- espace explicite (il prime sur \gresetunisonbreakbehavior). L'ictus ne
-  -- change pas la hauteur : hgg'f reste insécable.
+  -- syllabe ne se coupent pas. Un espace neumatique explicite (/, //, blanc,
+  -- /[n>0]) reste un point de coupure permis, sauf précédé de « ! » ( !/ ,
+  -- !// ). L'ictus ne change pas la hauteur : hgg'f reste insécable. Les
+  -- strophæ suivent la même règle : sécables seulement avec un espace.
   return false if ctxt.unisonBreakBehavior == "breakable"
   lastNote = prev.notes and prev.notes[#prev.notes]
   firstNote = next.notes and next.notes[1]
   return false unless lastNote and firstNote
   return false unless prev.mapping and prev.mapping == next.mapping
   return false unless lastNote.staffPosition == firstNote.staffPosition
-  return false if lastNote.shape == NoteShape.Stropha or firstNote.shape == NoteShape.Stropha
-  explicitSpace = R.test(breakableSpaceRegex, lastNote.sourceGabc or "") and
+  explicitSpace = isExplicitBreak lastNote.sourceGabc or "",
     prev.allowLineBreakBeforeNext != false
   not explicitSpace
 
