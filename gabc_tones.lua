@@ -117,6 +117,14 @@ local TONES = {
         notes = "hr g 'e fr f.",
         source = "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
       },
+      a = {
+        notes = "hr g er 'ef f.",
+        source = "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; jgabc g_tones['2. monasticus'] (l. 121–125) ; annotation 2*a"
+      },
+      c = {
+        notes = "i i i 'ihr h.",
+        source = "GregoBase 18354 Tonus II*, alt c [f] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*c"
+      },
       ["--monasticus"] = {
         notes = "hr g er 'ef f.",
         source = "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
@@ -353,6 +361,10 @@ local TONES = {
         notes = "jr i j 'h gr gh..",
         source = "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
       },
+      g2 = {
+        notes = "jr i j 'h gr gh..",
+        source = "GregoBase 18362 Tonus VIII, alt g2 ; jgabc g_tones['8.'].terminations['G*'] (l. 208) ; LU p. 117 ; annotation 8g2"
+      },
       c = {
         notes = "jr h j 'k jr j.",
         source = "jgabc 8.c ; LU p. 117"
@@ -442,7 +454,10 @@ local ALIASES = {
   ["6f"] = "6",
   ["7a"] = "7",
   ["8G"] = "8",
+  ["8g2"] = "8",
   ["8e"] = "8",
+  ["2a"] = "2",
+  ["2c"] = "2",
   ["P"] = "per",
   ["peregrinus"] = "per",
   ["per."] = "per",
@@ -453,8 +468,8 @@ local resolve
 resolve = function(name)
   local key = tostring(name or "")
   key = ALIASES[key] or key
-  if key:match("^%d[a-z]$") then
-    key = key:match("^(%d)" or key)
+  if key:match("^%d+[A-Za-z0-9%*%-]+$") then
+    key = (key:match("^(%d)")) or key
   end
   local tone = TONES[key]
   if not (tone) then
@@ -644,7 +659,7 @@ psalm_verse = function(text, tone_name, opts)
     cad_start = 1
   end
   apply_cadence(syls, med_cad, tone, cad_start, med_at, 0)
-  local requested = (tostring(tone_name)):match("^%d+([A-Za-z%*]+)$")
+  local requested = (tostring(tone_name)):match("^%d+([A-Za-z0-9%*%-]+)$")
   local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
   local term = tone.terminations[diff]
   if not (term) then
