@@ -28,9 +28,9 @@ end
 -- `index + 1` sur nil.
 engrave "syntaxe-antiphona.gabc"
 
--- Causes 2 et 3 : les hymnes de Sexte (id 11789) et de None (id 12187), avec
--- leurs fragments réels `<i>e</i>()`, `2.(::)` et `f!gwhg.`, sont gravés comme
--- dans l'oracle exsurge 40a2f01.
+-- Causes 2 et 3 : les hymnes de Sexte (id 15609, Solesmes 1983) et de None
+-- (id 15610, Solesmes 1983) ont la même double en-tête ; leurs fragments réels
+-- `g'_`, `2.(::)` et `A(ghg)men.` sont gravés comme dans l'oracle exsurge 40a2f01.
 engrave "syntaxe-sexta.gabc"
 engrave "syntaxe-nona.gabc"
 
@@ -44,3 +44,9 @@ assert(message:match("^GABC invalide"), "message inattendu : " .. message)
 assert(message:match("ligne 10"), "ligne fautive absente : " .. message)
 assert(message:find("<v>\\greheightstar</v>()", 1, true), "fragment fautif absent : " .. message)
 assert(not message:match("%.lua:%d+:"), "trace interne restée : " .. message)
+
+-- Même localisation pour l'hymne de Sexte : la clé fautive est à la ligne 21.
+local hymn = read "syntaxe-sexta.gabc"
+message = Engine.readable_error(err, hymn)
+assert(message:match("ligne 21"), "ligne de l'hymne absente : " .. message)
+assert(message:find("(c4)Re(h)ctor", 1, true), "fragment de l'hymne absent : " .. message)

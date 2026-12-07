@@ -1,8 +1,24 @@
-name:Hymnus;
+name:Rerum Deus tenax vigor (In Feriis per annum);
 office-part:Hymnus;
-mode:8;
+mode:d;
+book:Liber Hymnarius, 1983, p. 194;
+transcriber:Joerg Hudelmaier;
 %%
-(c3) RE(e)rum(e) De(fg)us(g) te(ef)nax(hg) vi(fg)gor,(gvFE.) (;) Im(e)mó(g')tus(h) in(i) te(iji) pér(g')ma(h)nens,(i.) (:) Lu(g)cis(i') di(i)úr(j)nae(i) tém(hg)po(fe)ra(f!gwhg.) (;) Suc(e)cés(e)si(fh)bus(hg) de(fe)tér(f!gwhg)mi(fe)nans :(e.) (::) 
-2. Lar(e)gí(e)re(fg) lu(g)men(ef) vé(hg)spe(fg)re,(gvFE.) (;) Quo(e) vi(g')ta(h) nus(i)quam(iji) dé(g')ci(h)dat,(i.) (:) Sed(g) praé(i')mi(i)um(j) mor(i)tis(hg) sa(fe)crae(f!gwhg.) (;) Per(e)én(e)nis(fh) in(hg)stet(fe) gló(f!gwhg)ri(fe)a.(e.) (::) 
-3. Prae(e)sta,(e) Pa(fg)ter(g) pi(ef)ís(hg)si(fg)me,(gvFE.) (;) Pa(e)trí(g')que(h) com(i)par(iji) U(g')ni(h)ce,(i.) (:) Cum(g) Spí(i')ri(i)tu(j) Pa(i)rá(hg)cli(fe)to,(f!gwhg.) (;) Re(e)gnans(e) per(fh) o(hg)mne(fe) saé(f!gwhg)cu(fe)lum.(e.) (::) 
-A(efe)men.(de..) (::)
+initial-style: 1;
+name: Rerum Deus tenax vigor;
+book: Liber Hymnarius, p. 194;
+occasion: In Feriis Per Annum;
+office-part: Ad Nonam H;
+user-notes: ;
+commentary: ;
+annotation: D;
+centering-scheme: english;
+fontsize: 12;
+font: OFLSortsMillGoudy;
+height: 11;
+width: 4.5;
+%%
+(c4)Re(h)rum,(h) De(h)us,(h) te(h)nax(h) vi(g)gor,(g'_) (,)
+im(h)mó(h)tus(h) in(h) te(g) pér(h)ma(h)nens,(h.) (;)
+lu(h)cis(h) di(h)úr(g)næ(f) tém(g)po(f)ra(e'_) (,)
+suc(f)cés(g)si(g)bus(g) de(f)tér(h)mi(g)nans,(g.) 
