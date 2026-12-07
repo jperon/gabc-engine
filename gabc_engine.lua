@@ -587,6 +587,7 @@ local M = {
   note_scale = 1,
   text_scale = 1,
   nabc_scale = 1,
+  staff_line_color = nil,
   base_staff = nil,
   base_text = nil,
   cached_index = -1,
@@ -606,6 +607,19 @@ M.set_sizes = function(note, text, nabc)
   if nabc then
     M.nabc_scale = nabc
   end
+end
+M.set_staff_line_color = function(color)
+  M.staff_line_color = color
+end
+local staff_color_opt
+staff_color_opt = function(color)
+  if not (color) then
+    return nil
+  end
+  if color == "#000" or color == "#000000" then
+    return nil
+  end
+  return color
 end
 M.set_base_sizes = function(staff, text)
   M.base_staff = staff
@@ -648,6 +662,10 @@ render = function(source, w, render_opts)
     nabc_scale = M.nabc_scale,
     path = M.path
   }
+  local staff_color = staff_color_opt(render_opts.staff_line_color or M.staff_line_color)
+  if staff_color then
+    opts.staff_line_color = staff_color
+  end
   local style = initial_style(source)
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
