@@ -319,7 +319,11 @@ resolve_percent_font_sizes = (content, size) ->
 -- ce chemin n'est utilisé que par le visualiseur, via gabc_engine.
 inline_text_styles = (svg, family) ->
   styles = {}
-  for cls, body in svg\gmatch "%.([%w_%-]+)%{([^}]*)}"
+  -- La famille peut porter le gabarit de style d'exsurge (« … O{} ») : ses
+  -- accolades fermeraient la règle CSS avant la taille et toutes les classes
+  -- perdraient leur font-size. On les retire pour la seule lecture.
+  css = svg\gsub "{}", ""
+  for cls, body in css\gmatch "%.([%w_%-]+)%{([^}]*)}"
     size = body\match "font%-size:%s*([%d%.]+)"
     if size
       styles[cls] = {

@@ -455,7 +455,8 @@ end
 local inline_text_styles
 inline_text_styles = function(svg, family)
   local styles = { }
-  for cls, body in svg:gmatch("%.([%w_%-]+)%{([^}]*)}") do
+  local css = svg:gsub("{}", "")
+  for cls, body in css:gmatch("%.([%w_%-]+)%{([^}]*)}") do
     local size = body:match("font%-size:%s*([%d%.]+)")
     if size then
       styles[cls] = {
