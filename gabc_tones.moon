@@ -242,6 +242,64 @@ TONES =
             "--TP": notes: "hr e f 'g fr f.", source: "jgabc g_tones['in dir. T.P.'] (l. 235–237)"
             "--horas": notes: "hr f 'g gr g.", source: "jgabc g_tones['in dir. ad Horas 2 nov ad lib.'] (l. 238–241)"
 
+-- Différences relevées dans la base de l'Office (gregobase-office.sqlite,
+-- lecture seule) et absentes des tableaux 18352–18366 / jgabc. La mesure
+-- complète est dans test/fixtures/finales.tsv et docs/agents/tone-finales.md :
+-- 6 030 antiennes, 74 paires mode/finale, 25 finales supplémentaires dont la
+-- fréquence est >= 10. Chaque cadence est la suite des quatre dernières notes
+-- les plus fréquente sous cette finale dans la base (l'accent tombe sur
+-- l'avant-avant-dernière note, comme dans les cadences du LU) ; la source
+-- cite le ton de référence, sa page du LU, la ligne de jgabc et l'antienne
+-- relevée. Ce sont des inférences mesurées, pas des formules imprimées :
+-- à vérifier sur partition pour un usage liturgique strict (comme 8e).
+EXTRA_DIFFERENCES = {
+    ["1"]: {
+        c: notes: "c 'd d c.", source: "LU p. 113 ; GregoBase 18352 ; finale c sur 22 antiennes (ex. 5210) ; jgabc g_tones['1.'] ; cadence mesurée"
+        e: notes: "d 'f g e.", source: "LU p. 113 ; GregoBase 18352 ; finale e sur 14 antiennes (ex. 5271) ; jgabc g_tones['1.'] ; cadence mesurée"
+        h: notes: "c 'd i h.", source: "LU p. 113 ; GregoBase 18352 ; finale h sur 70 antiennes (ex. 4590) ; jgabc g_tones['1.'] ; cadence mesurée"
+    }
+    ["2"]: {
+        e: notes: "f 'h g e.", source: "LU p. 114 ; GregoBase 18353 ; finale e sur 10 antiennes (ex. 5150) ; jgabc g_tones['2.'] ; cadence mesurée"
+        f: notes: "f 'h f f.", source: "LU p. 114 ; GregoBase 18353 ; finale f sur 489 antiennes (ex. 1980) ; jgabc g_tones['2.'] ; cadence mesurée"
+        h: notes: "h 'h g h.", source: "LU p. 114 ; GregoBase 18353 ; finale h sur 44 antiennes (ex. 1905) ; jgabc g_tones['2.'] ; cadence mesurée"
+    }
+    ["3"]: {
+        c: notes: "c 'e e c.", source: "LU p. 114 ; GregoBase 18356 ; finale c sur 13 antiennes (ex. 7370) ; jgabc g_tones['3.'] ; cadence mesurée"
+        e: notes: "g 'f e e.", source: "LU p. 114 ; GregoBase 18356 ; finale e sur 343 antiennes (ex. 1875) ; jgabc g_tones['3.'] ; cadence mesurée"
+        h: notes: "c 'g g h.", source: "LU p. 114 ; GregoBase 18356 ; finale h sur 12 antiennes (ex. 5131) ; jgabc g_tones['3.'] ; cadence mesurée"
+        j: notes: "c 'g j j.", source: "LU p. 114 ; GregoBase 18356 ; finale j sur 25 antiennes (ex. 5225) ; jgabc g_tones['3.'] ; cadence mesurée"
+    }
+    ["4"]: {
+        f: notes: "f 'h f f.", source: "LU p. 115 ; GregoBase 18357 ; finale f sur 214 antiennes (ex. 1957) ; jgabc g_tones['4.'] ; cadence mesurée"
+        h: notes: "e 'f h h.", source: "LU p. 115 ; GregoBase 18357 ; finale h sur 19 antiennes (ex. 4831) ; jgabc g_tones['4.'] ; cadence mesurée"
+        i: notes: "e 'f i i.", source: "LU p. 115 ; GregoBase 18357 ; finale i sur 34 antiennes (ex. 5018) ; jgabc g_tones['4.'] ; cadence mesurée"
+    }
+    ["5"]: {
+        d: notes: "f 'f d d.", source: "LU p. 115 ; GregoBase 18359 ; finale d sur 204 antiennes (ex. 1946) ; jgabc g_tones['5.'] ; cadence mesurée"
+        f: notes: "h 'G g f.", source: "LU p. 115 ; GregoBase 18359 ; finale f sur 25 antiennes (ex. 9329) ; jgabc g_tones['5.'] ; cadence mesurée"
+        h: notes: "e 'c d h.", source: "LU p. 115 ; GregoBase 18359 ; finale h sur 18 antiennes (ex. 6544) ; jgabc g_tones['5.'] ; cadence mesurée"
+    }
+    ["6"]: {
+        h: notes: "f 'e g h.", source: "LU p. 116 ; GregoBase 18360 ; finale h sur 13 antiennes (ex. 6108) ; jgabc g_tones['6.'] ; cadence mesurée"
+    }
+    ["7"]: {
+        e: notes: "g 'f e e.", source: "LU p. 116 ; GregoBase 18361 ; finale e sur 656 antiennes (ex. 173) ; jgabc g_tones['7.'] ; cadence mesurée"
+        f: notes: "d 'g f f.", source: "LU p. 116 ; GregoBase 18361 ; finale f sur 19 antiennes (ex. 12009) ; jgabc g_tones['7.'] ; cadence mesurée"
+        g: notes: "c 'e e g.", source: "LU p. 116 ; GregoBase 18361 ; finale g sur 28 antiennes (ex. 5325) ; jgabc g_tones['7.'] ; cadence mesurée"
+        h: notes: "c 'e g h.", source: "LU p. 116 ; GregoBase 18361 ; finale h sur 16 antiennes (ex. 5800) ; jgabc g_tones['7.'] ; cadence mesurée"
+        i: notes: "g 'h i i.", source: "LU p. 116 ; GregoBase 18361 ; finale i sur 49 antiennes (ex. 5203) ; jgabc g_tones['7.'] ; cadence mesurée"
+    }
+    ["8"]: {
+        a: notes: "g 'i a a.", source: "LU p. 117 ; GregoBase 18362 ; finale a sur 13 antiennes (ex. 20063) ; jgabc g_tones['8.'] ; cadence mesurée"
+        f: notes: "c 'e h f.", source: "LU p. 117 ; GregoBase 18362 ; finale f sur 50 antiennes (ex. 5014) ; jgabc g_tones['8.'] ; cadence mesurée"
+        h: notes: "c 'g j h.", source: "LU p. 117 ; GregoBase 18362 ; finale h sur 45 antiennes (ex. 5161) ; jgabc g_tones['8.'] ; cadence mesurée"
+    }
+}
+
+for mode, diffs in pairs EXTRA_DIFFERENCES
+    for diff, entry in pairs diffs
+        TONES[mode].terminations[diff] = entry unless TONES[mode].terminations[diff]
+
 -- Noms acceptés à l'appel. Les clés historiques du prototype restent valides.
 ALIASES =
     "1D": "1"
