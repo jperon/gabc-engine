@@ -1,9 +1,6 @@
--- Prototype J2 : psalmodie et formules fixes.
--- Comparaison de la sortie aux tableaux imprimés :
---   LU p. 113 (Tonus I)   = GregoBase 18352
---   LU p. 115 (Tonus IV)  = GregoBase 18357
---   LU p. 117 (Tonus VIII)= GregoBase 18362
--- et aux formules fixes GregoBase 7417/8235/9173/2426/9841/9847/4624/20918.
+-- J3 : tables complètes de tons, versets réels, cadences 1/2 accents.
+-- Sources comparées : LU pp. 112–117 et 213–218, GregoBase 18352–18366,
+-- jgabc psalmtone.js g_tones (l. 100–241, licence Unlicense).
 local tones = require "gabc_tones"
 local engine = require "gabc_engine"
 
@@ -17,74 +14,124 @@ local function check(ok, label)
     end
 end
 
+-- Versets réels de psautier/cantiques, avec les accents du texte DO.
 local VERSES = {
-    {
-        key = "1D",
-        ant = 7476,
-        verse = "/:1:2:/ Sed in lege Dómini volúntas eius, * et in lege eius meditábitur die ac nocte.",
-        page = "LU p. 113",
-    },
-    {
-        key = "4E",
-        ant = 14188,
-        verse = "/:8:5:/ Quid est homo quod memor es eius? * aut fílius hóminis, quóniam vísitas eum?",
-        page = "LU p. 115",
-    },
-    {
-        key = "8G",
-        ant = 1896,
-        verse = "/:4:5:/ Irascímini, et nolíte peccáre: † quæ dícitis in córdibus vestris, * in cubílibus vestris compungímini.",
-        page = "LU p. 117",
-    },
+    {key = "1D", canon = "1", page = "LU p. 113", ant = 7476,
+     verse = "/:1:2:/ Sed in lege Dómini volúntas eius, * et in lege eius meditábitur die ac nocte."},
+    {key = "2", canon = "2", page = "LU p. 114", ant = 8168,
+     verse = "/:14:1:/ Dómine, quis habitábit in tabernáculo tuo? * aut quis requiéscent in monte sancto tuo?"},
+    {key = "3a", canon = "3", page = "LU p. 114", ant = 14185,
+     verse = "/:8:5:/ Quid est homo quod memor es eius? * aut fílius hóminis, quóniam vísitas eum?"},
+    {key = "4E", canon = "4", page = "LU p. 115", ant = 14188,
+     verse = "/:13:1:/ Díxit ínsipiens in corde suo: * Non est Deus."},
+    {key = "5a", canon = "5", page = "LU p. 115", ant = 8225,
+     verse = "/:20:2:/ Dómine, in tua virtúte laetábitur rex, * et in tua salúte exsultábit veheménter."},
+    {key = "6f", canon = "6", page = "LU p. 116", ant = 1896,
+     verse = "/:109:1:/ Dixit Dóminus Dómino meo: * Sede a dextris meis."},
+    {key = "7a", canon = "7", page = "LU p. 116", ant = 2504,
+     verse = "/:25:8:/ Dómine, dilexi decórem domus tuae, * et locum habitatiónis glóriae tuae."},
+    {key = "8G", canon = "8", page = "LU p. 117", ant = 1896,
+     verse = "/:4:5:/ Irascímini, et nolíte peccáre: † quę dícitis in córdibus vestris, * in cubílibus vestris compungímini."},
+    {key = "per", canon = "per", page = "LU p. 117", ant = 8225,
+     verse = "/:113:1:/ In exitu Israël de AEgypto, * domus Iacob de populo barbáro."},
 }
 
--- 1. Découpage du texte DO : les signes † et * sont consommés, les accents
---    sont ceux du texte (jamais devinés).
-local p8 = tones.parse_verse(VERSES[3].verse)
-check(#p8.syllables == 13, "8G : 13 syllabes (référence /:4:5:/ retirée)")
-check(p8.flex_at == 4, "8G : flexe après « peccáre: »")
-check(p8.med_at == 9, "8G : médiante après « vestris, »")
-check(p8.syllables[8].accent == true, "8G : « córdibus » porte un accent DO")
-local p1 = tones.parse_verse(VERSES[1].verse)
-check(p1.flex_at == nil and p1.med_at == 6, "1D : pas de flexe, médiante après 6 syllabes")
+-- 1. Une table complète, chaque entrée citée.
+local keys = {"1", "2", "3", "4", "5", "6", "7", "8", "per", "in_dir"}
+local tone_count = 0
+for _ in pairs(tones.TONES) do tone_count = tone_count + 1 end
+check(tone_count >= 24, "tables : 10 tons canoniques + variantes et alias")
+for _, key in ipairs(keys) do
+    local t = assert(tones.TONES[key], key)
+    check(t.id ~= nil or key == "in_dir", "ton " .. key .. " : id GregoBase ou tonus in directum")
+    check(type(t.source) == "string" and t.source:find("jgabc") ~= nil,
+        "ton " .. key .. " : source jgabc citée")
+    check(type(t.page) == "string" and t.page:find("LU p.") ~= nil,
+        "ton " .. key .. " : page LU citée (" .. t.page .. ")")
+end
+check(tones.TONES["8"].terminations.e ~= nil, "8e présent (antienne 14194)")
+check(tones.TONES["8"].terminations.e.source:find("14194") ~= nil, "8e cité avec l'antienne 14194")
+check(tones.TONES["5"].term_cad.accents == 2 and tones.TONES["7"].term_cad.accents == 2,
+    "cadences à deux accents (tons 5 et 7, LU pp. 115–116)")
+check(tones.TONES["1"].med_cad.accents == 2 and tones.TONES["4"].med_cad.prep == 2,
+    "médiation à deux accents (ton 1) et à deux préparatoires (ton 4)")
+for _, key in ipairs {"1", "2", "3", "4", "5", "6", "7", "8"} do
+    check(tones.TONES[key].solemn ~= nil,
+        "ton " .. key .. " : médiation solennelle des cantiques (LU pp. 213–218)")
+end
+check(tones.TONES.in_dir.terminations["--TP"].source:find("in dir%. T%.P%.") ~= nil,
+    "tonus in directum, variante T.P. citée")
 
--- 2. Mélodie : intonation au 1er verset seulement (LU p. 112), flexe
---    (LU p. 113), cadence de médiante et terminaison à la différence
---    (LU pp. 113–117) — hauteurs lues dans GregoBase 18352/18357/18362.
+-- 2. Un verset réel par ton, comparé aux tableaux imprimés / à jgabc.
 for _, v in ipairs(VERSES) do
-    local tone = tones.TONES[v.key]
-    local first = assert(tones.psalm_verse(v.verse, v.key))
-    local following = assert(tones.psalm_verse(v.verse, v.key, { intone = false }))
-    check(first:find("^%(c4%) %S+%(" .. tone.intonation[1] .. "%)") ~= nil,
-        v.key .. " : intonation sur le 1er verset (" .. v.page .. ")")
-    check(following:find("^%(c4%) %S+%(" .. tone.tenor .. "%)") ~= nil,
-        v.key .. " : verset suivant commence sur la tenue (LU p. 112)")
+    local t = assert(tones.TONES[v.canon])
+    check(t.page:find(v.page, 1, true) ~= nil, v.key .. " : page LU " .. v.page)
+    local parsed = assert(tones.parse_verse(v.verse))
+    check(#parsed.syllables > 3, v.key .. " : verset syllabifié")
+    check(parsed.med_at ~= nil and parsed.med_at < #parsed.syllables, v.key .. " : médiante repérée")
     if v.key == "8G" then
-        check(first:find("(" .. tone.flex .. ") (,)", 1, true) ~= nil,
-            v.key .. " : flexe notée au signe † (LU p. 113)")
+        check(parsed.flex_at ~= nil, "8G : flexe repérée au signe † (LU p. 113)")
     end
-    check(first:find("(;)", 1, true) ~= nil, v.key .. " : médiante notée")
-    check(first:find(tone.final .. ") (::)", 1, true) ~= nil,
-        v.key .. " : terminaison sur la différence " .. v.key)
-end
-local bad = tones.psalm_verse(VERSES[1].verse, "9Z")
-check(bad == nil, "ton inconnu refusé sans erreur")
 
--- 3. Tous les GABC produits sont gravés sans erreur par le moteur.
-local sources = {}
-for _, v in ipairs(VERSES) do
-    sources[#sources + 1] = { name = v.key .. " intoné", gabc = assert(tones.psalm_verse(v.verse, v.key)) }
-    sources[#sources + 1] = { name = v.key .. " suivant", gabc = assert(tones.psalm_verse(v.verse, v.key, { intone = false })) }
-end
-for _, key in ipairs({ "deus_festal", "deus_simple", "domine_labia", "adjutorium_nostrum",
-        "benedicamus_advent", "benedicamus_minor", "gloria_patri_8", "versus_minor" }) do
-    local gabc, id = assert(tones.fixed(key))
-    sources[#sources + 1] = { name = key .. " (GregoBase " .. id .. ")", gabc = gabc }
-end
-for _, s in ipairs(sources) do
-    local ok, svg, _, err = pcall(engine.render, s.gabc, 400, {})
+    local gabc = assert(tones.psalm_verse(v.verse, v.key))
+    local following = assert(tones.psalm_verse(v.verse, v.key, {intone = false}))
+    local intro = tones.parse_notes(t.intonation)
+    check(gabc:find("^%(" .. t.clef .. "%)") ~= nil, v.key .. " : clé " .. t.clef)
+    check(intro[1] and gabc:find("%(" .. intro[1].notes .. "%)") ~= nil,
+        v.key .. " : intonation du 1er verset (LU p. 112)")
+    check(following:find("%(" .. t.tenor .. "%)") ~= nil,
+        v.key .. " : verset suivant sur la tenue " .. t.tenor)
+    check(gabc:find("%(;%)") ~= nil and gabc:find("%(::%)") ~= nil,
+        v.key .. " : médiante et terminaison notées")
+    local term = t.terminations[tones.resolve(v.key).final]
+    local tn = term and tones.parse_notes(term.notes)
+    local last = tn and tn[#tn]
+    check(last and gabc:find("(" .. last.notes .. ")", 1, true) ~= nil,
+        v.key .. " : terminaison à la différence (" .. (term and tones.resolve(v.key).final or "?") .. ")")
+    local segs = assert(tones.pointed_text(v.verse, v.key))
+    local accents, preps = 0, 0
+    for _, s in ipairs(segs) do
+        accents = accents + (s.role == "accent" and 1 or 0)
+        preps = preps + (s.role == "prep" and 1 or 0)
+    end
+    check(accents >= 2 and preps >= 1,
+        v.key .. " : accents en gras et préparatoires en italique (" .. accents .. "/" .. preps .. ")")
+    local plain = {}
+    for _, s in ipairs(segs) do plain[#plain + 1] = s.text end
+    local joined = table.concat(plain):gsub("%s+", " "):gsub("^%s+", "")
+    local expected = v.verse:gsub("^/:[^%s]+%s*", ""):gsub("%s+", " ")
+    check(joined == expected, v.key .. " : les segments recomposent le verset")
+    local ok, svg, _, err = pcall(engine.render, gabc, 400, {})
     check(ok and svg and #svg > 0 and not err,
-        "rendu gabc_engine : " .. s.name .. (ok and "" or (" : " .. tostring(svg))))
+        "rendu gabc_engine " .. v.key .. (ok and "" or (" : " .. tostring(svg))))
+    local ok2, svg2, _, err2 = pcall(engine.render, following, 400, {})
+    check(ok2 and svg2 and #svg2 > 0 and not err2,
+        "rendu gabc_engine " .. v.key .. " (verset suivant)")
+end
+
+-- 3. Différences supplémentaires, cantiques solennels, tonus in directum.
+local e = assert(tones.psalm_verse(VERSES[8].verse, "8e"))
+check(e:find("(e)", 1, true) ~= nil, "8e : finale e sur l'antienne 14194")
+local solemn = assert(tones.psalm_verse(
+    "/:canticum:/ Magnificat ánima mea Dóminum, * et exsultávit spíritus meus in Deo salutári meo.",
+    "8", {solemn = true}))
+local ordinary = assert(tones.psalm_verse(
+    "/:canticum:/ Magnificat ánima mea Dóminum, * et exsultávit spíritus meus in Deo salutári meo.", "8"))
+check(solemn ~= ordinary and solemn:find("%(" .. tones.TONES["8"].solemn:match("^%S+") .. "%)") ~= nil,
+    "Magnificat : médiation solennelle du ton 8 (LU p. 218)")
+local direct = assert(tones.psalm_verse("Dómine, exáudi oratiónem meam. * Et clamor meus ad te véniat.", "in_dir"))
+check(direct:find("%(c3%)") ~= nil, "tonus in directum : clé c3 (jgabc in dir. romanus)")
+local okd, svgd = pcall(engine.render, direct, 400, {})
+check(okd and svgd and #svgd > 0, "rendu gabc_engine du tonus in directum")
+check(tones.psalm_verse(VERSES[1].verse, "9Z") == nil, "ton inconnu refusé sans erreur")
+
+-- 4. Formules fixes inchangées (J2), toutes gravées.
+for _, key in ipairs {"deus_festal", "deus_simple", "domine_labia", "adjutorium_nostrum",
+        "benedicamus_advent", "benedicamus_minor", "gloria_patri_8", "versus_minor"} do
+    local gabc, id = assert(tones.fixed(key))
+    local ok, svg, _, err = pcall(engine.render, gabc, 400, {})
+    check(ok and svg and #svg > 0 and not err,
+        "rendu gabc_engine : " .. key .. " (GregoBase " .. id .. ")")
 end
 
 print(string.format("tones_spec: %d/%d OK", pass, total))

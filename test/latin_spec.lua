@@ -55,6 +55,8 @@ end
 -- dans jgabc getWords (2 syllabes -> première, 3+ -> voyelle initiale).
 local s = latin.syllables("Beátus vir, qui non abiit in consílio impiórum, * et in via peccatórum non stetit.")
 local text = latin.text_of(s)
+local count = 0
+for _ in pairs({}) do count = count + 1 end
 check(#s == 29, "29 syllabes dans le premier verset du Ps 1 (DO)")
 check(text:find("^Beátus vir,") ~= nil, "texte et accents conservés")
 check(text:find("impiórum%*,  et") ~= nil, "médiante * attachée à la syllabe précédente")
@@ -69,9 +71,9 @@ check(s[#s].tail == ".", "ponctuation finale conservée")
 
 -- i consonantique (jgabc gabc-latin-syllables.js consonantalJ), sauf alleluia.
 local abiit = latin.syllables("abiit")
-check(abiit[2].text == "j", "i consonantique dans ab-i-it")
+check(abiit[2].text == "i" and table.concat(latin.consonantal_j(latin.hyphenate("abiit")), "-") == "ab-j-it", "i consonantique dans ab-i-it, texte DO intact")
 local alle = latin.syllables("alleluia")
-check(alle[4].text == "ia", "alleluia non modifié")
+check(alle[4].text == "ia" and table.concat(latin.consonantal_j(latin.hyphenate("alleluia")), "-") == "al-le-lu-ia", "alleluia non modifié")
 
 -- Accents implicites tous les deux syllabes (_getSyllables, 1203–1214).
 local implicit = 0

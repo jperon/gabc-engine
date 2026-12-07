@@ -158,8 +158,26 @@ contains_vowel = (s) ->
 
 is_letter = (c) ->
     return true if c\match "^%a$"
-    return true if c\byte(1) >= 0xc0
+    b = c\byte 1
+    -- Latin-1 (á, é…), Latin Extended-A (æ, œ, ǽ) : pas les signes
+    -- † (*), guillemets ou autres caractères UTF-8 (0xE0 et plus).
+    return true if b == 0xc3 or b == 0xc5 or b == 0xc6 or b == 0xc7
     false
+
+-- jgabc/gabc-latin-syllables.js : consonantalJ (i -> j devant une voyelle),
+-- sauf alleluia / eia. Fonction séparée : le texte pointé garde ses `i`.
+consonantal_j = (parts) ->
+    out = {}
+    for p in *parts
+        out[#out + 1] = p
+    whole = table.concat out, ""
+    unless (whole\lower!)\match "^(allel[uú]ia|[eé]ia)$"
+        for n = 1, #out - 1
+            if (out[n]\match "^[iI]$") and is_vowel(chars_of(out[n + 1])[1])
+                out[n] = if out[n] == "I" then "J" else "j"
+    out
+
+latin.consonantal_j = consonantal_j
 
 -- Syllabification d'un verset : chaque syllabe garde son texte, son mot
 -- d'origine, son rang dans le mot, et les marques † / * du texte DO.
@@ -199,23 +217,16 @@ syllables = (text) ->
                 count = #(chars_of p)
                 bounds[#bounds + 1] = { at, at + count - 1 }
                 at += count
-            -- jgabc/gabc-latin-syllables.js : consonantalJ, sauf alleluia/eia.
-            whole = table.concat parts, ""
-            consonant = {}
-            unless (whole\lower!)\match "^(allel[uú]ia|[eé]ia)$"
-                for n = 1, #parts - 1
-                    if (parts[n]\match "^[iI]$") and is_vowel(chars_of(parts[n + 1])[1])
-                        parts[n] = if parts[n] == "I" then "J" else "j"
-                        consonant[n] = true
+            -- jgabc/gabc-latin-syllables.js : consonantalJ est disponible
+            -- pour la gravure, mais ne modifie pas le texte DO pointé.
+            gabc_parts = consonantal_j parts
             for n = 1, #parts
                 syl = ""
-                if consonant[n]
-                    syl = parts[n]
-                else
-                    for k = bounds[n][1], bounds[n][2]
-                        syl ..= original[k]
+                for k = bounds[n][1], bounds[n][2]
+                    syl ..= original[k]
                 out[#out + 1] = {
                     text: syl
+                    gabc_text: gabc_parts[n]
                     word: word_id
                     word_count: #parts
                     index: n
@@ -327,7 +338,12 @@ latin.mark = mark
 segments = (syls) ->
     out = {}
     for s in *syls
-        out[#out + 1] = { text: s.text .. (s.mark or "") .. s.tail, role: s.role }
+        tail = s.tail or ""
+        text = s.text .. tail
+        if s.mark and s.mark ~= ""
+            punc = (tail\match "^[^%s]*") or ""
+            text = s.text .. punc .. " " .. s.mark .. tail\sub(#punc + 1)
+        out[#out + 1] = { text: text, role: s.role }
     out
 
 latin.segments = segments

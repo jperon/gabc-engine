@@ -236,11 +236,34 @@ is_letter = function(c)
   if c:match("^%a$") then
     return true
   end
-  if c:byte(1) >= 0xc0 then
+  local b = c:byte(1)
+  if b == 0xc3 or b == 0xc5 or b == 0xc6 or b == 0xc7 then
     return true
   end
   return false
 end
+local consonantal_j
+consonantal_j = function(parts)
+  local out = { }
+  for _index_0 = 1, #parts do
+    local p = parts[_index_0]
+    out[#out + 1] = p
+  end
+  local whole = table.concat(out, "")
+  if not ((whole:lower()):match("^(allel[uú]ia|[eé]ia)$")) then
+    for n = 1, #out - 1 do
+      if (out[n]:match("^[iI]$")) and is_vowel(chars_of(out[n + 1])[1]) then
+        if out[n] == "I" then
+          out[n] = "J"
+        else
+          out[n] = "j"
+        end
+      end
+    end
+  end
+  return out
+end
+latin.consonantal_j = consonantal_j
 local syllables
 syllables = function(text)
   local t = tostring(text or "")
@@ -288,31 +311,15 @@ syllables = function(text)
           }
           at = at + count
         end
-        local whole = table.concat(parts, "")
-        local consonant = { }
-        if not ((whole:lower()):match("^(allel[uú]ia|[eé]ia)$")) then
-          for n = 1, #parts - 1 do
-            if (parts[n]:match("^[iI]$")) and is_vowel(chars_of(parts[n + 1])[1]) then
-              if parts[n] == "I" then
-                parts[n] = "J"
-              else
-                parts[n] = "j"
-              end
-              consonant[n] = true
-            end
-          end
-        end
+        local gabc_parts = consonantal_j(parts)
         for n = 1, #parts do
           local syl = ""
-          if consonant[n] then
-            syl = parts[n]
-          else
-            for k = bounds[n][1], bounds[n][2] do
-              syl = syl .. original[k]
-            end
+          for k = bounds[n][1], bounds[n][2] do
+            syl = syl .. original[k]
           end
           out[#out + 1] = {
             text = syl,
+            gabc_text = gabc_parts[n],
             word = word_id,
             word_count = #parts,
             index = n,
@@ -463,8 +470,14 @@ segments = function(syls)
   local out = { }
   for _index_0 = 1, #syls do
     local s = syls[_index_0]
+    local tail = s.tail or ""
+    local text = s.text .. tail
+    if s.mark and s.mark ~= "" then
+      local punc = (tail:match("^[^%s]*")) or ""
+      text = s.text .. punc .. " " .. s.mark .. tail:sub(#punc + 1)
+    end
     out[#out + 1] = {
-      text = s.text .. (s.mark or "") .. s.tail,
+      text = text,
       role = s.role
     }
   end

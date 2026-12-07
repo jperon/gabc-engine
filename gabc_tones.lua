@@ -1,79 +1,455 @@
+local latin = require("gabc_latin")
 local gabc_tones = { }
+local parse_notes
+parse_notes = function(str)
+  local tokens = { }
+  for chunk in (str or ""):gmatch("%S+") do
+    local accent = false
+    if chunk:sub(1, 1) == "'" then
+      accent = true
+      chunk = chunk:sub(2)
+    end
+    local dots = 0
+    while chunk:sub(-1) == "." do
+      dots = dots + 1
+      chunk = chunk:sub(1, -2)
+    end
+    tokens[#tokens + 1] = {
+      notes = chunk,
+      accent = accent,
+      dots = dots,
+      open = (chunk:match("r$")) ~= nil
+    }
+  end
+  return tokens
+end
+gabc_tones.parse_notes = parse_notes
 local TONES = {
-  ["1D"] = {
+  ["1"] = {
     id = 18352,
-    page = "LU p. 113 (Tonus I) ; GregoBase 18352",
+    mode = 1,
+    page = "LU p. 113 (Tonus I)",
+    source = "jgabc psalmtone.js g_tones['1.'] (l. 101–115) ; GregoBase 18352 ; LU p. 113",
     clef = "c4",
     tenor = "h",
-    intonation = {
-      "f",
-      "gh"
-    },
     flex = "gr",
-    mediant = {
-      "h",
-      "g",
-      "hr",
-      "h"
+    intonation = "f gh",
+    mediant = "f gh hr 'ixi hr 'g hr h.",
+    solemn = "f gh hr hg ixgi h hr 'hg gh..",
+    med_cad = {
+      accents = 2,
+      prep = 1
     },
-    termination = {
-      "g",
-      "f hr",
-      "hg",
-      "d"
+    term_cad = {
+      accents = 1,
+      prep = 2
     },
-    final = "d"
+    final = "D",
+    terminations = {
+      D = {
+        notes = "hr g f 'gh gr gvFED.",
+        source = "jgabc 1.D ; GregoBase 18352 alt d ; LU p. 113"
+      },
+      ["D-"] = {
+        notes = "hr g f 'g gr gvFED.",
+        source = "jgabc 1.D- ; GregoBase 18352 alt d"
+      },
+      D2 = {
+        notes = "hr g f gr 'gf d.",
+        source = "jgabc 1.D2 ; GregoBase 18352 alt d2 ; LU p. 113"
+      },
+      f = {
+        notes = "hr g f 'gh gr gf..",
+        source = "jgabc 1.f ; GregoBase 18352 alt f ; LU p. 113"
+      },
+      g = {
+        notes = "hr g f 'gh gr g.",
+        source = "jgabc 1.g ; GregoBase 18352 alt g ; LU p. 113"
+      },
+      g2 = {
+        notes = "hr g f 'g gr ghg.",
+        source = "jgabc 1.g2 ; GregoBase 18352 alt g2 ; LU p. 113"
+      },
+      g3 = {
+        notes = "hr g f 'g gr g.",
+        source = "jgabc 1.g3 ; GregoBase 18352 alt g3"
+      },
+      a = {
+        notes = "hr g f 'g hr h.",
+        source = "jgabc 1.a ; GregoBase 18352 alt a"
+      },
+      a2 = {
+        notes = "hr g f 'g gr gh..",
+        source = "jgabc 1.a2 ; GregoBase 18352 alt a2"
+      },
+      a3 = {
+        notes = "hr g f 'gh gr gh..",
+        source = "jgabc 1.a3 ; GregoBase 18352 alt a3"
+      }
+    }
   },
-  ["4E"] = {
+  ["2"] = {
+    id = 18353,
+    mode = 2,
+    page = "LU p. 114 (Tonus II)",
+    source = "jgabc psalmtone.js g_tones['2.'] (l. 116–120) ; GregoBase 18353 ; LU p. 114",
+    clef = "f3",
+    tenor = "h",
+    flex = "fr",
+    intonation = "e f",
+    mediant = "e f hr 'i hr h.",
+    solemn = "e fe eh hr hg hi i 'hi hr h.",
+    med_cad = {
+      accents = 1,
+      prep = 1
+    },
+    term_cad = {
+      accents = 1,
+      prep = 1
+    },
+    final = "d",
+    terminations = {
+      d = {
+        notes = "hr g 'e fr f.",
+        source = "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
+      },
+      ["--monasticus"] = {
+        notes = "hr g er 'ef f.",
+        source = "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
+      }
+    }
+  },
+  ["3"] = {
+    id = 18356,
+    mode = 3,
+    page = "LU p. 114 (Tonus III)",
+    source = "jgabc psalmtone.js g_tones['3.'] (l. 126–135) ; GregoBase 18356 ; LU p. 114",
+    clef = "c3",
+    tenor = "i",
+    flex = "hr",
+    intonation = "g hi",
+    mediant = "g hj jr 'k jr jr 'ih j.",
+    solemn = "g hj jr 'jk jr jr 'ih hj..",
+    med_cad = {
+      accents = 2,
+      prep = 1
+    },
+    term_cad = {
+      accents = 1,
+      prep = 2
+    },
+    final = "b",
+    terminations = {
+      b = {
+        notes = "jr h 'j jr i.",
+        source = "jgabc 3.b ; GregoBase 18356 alt b ; LU p. 114"
+      },
+      a = {
+        notes = "jr h 'j jr ih..",
+        source = "jgabc 3.a ; GregoBase 18356 alt a ; LU p. 114"
+      },
+      a2 = {
+        notes = "jr ji hi 'h gr gh..",
+        source = "jgabc 3.a2 ; GregoBase 18356 alt a2 ; LU p. 114"
+      },
+      g = {
+        notes = "jr ji hi 'h gr g.",
+        source = "jgabc 3.g ; GregoBase 18356 alt g"
+      },
+      g2 = {
+        notes = "jr h j i 'h gr g.",
+        source = "jgabc 3.g2 ; GregoBase 18356 alt g2"
+      }
+    }
+  },
+  ["4"] = {
     id = 18357,
-    page = "LU p. 115 (Tonus IV) ; GregoBase 18357",
+    mode = 4,
+    page = "LU p. 115 (Tonus IV)",
+    source = "jgabc psalmtone.js g_tones['4.'] (l. 147–153) ; GregoBase 18357 ; LU p. 115",
     clef = "c4",
     tenor = "h",
-    intonation = {
-      "h",
-      "gh"
-    },
     flex = "gr",
-    mediant = {
-      "g",
-      "h",
-      "i hr",
-      "h"
+    intonation = "h gh",
+    mediant = "h gh hr g h 'i hr h.",
+    solemn = "h gh hr hg gi i 'hi hr h.",
+    med_cad = {
+      accents = 1,
+      prep = 2
     },
-    termination = {
-      "h",
-      "ih gr",
-      "gf",
-      "e"
+    term_cad = {
+      accents = 1,
+      prep = 3
     },
-    final = "e"
+    final = "E",
+    terminations = {
+      E = {
+        notes = "hr g h ih gr 'gf e.",
+        source = "jgabc 4.E ; GregoBase 18357 alt e ; LU p. 115"
+      },
+      g = {
+        notes = "hr 'h gr g.",
+        source = "jgabc 4.g ; GregoBase 18357 alt g ; LU p. 115"
+      },
+      ["--alt"] = {
+        notes = "ir h i j 'h fr f.",
+        source = "jgabc g_tones['4. alt'] (l. 161–168) ; LU p. 115, « Another position of the same tone »"
+      },
+      ["--alt-A*"] = {
+        notes = "ir h i j 'h fr fg..",
+        source = "jgabc 4.alt A* ; LU p. 115"
+      },
+      ["--alt-c"] = {
+        notes = "ir 'i hr h.",
+        source = "jgabc 4.alt c ; LU p. 115"
+      },
+      ["--alt-d"] = {
+        notes = "ir h i j 'h ir i.",
+        source = "jgabc 4.alt d ; LU p. 115"
+      }
+    }
   },
-  ["8G"] = {
+  ["5"] = {
+    id = 18359,
+    mode = 5,
+    page = "LU p. 115 (Tonus V)",
+    source = "jgabc psalmtone.js g_tones['5.'] (l. 179–183) ; GregoBase 18359 (IIV*V) ; LU p. 115",
+    clef = "c3",
+    tenor = "h",
+    flex = "fr",
+    intonation = "d f",
+    mediant = "d f hr 'i hr h.",
+    solemn = "d f hr i 'i hr h.",
+    med_cad = {
+      accents = 1,
+      prep = 1
+    },
+    term_cad = {
+      accents = 2,
+      prep = 0
+    },
+    final = "a",
+    terminations = {
+      a = {
+        notes = "hr 'i gr 'h fr f.",
+        source = "jgabc 5.termination ; GregoBase 18359 alt a ; LU p. 115 (terminaison à 2 accents)"
+      }
+    }
+  },
+  ["6"] = {
+    id = 18360,
+    mode = 6,
+    page = "LU p. 116 (Tonus VI)",
+    source = "jgabc psalmtone.js g_tones['6.'] (l. 184–188) ; GregoBase 18360 ; LU p. 116",
+    clef = "c4",
+    tenor = "h",
+    flex = "gr",
+    intonation = "f gh",
+    mediant = "f gh hr 'ixi hr 'g hr h.",
+    mediant_alt = "f gh hr g 'h fr f.",
+    solemn = "f gh hr hg ixgi h hr 'hg gh..",
+    med_cad = {
+      accents = 1,
+      prep = 1
+    },
+    term_cad = {
+      accents = 1,
+      prep = 2
+    },
+    final = "f",
+    terminations = {
+      f = {
+        notes = "hr f gh 'g fr f.",
+        source = "jgabc 6.termination ; GregoBase 18360 alt f ; LU p. 116"
+      }
+    }
+  },
+  ["7"] = {
+    id = 18361,
+    mode = 7,
+    page = "LU p. 116 (Tonus VII)",
+    source = "jgabc psalmtone.js g_tones['7.'] (l. 193–204) ; GregoBase 18361 ; LU p. 116",
+    clef = "c3",
+    tenor = "i",
+    flex = "hr",
+    intonation = "hg hi",
+    mediant = "hg hi ir 'k jr 'i jr j.",
+    mediant_short = "hg hi ir i.",
+    solemn = "ehg hi ir 'ik jr jr 'ji ij..",
+    med_cad = {
+      accents = 2,
+      prep = 1
+    },
+    term_cad = {
+      accents = 2,
+      prep = 0
+    },
+    final = "a",
+    terminations = {
+      a = {
+        notes = "ir 'j ir 'h hr gf..",
+        source = "jgabc 7.a ; GregoBase 18361 alt a ; LU p. 116"
+      },
+      b = {
+        notes = "ir 'j ir 'h hr g.",
+        source = "jgabc 7.b ; LU p. 116"
+      },
+      c = {
+        notes = "ir 'j ir 'h hr gh..",
+        source = "jgabc 7.c ; GregoBase 18361 alt c ; LU p. 116"
+      },
+      c2 = {
+        notes = "ir 'j ir 'h hr ih..",
+        source = "jgabc 7.c2 ; GregoBase 18361 alt c2 ; LU p. 116"
+      },
+      d = {
+        notes = "ir 'j ir 'h hr gi..",
+        source = "jgabc 7.d ; LU p. 116"
+      }
+    }
+  },
+  ["8"] = {
     id = 18362,
-    page = "LU p. 117 (Tonus VIII) ; GregoBase 18362",
+    mode = 8,
+    page = "LU p. 117 (Tonus VIII)",
+    source = "jgabc psalmtone.js g_tones['8.'] (l. 205–212) ; GregoBase 18362 ; LU p. 117",
     clef = "c4",
     tenor = "j",
-    intonation = {
-      "g",
-      "h"
-    },
     flex = "hr",
-    mediant = {
-      "j",
-      "j",
-      "k jr",
-      "j"
+    intonation = "g h",
+    mediant = "g h jr 'k jr j.",
+    solemn = "g hg gj jr ji jk k 'jk jr j.",
+    med_cad = {
+      accents = 1,
+      prep = 1
     },
-    termination = {
-      "i",
-      "j",
-      "h gr",
-      "g"
+    term_cad = {
+      accents = 1,
+      prep = 2
     },
-    final = "g"
+    final = "G",
+    terminations = {
+      G = {
+        notes = "jr i j 'h gr g.",
+        source = "jgabc 8.G ; GregoBase 18362 alt g ; LU p. 117"
+      },
+      ["G*"] = {
+        notes = "jr i j 'h gr gh..",
+        source = "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
+      },
+      c = {
+        notes = "jr h j 'k jr j.",
+        source = "jgabc 8.c ; LU p. 117"
+      },
+      e = {
+        notes = "jr i j 'h gr e.",
+        source = "antienne 14194 « María dixit », finale e (GregoBase 14194) ; LU p. 117, terminaison à 1 accent et 2 préparatoires ; transposition de 8.G sur la différence e — cas absent de la table de démonstration"
+      }
+    }
+  },
+  ["per"] = {
+    id = 18366,
+    mode = 4,
+    page = "LU p. 117 (The « Peregrinus » Tone)",
+    source = "jgabc psalmtone.js g_tones['per.'] (l. 213–216) ; GregoBase 18366 ; LU p. 117",
+    clef = "c4",
+    tenor = "h",
+    flex = "h gr",
+    intonation = "ixhi hr",
+    mediant = "ixhi hr g ixi h 'g fr f.",
+    mediant_alt = "ixhi hr ixi h 'g fr f.",
+    med_cad = {
+      accents = 1,
+      prep = 2
+    },
+    term_cad = {
+      accents = 1,
+      prep = 1
+    },
+    final = "",
+    terminations = {
+      [""] = {
+        notes = "gr d 'f fr ed..",
+        source = "jgabc per.termination ; GregoBase 18366 ; LU p. 117 (1 accent, 1 préparatoire)"
+      }
+    }
+  },
+  ["in_dir"] = {
+    id = nil,
+    mode = nil,
+    page = "LU p. 124 (Tones for the Prayers)",
+    source = "jgabc psalmtone.js g_tones['in dir. romanus'] (l. 227–230) ; LU p. 124",
+    clef = "c3",
+    tenor = "h",
+    flex = nil,
+    intonation = "",
+    mediant = "hr g f 'h hr h.",
+    med_cad = {
+      accents = 1,
+      prep = 2
+    },
+    term_cad = {
+      accents = 1,
+      prep = 1
+    },
+    final = "",
+    terminations = {
+      [""] = {
+        notes = "hr 'h fr f.",
+        source = "jgabc in dir. romanus ; LU p. 124"
+      },
+      ["--monasticus"] = {
+        notes = "hr h.",
+        source = "jgabc g_tones['in dir. monasticus'] (l. 231–234)"
+      },
+      ["--TP"] = {
+        notes = "hr e f 'g fr f.",
+        source = "jgabc g_tones['in dir. T.P.'] (l. 235–237)"
+      },
+      ["--horas"] = {
+        notes = "hr f 'g gr g.",
+        source = "jgabc g_tones['in dir. ad Horas 2 nov ad lib.'] (l. 238–241)"
+      }
+    }
   }
 }
+local ALIASES = {
+  ["1D"] = "1",
+  ["2f"] = "2",
+  ["3a"] = "3",
+  ["4E"] = "4",
+  ["5a"] = "5",
+  ["6f"] = "6",
+  ["7a"] = "7",
+  ["8G"] = "8",
+  ["8e"] = "8",
+  ["P"] = "per",
+  ["peregrinus"] = "per",
+  ["per."] = "per",
+  ["in_directum"] = "in_dir",
+  ["in dir. romanus"] = "in_dir"
+}
+local resolve
+resolve = function(name)
+  local key = tostring(name or "")
+  key = ALIASES[key] or key
+  if key:match("^%d[a-z]$") then
+    key = key:match("^(%d)" or key)
+  end
+  local tone = TONES[key]
+  if not (tone) then
+    return nil, "ton inconnu : " .. tostring(tostring(name))
+  end
+  return tone
+end
+for alias, key in pairs(ALIASES) do
+  if not (TONES[alias]) then
+    TONES[alias] = TONES[key]
+  end
+end
 gabc_tones.TONES = TONES
+gabc_tones.ALIASES = ALIASES
+gabc_tones.resolve = resolve
 local FIXED = {
   deus_festal = {
     id = 7417,
@@ -128,52 +504,62 @@ Laus(h) ti(h)bi(h) Dó(h)mi(h)ne(h'_) Rex(h) ae(h)tér(h)nae(i) gló(h')ri(g)ae.
   }
 }
 gabc_tones.FIXED = FIXED
-local accented
-accented = function(word)
-  if word:find("[áéíóúýǽ]") then
-    return true
-  end
-  if word:find("́", 1, true) then
-    return true
-  end
-  return false
-end
 local parse_verse
 parse_verse = function(text)
-  local t = tostring(text or "")
-  t = t:gsub("^/:[^%s]+%s*", "")
-  t = t:gsub("/:%b():%s*", "")
-  local syllables = { }
+  local syls = latin.syllables(text)
   local flex_at = nil
   local med_at = nil
-  for word in t:gmatch("%S+") do
-    if word == "†" then
-      flex_at = #syllables
-    elseif word == "*" then
-      med_at = #syllables
-    else
-      syllables[#syllables + 1] = {
-        text = word,
-        accent = accented(word)
-      }
+  for i, s in ipairs(syls) do
+    if s.mark == "†" then
+      flex_at = i
     end
+    if s.mark == "*" then
+      med_at = i
+    end
+  end
+  local syllables = { }
+  for _index_0 = 1, #syls do
+    local s = syls[_index_0]
+    syllables[#syllables + 1] = {
+      text = s.text .. (s.mark or "") .. s.tail,
+      accent = s.accent or s.implicit
+    }
   end
   return {
     syllables = syllables,
     flex_at = flex_at,
-    med_at = med_at
+    med_at = med_at,
+    syls = syls
   }
 end
 gabc_tones.parse_verse = parse_verse
-local note_for
-note_for = function(syllable, notes)
-  return tostring(syllable.text) .. "(" .. tostring(notes) .. ")"
+local apply_cadence
+apply_cadence = function(syls, tokens, tone, first_i, last_i, drop)
+  local cad = { }
+  for i = 1, #tokens do
+    if i > (drop or 0) then
+      cad[#cad + 1] = tokens[i]
+    end
+  end
+  if #cad == 0 then
+    for i = first_i, last_i do
+      syls[i].notes = tone.tenor
+    end
+    return 
+  end
+  local best_k = math.min(#cad, last_i - first_i + 1)
+  for i = first_i, last_i do
+    syls[i].notes = tone.tenor
+  end
+  for j = 0, best_k - 1 do
+    syls[last_i - j].notes = cad[#cad - j].notes
+  end
 end
 local psalm_verse
 psalm_verse = function(text, tone_name, opts)
-  local tone = TONES[tone_name]
+  local tone, err = resolve(tone_name)
   if not (tone) then
-    return nil, "ton inconnu : " .. tostring(tostring(tone_name))
+    return nil, err
   end
   if not (opts) then
     opts = { }
@@ -183,67 +569,106 @@ psalm_verse = function(text, tone_name, opts)
     intone = true
   end
   local parsed = parse_verse(text)
-  local syllables = parsed.syllables
-  if not (#syllables > 0) then
+  local syls = parsed.syls
+  if not (#syls > 0) then
     return nil, "verset vide"
   end
-  local med_at = parsed.med_at or #syllables
-  local first = { }
-  for i = 1, med_at do
-    first[#first + 1] = syllables[i]
+  local med_at = parsed.med_at or #syls
+  if med_at == 0 then
+    med_at = #syls
   end
-  local second = { }
-  for i = med_at + 1, #syllables do
-    second[#second + 1] = syllables[i]
+  local med_source
+  if opts.solemn and tone.solemn then
+    med_source = tone.solemn
+  else
+    med_source = tone.mediant
+  end
+  if opts.mediant_alt and tone.mediant_alt then
+    med_source = tone.mediant_alt
+  end
+  local med_notes = parse_notes(med_source)
+  local intro = #(parse_notes(tone.intonation))
+  local med_cad = { }
+  for i = intro + 1, #med_notes do
+    med_cad[#med_cad + 1] = med_notes[i]
+  end
+  if intone then
+    for i, tk in ipairs(parse_notes(tone.intonation)) do
+      if i > med_at then
+        break
+      end
+      syls[i].notes = tk.notes
+    end
+  end
+  local cad_start
+  if intone then
+    cad_start = intro + 1
+  else
+    cad_start = 1
+  end
+  if cad_start > med_at then
+    cad_start = 1
+  end
+  apply_cadence(syls, med_cad, tone, cad_start, med_at, 0)
+  local requested = (tostring(tone_name)):match("^%d+([A-Za-z%*]+)$")
+  local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
+  local term = tone.terminations[diff]
+  if not (term) then
+    return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
+  end
+  if med_at < #syls then
+    apply_cadence(syls, parse_notes(term.notes), tone, med_at + 1, #syls, 0)
   end
   local out = {
     "(" .. tostring(tone.clef) .. ")"
   }
-  local med_start = med_at - 3
-  for i = 1, #first do
-    local s = first[i]
-    local notes = tone.tenor
-    if intone and i <= #tone.intonation then
-      notes = tone.intonation[i]
-    end
-    if parsed.flex_at and i == parsed.flex_at then
-      notes = tone.flex
-    end
-    if i >= med_start and i <= med_at then
-      notes = tone.mediant[i - med_start + 1]
-    end
-    out[#out + 1] = note_for(s, notes)
-    if parsed.flex_at and i == parsed.flex_at then
+  for i, s in ipairs(syls) do
+    out[#out + 1] = tostring(s.text or "") .. tostring(s.mark or "") .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(s.tail or "")
+    if s.mark == "†" then
       out[#out + 1] = "(,)"
     end
-  end
-  out[#out + 1] = "(;)"
-  local last_accent = 0
-  for i, s in ipairs(second) do
-    if s.accent then
-      last_accent = i
+    if s.mark == "*" then
+      out[#out + 1] = "(;)"
     end
   end
-  if last_accent == 0 then
-    last_accent = #second
+  if med_at < #syls then
+    out[#out + 1] = "(::)"
+  else
+    out[#out + 1] = "(;)"
   end
-  local term_start = last_accent - 2
-  for i, s in ipairs(second) do
-    local notes = tone.tenor
-    if i >= term_start and i <= last_accent then
-      notes = tone.termination[i - term_start + 1]
-      if i == last_accent and i == #second then
-        notes = notes .. (" " .. tone.final)
-      end
-    elseif i > last_accent then
-      notes = tone.final
-    end
-    out[#out + 1] = note_for(s, notes)
-  end
-  out[#out + 1] = "(::)"
-  return table.concat(out, " ", 1, #out)
+  return table.concat(out)
 end
 gabc_tones.psalm_verse = psalm_verse
+local pointed_text
+pointed_text = function(text, tone_name, opts)
+  local tone, err = resolve(tone_name)
+  if not (tone) then
+    return nil, err
+  end
+  if not (opts) then
+    opts = { }
+  end
+  local syls = latin.syllables(text)
+  local parsed = parse_verse(text)
+  local med_at = parsed.med_at or #syls
+  if med_at == 0 then
+    med_at = #syls
+  end
+  local med = tone.med_cad
+  local term = tone.term_cad
+  local first = { }
+  for i = 1, med_at do
+    first[#first + 1] = syls[i]
+  end
+  local second = { }
+  for i = med_at + 1, #syls do
+    second[#second + 1] = syls[i]
+  end
+  latin.mark(first, med.accents, med.prep)
+  latin.mark(second, term.accents, term.prep)
+  return latin.segments(syls)
+end
+gabc_tones.pointed_text = pointed_text
 local fixed
 fixed = function(key)
   local entry = FIXED[key]

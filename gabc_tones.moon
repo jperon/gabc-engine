@@ -1,72 +1,281 @@
--- gabc_tones.moon — prototype pur (sans KOReader, sans breviarium).
+-- gabc_tones.moon — psalmodie générique : texte + ton -> GABC.
 --
--- Produit du GABC pour (a) un verset de psaume/cantique écrit en texte DO
--- (accents aigus, `†` flexe, `*` médiante) et (b) quelques formules fixes.
+-- Aucune règle d'Office ici : rang, jour, heure et choix de la formule
+-- restent des paramètres de l'appelant. Ce module ne connaît que le texte
+-- (accents, †, *) et le ton (mélodie, différence, cadences).
 --
--- Aucune règle musicale n'est inventée ici : les hauteurs viennent des
--- quinze « Toni communes » de GregoBase (ids 18352–18366), dont les mélodies
--- sont celles des « Eight Tones of the Psalms » du Liber Usualis, pp. 112–117.
--- Les règles d'application sont celles du LU, citées au point d'usage :
---   p. 112  « The first verse of a psalm is always intoned by the Cantor with
---             the formula of intonation proper to each tone. The following
---             verses begin on the dominant. »
---   p. 113  intonation répétée au 1er verset de chaque psaume/division, mais
---           pas sous un seul Gloria Patri ; répétée à chaque verset des
---           cantiques Benedictus, Magnificat, Nunc dimittis.
---   p. 113  « The flex is made by lowering the voice a second or a third,
---             according to the tone, on the last syllable before the sign †
---             or even on the second last syllable, if this syllable be not
---             accented. » (S.C.R., 8 juil. et 12 déc. 1912).
---   pp. 113–117  médiantes et terminaisons « of 1 accent with 2 preparatory
---             syllables » / « of 2 accents » ; la finale de l'antienne donne
---             la différence (lettre de la note finale du GABC).
+-- Sources des mélodies (chaque entrée est citée dans `source`) :
+--   Liber Usualis 1961, « The Eight Tones of the Psalms », pp. 112–117 ;
+--     « The Solemn Tones » des cantiques évangéliques, pp. 213–218 ;
+--     « Tones for the Prayers », p. 124 ;
+--   GregoBase, « Toni Communes » 18352–18366 (Ant. Romanum II, 2009,
+--     pp. 738–740 ; mêmes mélodies que le LU) ;
+--   Source & Summit / jgabc, « Psalm Tone Tool », psalmtone.js (table
+--     g_tones, lignes 100–276), https://github.com/bbloomf/jgabc,
+--     licence Unlicense (domaine public).
 --
--- Limites du prototype (à ne pas confondre avec une règle) : une seule
--- terminaison par ton (1 accent, 2 préparatoires), pas de tonus in directum,
--- pas de choix solennel/férial automatique, pas d'alleluias de différence.
+-- Le GABC des versets est construit à partir des syllables et des accents
+-- portés par gabc_latin.moon (port de jgabc). L'intonation est chantée au
+-- premier verset seulement (LU p. 112), répétée à chaque verset des
+-- cantiques (LU p. 113) ; les autres versets commencent sur la tenue.
+
+latin = require "gabc_latin"
 
 gabc_tones = {}
 
--- Hauteurs lues dans les GABC des tons (c4 = clef de ut sur la 4e ligne).
--- `hr`, `gr` etc. sont des notes « cavum » (r), telles qu'elles figurent
--- dans les tableaux GregoBase.
+-- Découpe une formule jgabc en jetons : une note (ou un groupe de notes)
+-- par syllabe, avec `'` pour l'accent et `.` pour le punctum morum.
+parse_notes = (str) ->
+    tokens = {}
+    for chunk in (str or "")\gmatch "%S+"
+        accent = false
+        if chunk\sub(1, 1) == "'"
+            accent = true
+            chunk = chunk\sub 2
+        dots = 0
+        while chunk\sub(-1) == "."
+            dots += 1
+            chunk = chunk\sub 1, -2
+        tokens[#tokens + 1] =
+            notes: chunk
+            accent: accent
+            dots: dots
+            open: (chunk\match "r$") ~= nil
+    tokens
+
+gabc_tones.parse_notes = parse_notes
+
+-- Chaque ton : id GregoBase, page LU, citation complète, clé, tenue,
+-- intonation, flexe, médiation (jgabc g_tones), médiation solennelle des
+-- cantiques, et toutes les terminaisons/différences usuelles.
+-- Les cadences sont {accents, préparatoires} telles que le LU les décrit
+-- et que jgabc les marque dans la formule.
 TONES =
-    "1D":
+    ["1"]:
         id: 18352
-        page: "LU p. 113 (Tonus I) ; GregoBase 18352"
+        mode: 1
+        page: "LU p. 113 (Tonus I)"
+        source: "jgabc psalmtone.js g_tones['1.'] (l. 101–115) ; GregoBase 18352 ; LU p. 113"
         clef: "c4"
         tenor: "h"
-        intonation: { "f", "gh" }
         flex: "gr"
-        mediant: { "h", "g", "hr", "h" }
-        termination: { "g", "f hr", "hg", "d" }
+        intonation: "f gh"
+        mediant: "f gh hr 'ixi hr 'g hr h."
+        solemn: "f gh hr hg ixgi h hr 'hg gh.."
+        med_cad: { accents: 2, prep: 1 }
+        term_cad: { accents: 1, prep: 2 }
+        final: "D"
+        terminations:
+            D: notes: "hr g f 'gh gr gvFED.", source: "jgabc 1.D ; GregoBase 18352 alt d ; LU p. 113"
+            "D-": notes: "hr g f 'g gr gvFED.", source: "jgabc 1.D- ; GregoBase 18352 alt d"
+            D2: notes: "hr g f gr 'gf d.", source: "jgabc 1.D2 ; GregoBase 18352 alt d2 ; LU p. 113"
+            f: notes: "hr g f 'gh gr gf..", source: "jgabc 1.f ; GregoBase 18352 alt f ; LU p. 113"
+            g: notes: "hr g f 'gh gr g.", source: "jgabc 1.g ; GregoBase 18352 alt g ; LU p. 113"
+            g2: notes: "hr g f 'g gr ghg.", source: "jgabc 1.g2 ; GregoBase 18352 alt g2 ; LU p. 113"
+            g3: notes: "hr g f 'g gr g.", source: "jgabc 1.g3 ; GregoBase 18352 alt g3"
+            a: notes: "hr g f 'g hr h.", source: "jgabc 1.a ; GregoBase 18352 alt a"
+            a2: notes: "hr g f 'g gr gh..", source: "jgabc 1.a2 ; GregoBase 18352 alt a2"
+            a3: notes: "hr g f 'gh gr gh..", source: "jgabc 1.a3 ; GregoBase 18352 alt a3"
+    ["2"]:
+        id: 18353
+        mode: 2
+        page: "LU p. 114 (Tonus II)"
+        source: "jgabc psalmtone.js g_tones['2.'] (l. 116–120) ; GregoBase 18353 ; LU p. 114"
+        clef: "f3"
+        tenor: "h"
+        flex: "fr"
+        intonation: "e f"
+        mediant: "e f hr 'i hr h."
+        solemn: "e fe eh hr hg hi i 'hi hr h."
+        med_cad: { accents: 1, prep: 1 }
+        term_cad: { accents: 1, prep: 1 }
         final: "d"
-    "4E":
+        terminations:
+            d: notes: "hr g 'e fr f.", source: "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
+            "--monasticus": notes: "hr g er 'ef f.", source: "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
+    ["3"]:
+        id: 18356
+        mode: 3
+        page: "LU p. 114 (Tonus III)"
+        source: "jgabc psalmtone.js g_tones['3.'] (l. 126–135) ; GregoBase 18356 ; LU p. 114"
+        clef: "c3"
+        tenor: "i"
+        flex: "hr"
+        intonation: "g hi"
+        mediant: "g hj jr 'k jr jr 'ih j."
+        solemn: "g hj jr 'jk jr jr 'ih hj.."
+        med_cad: { accents: 2, prep: 1 }
+        term_cad: { accents: 1, prep: 2 }
+        final: "b"
+        terminations:
+            b: notes: "jr h 'j jr i.", source: "jgabc 3.b ; GregoBase 18356 alt b ; LU p. 114"
+            a: notes: "jr h 'j jr ih..", source: "jgabc 3.a ; GregoBase 18356 alt a ; LU p. 114"
+            a2: notes: "jr ji hi 'h gr gh..", source: "jgabc 3.a2 ; GregoBase 18356 alt a2 ; LU p. 114"
+            g: notes: "jr ji hi 'h gr g.", source: "jgabc 3.g ; GregoBase 18356 alt g"
+            g2: notes: "jr h j i 'h gr g.", source: "jgabc 3.g2 ; GregoBase 18356 alt g2"
+    ["4"]:
         id: 18357
-        page: "LU p. 115 (Tonus IV) ; GregoBase 18357"
+        mode: 4
+        page: "LU p. 115 (Tonus IV)"
+        source: "jgabc psalmtone.js g_tones['4.'] (l. 147–153) ; GregoBase 18357 ; LU p. 115"
         clef: "c4"
         tenor: "h"
-        intonation: { "h", "gh" }
         flex: "gr"
-        mediant: { "g", "h", "i hr", "h" }
-        termination: { "h", "ih gr", "gf", "e" }
-        final: "e"
-    "8G":
+        intonation: "h gh"
+        mediant: "h gh hr g h 'i hr h."
+        solemn: "h gh hr hg gi i 'hi hr h."
+        med_cad: { accents: 1, prep: 2 }
+        term_cad: { accents: 1, prep: 3 }
+        final: "E"
+        terminations:
+            E: notes: "hr g h ih gr 'gf e.", source: "jgabc 4.E ; GregoBase 18357 alt e ; LU p. 115"
+            g: notes: "hr 'h gr g.", source: "jgabc 4.g ; GregoBase 18357 alt g ; LU p. 115"
+            "--alt": notes: "ir h i j 'h fr f.", source: "jgabc g_tones['4. alt'] (l. 161–168) ; LU p. 115, « Another position of the same tone »"
+            "--alt-A*": notes: "ir h i j 'h fr fg..", source: "jgabc 4.alt A* ; LU p. 115"
+            "--alt-c": notes: "ir 'i hr h.", source: "jgabc 4.alt c ; LU p. 115"
+            "--alt-d": notes: "ir h i j 'h ir i.", source: "jgabc 4.alt d ; LU p. 115"
+    ["5"]:
+        id: 18359
+        mode: 5
+        page: "LU p. 115 (Tonus V)"
+        source: "jgabc psalmtone.js g_tones['5.'] (l. 179–183) ; GregoBase 18359 (IIV*V) ; LU p. 115"
+        clef: "c3"
+        tenor: "h"
+        flex: "fr"
+        intonation: "d f"
+        mediant: "d f hr 'i hr h."
+        solemn: "d f hr i 'i hr h."
+        med_cad: { accents: 1, prep: 1 }
+        term_cad: { accents: 2, prep: 0 }
+        final: "a"
+        terminations:
+            a: notes: "hr 'i gr 'h fr f.", source: "jgabc 5.termination ; GregoBase 18359 alt a ; LU p. 115 (terminaison à 2 accents)"
+    ["6"]:
+        id: 18360
+        mode: 6
+        page: "LU p. 116 (Tonus VI)"
+        source: "jgabc psalmtone.js g_tones['6.'] (l. 184–188) ; GregoBase 18360 ; LU p. 116"
+        clef: "c4"
+        tenor: "h"
+        flex: "gr"
+        intonation: "f gh"
+        mediant: "f gh hr 'ixi hr 'g hr h."
+        mediant_alt: "f gh hr g 'h fr f."
+        solemn: "f gh hr hg ixgi h hr 'hg gh.."
+        med_cad: { accents: 1, prep: 1 }
+        term_cad: { accents: 1, prep: 2 }
+        final: "f"
+        terminations:
+            f: notes: "hr f gh 'g fr f.", source: "jgabc 6.termination ; GregoBase 18360 alt f ; LU p. 116"
+    ["7"]:
+        id: 18361
+        mode: 7
+        page: "LU p. 116 (Tonus VII)"
+        source: "jgabc psalmtone.js g_tones['7.'] (l. 193–204) ; GregoBase 18361 ; LU p. 116"
+        clef: "c3"
+        tenor: "i"
+        flex: "hr"
+        intonation: "hg hi"
+        mediant: "hg hi ir 'k jr 'i jr j."
+        mediant_short: "hg hi ir i."
+        solemn: "ehg hi ir 'ik jr jr 'ji ij.."
+        med_cad: { accents: 2, prep: 1 }
+        term_cad: { accents: 2, prep: 0 }
+        final: "a"
+        terminations:
+            a: notes: "ir 'j ir 'h hr gf..", source: "jgabc 7.a ; GregoBase 18361 alt a ; LU p. 116"
+            b: notes: "ir 'j ir 'h hr g.", source: "jgabc 7.b ; LU p. 116"
+            c: notes: "ir 'j ir 'h hr gh..", source: "jgabc 7.c ; GregoBase 18361 alt c ; LU p. 116"
+            c2: notes: "ir 'j ir 'h hr ih..", source: "jgabc 7.c2 ; GregoBase 18361 alt c2 ; LU p. 116"
+            d: notes: "ir 'j ir 'h hr gi..", source: "jgabc 7.d ; LU p. 116"
+    ["8"]:
         id: 18362
-        page: "LU p. 117 (Tonus VIII) ; GregoBase 18362"
+        mode: 8
+        page: "LU p. 117 (Tonus VIII)"
+        source: "jgabc psalmtone.js g_tones['8.'] (l. 205–212) ; GregoBase 18362 ; LU p. 117"
         clef: "c4"
         tenor: "j"
-        intonation: { "g", "h" }
         flex: "hr"
-        mediant: { "j", "j", "k jr", "j" }
-        termination: { "i", "j", "h gr", "g" }
-        final: "g"
+        intonation: "g h"
+        mediant: "g h jr 'k jr j."
+        solemn: "g hg gj jr ji jk k 'jk jr j."
+        med_cad: { accents: 1, prep: 1 }
+        term_cad: { accents: 1, prep: 2 }
+        final: "G"
+        terminations:
+            G: notes: "jr i j 'h gr g.", source: "jgabc 8.G ; GregoBase 18362 alt g ; LU p. 117"
+            "G*": notes: "jr i j 'h gr gh..", source: "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
+            c: notes: "jr h j 'k jr j.", source: "jgabc 8.c ; LU p. 117"
+            e: notes: "jr i j 'h gr e.", source: "antienne 14194 « María dixit », finale e (GregoBase 14194) ; LU p. 117, terminaison à 1 accent et 2 préparatoires ; transposition de 8.G sur la différence e — cas absent de la table de démonstration"
+    ["per"]:
+        id: 18366
+        mode: 4
+        page: "LU p. 117 (The « Peregrinus » Tone)"
+        source: "jgabc psalmtone.js g_tones['per.'] (l. 213–216) ; GregoBase 18366 ; LU p. 117"
+        clef: "c4"
+        tenor: "h"
+        flex: "h gr"
+        intonation: "ixhi hr"
+        mediant: "ixhi hr g ixi h 'g fr f."
+        mediant_alt: "ixhi hr ixi h 'g fr f."
+        med_cad: { accents: 1, prep: 2 }
+        term_cad: { accents: 1, prep: 1 }
+        final: ""
+        terminations:
+            "": notes: "gr d 'f fr ed..", source: "jgabc per.termination ; GregoBase 18366 ; LU p. 117 (1 accent, 1 préparatoire)"
+    ["in_dir"]:
+        id: nil
+        mode: nil
+        page: "LU p. 124 (Tones for the Prayers)"
+        source: "jgabc psalmtone.js g_tones['in dir. romanus'] (l. 227–230) ; LU p. 124"
+        clef: "c3"
+        tenor: "h"
+        flex: nil
+        intonation: ""
+        mediant: "hr g f 'h hr h."
+        med_cad: { accents: 1, prep: 2 }
+        term_cad: { accents: 1, prep: 1 }
+        final: ""
+        terminations:
+            "": notes: "hr 'h fr f.", source: "jgabc in dir. romanus ; LU p. 124"
+            "--monasticus": notes: "hr h.", source: "jgabc g_tones['in dir. monasticus'] (l. 231–234)"
+            "--TP": notes: "hr e f 'g fr f.", source: "jgabc g_tones['in dir. T.P.'] (l. 235–237)"
+            "--horas": notes: "hr f 'g gr g.", source: "jgabc g_tones['in dir. ad Horas 2 nov ad lib.'] (l. 238–241)"
+
+-- Noms acceptés à l'appel. Les clés historiques du prototype restent valides.
+ALIASES =
+    "1D": "1"
+    "2f": "2"
+    "3a": "3"
+    "4E": "4"
+    "5a": "5"
+    "6f": "6"
+    "7a": "7"
+    "8G": "8"
+    "8e": "8"
+    "P": "per"
+    "peregrinus": "per"
+    "per.": "per"
+    "in_directum": "in_dir"
+    "in dir. romanus": "in_dir"
+
+resolve = (name) ->
+    key = tostring name or ""
+    key = ALIASES[key] or key
+    key = key\match "^(%d)" or key if key\match "^%d[a-z]$"
+    tone = TONES[key]
+    unless tone
+        return nil, "ton inconnu : #{tostring name}"
+    tone
+
+for alias, key in pairs ALIASES
+    TONES[alias] = TONES[key] unless TONES[alias]
 
 gabc_tones.TONES = TONES
+gabc_tones.ALIASES = ALIASES
+gabc_tones.resolve = resolve
 
--- Formules fixes : GABC des pières GregoBase citées avec leur page de LU.
--- Le GABC est recopié tel quel (corps après le double `%%`) ; l'en-tête
--- n'est pas modifié, seul le nom de la clé change.
+-- Formules fixes : GABC des pièces GregoBase citées avec leur page de LU.
 FIXED =
     deus_festal:
         id: 7417
@@ -114,103 +323,121 @@ Laus(h) ti(h)bi(h) Dó(h)mi(h)ne(h'_) Rex(h) ae(h)tér(h)nae(i) gló(h')ri(g)ae.
 
 gabc_tones.FIXED = FIXED
 
--- Une syllabe porte son texte tel qu'il sera écrit dans le GABC et un
--- drapeau d'accent. Les accents sont ceux du texte DO (l'aigu y marque
--- l'accent tonique qui commande la médiation et la terminaison, LU pp.
--- 113–117) ; le prototype ne les devine jamais.
-accented = (word) ->
-    return true if word\find "[áéíóúýǽ]"
-    return true if word\find "́", 1, true
-    false
-
--- Découpe un verset DO : retire la référence `/:ps:vers:/` et les rubriques
--- `/:(…):/`, puis isole `†` (flexe) et `*` (médiante).
+-- Découpage du verset en syllabes latines (gabc_latin.moon). L'API
+-- historique renvoie `flex_at` et `med_at` en nombre de syllabes.
 parse_verse = (text) ->
-    t = tostring text or ""
-    t = t\gsub("^/:[^%s]+%s*", "")
-    t = t\gsub("/:%b():%s*", "")
-    syllables = {}
+    syls = latin.syllables text
     flex_at = nil
     med_at = nil
-    for word in t\gmatch "%S+"
-        if word == "†"
-            flex_at = #syllables
-        elseif word == "*"
-            med_at = #syllables
-        else
-            syllables[#syllables + 1] = {
-                text: word
-                accent: accented word
-            }
-    { :syllables, :flex_at, :med_at }
+    for i, s in ipairs syls
+        flex_at = i if s.mark == "†"
+        med_at = i if s.mark == "*"
+    syllables = {}
+    for s in *syls
+        syllables[#syllables + 1] =
+            text: s.text .. (s.mark or "") .. s.tail
+            accent: s.accent or s.implicit
+    { :syllables, :flex_at, :med_at, :syls }
 
 gabc_tones.parse_verse = parse_verse
 
-note_for = (syllable, notes) -> "#{syllable.text}(#{notes})"
+-- Place les notes d'une cadence sur les syllabes d'une moitié de verset.
+-- jgabc aligne la formule sur les accents (psalmtone.js applyPsalmTone) :
+-- on choisit la fenêtre de jetons qui fait coïncider le plus d'accents.
+apply_cadence = (syls, tokens, tone, first_i, last_i, drop) ->
+    cad = {}
+    for i = 1, #tokens
+        cad[#cad + 1] = tokens[i] if i > (drop or 0)
+    if #cad == 0
+        for i = first_i, last_i
+            syls[i].notes = tone.tenor
+        return
+    -- La cadence se chante sur les dernières syllabes du membre ; on ne
+    -- retranche que les jetons qui ne tiennent pas (formule courte), jamais
+    -- sa terminaison, comme le fait jgabc applyPsalmTone avec gabcShort.
+    best_k = math.min #cad, last_i - first_i + 1
+    for i = first_i, last_i
+        syls[i].notes = tone.tenor
+    for j = 0, best_k - 1
+        syls[last_i - j].notes = cad[#cad - j].notes
 
--- Génère le GABC d'un verset. `opts.intone` (défaut true) commande
--- l'intonation du Cantor (LU p. 112) ; mettre false pour les versets
--- suivants, qui « begin on the dominant ».
+-- GABC d'un verset. `opts.intone` (défaut true) chante l'intonation au
+-- premier verset (LU p. 112) ; `opts.difference` choisit la terminaison ;
+-- `opts.solemn` emploie la médiation ornée des cantiques (LU p. 113).
 psalm_verse = (text, tone_name, opts) ->
-    tone = TONES[tone_name]
-    unless tone
-        return nil, "ton inconnu : #{tostring tone_name}"
+    tone, err = resolve tone_name
+    return nil, err unless tone
     opts = {} unless opts
     intone = opts.intone
     intone = true if intone == nil
     parsed = parse_verse text
-    syllables = parsed.syllables
-    unless #syllables > 0
-        return nil, "verset vide"
+    syls = parsed.syls
+    return nil, "verset vide" unless #syls > 0
+    med_at = parsed.med_at or #syls
+    med_at = #syls if med_at == 0
 
-    med_at = parsed.med_at or #syllables
-    first = {}
-    for i = 1, med_at
-        first[#first + 1] = syllables[i]
-    second = {}
-    for i = med_at + 1, #syllables
-        second[#second + 1] = syllables[i]
+    med_source = if opts.solemn and tone.solemn then tone.solemn else tone.mediant
+    med_source = tone.mediant_alt if opts.mediant_alt and tone.mediant_alt
+    med_notes = parse_notes med_source
+    intro = #(parse_notes tone.intonation)
+    med_cad = {}
+    for i = intro + 1, #med_notes
+        med_cad[#med_cad + 1] = med_notes[i]
+    if intone
+        for i, tk in ipairs parse_notes(tone.intonation)
+            break if i > med_at
+            syls[i].notes = tk.notes
+    cad_start = if intone then intro + 1 else 1
+    cad_start = 1 if cad_start > med_at
+    apply_cadence syls, med_cad, tone, cad_start, med_at, 0
+
+    requested = (tostring tone_name)\match "^%d+([A-Za-z%*]+)$"
+    diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
+    term = tone.terminations[diff]
+    unless term
+        return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
+    if med_at < #syls
+        apply_cadence syls, parse_notes(term.notes), tone, med_at + 1, #syls, 0
 
     out = { "(#{tone.clef})" }
-    -- Première moitié : intonation (1er verset seulement), flexe à `†`
-    -- (LU p. 113), puis cadence de médiante sur les quatre dernières
-    -- syllabes (1 accent, 2 préparatoires, LU pp. 113–117).
-    med_start = med_at - 3
-    for i = 1, #first
-        s = first[i]
-        notes = tone.tenor
-        if intone and i <= #tone.intonation
-            notes = tone.intonation[i]
-        if parsed.flex_at and i == parsed.flex_at
-            notes = tone.flex
-        if i >= med_start and i <= med_at
-            notes = tone.mediant[i - med_start + 1]
-        out[#out + 1] = note_for s, notes
-        out[#out + 1] = "(,)" if parsed.flex_at and i == parsed.flex_at
-    out[#out + 1] = "(;)"
-
-    -- Seconde moitié : tenue jusqu'à l'accent final, puis terminaison à la
-    -- différence (dernière note du GABC de l'antienne, LU pp. 113–117).
-    last_accent = 0
-    for i, s in ipairs second
-        last_accent = i if s.accent
-    last_accent = #second if last_accent == 0
-    term_start = last_accent - 2
-    for i, s in ipairs second
-        notes = tone.tenor
-        if i >= term_start and i <= last_accent
-            notes = tone.termination[i - term_start + 1]
-            notes ..= " " .. tone.final if i == last_accent and i == #second
-        elseif i > last_accent
-            notes = tone.final
-        out[#out + 1] = note_for s, notes
-    out[#out + 1] = "(::)"
-    table.concat out, " ", 1, #out
+    for i, s in ipairs syls
+        out[#out + 1] = "#{s.text or ""}#{s.mark or ""}(#{s.notes or tone.tenor})#{s.tail or ""}"
+        out[#out + 1] = "(,)" if s.mark == "†"
+        out[#out + 1] = "(;)" if s.mark == "*"
+    out[#out + 1] = if med_at < #syls then "(::)" else "(;)"
+    table.concat out
 
 gabc_tones.psalm_verse = psalm_verse
 
--- Formule fixe : GABC complet de la pièce GregoBase (les en-têtes de ces
--- pièces ne changent pas, seul `name:` est omis).
+-- Texte pointé des versets qui ne sont pas gravés : un segment par syllabe,
+-- {text, role}, role = "accent" (gras), "prep" (italique) ou nil.
+-- Les accents et préparatoires sont ceux des cadences du ton, portés de
+-- jgabc addBoldItalic (psalmtone.js, l. 1257–1352).
+pointed_text = (text, tone_name, opts) ->
+    tone, err = resolve tone_name
+    return nil, err unless tone
+    opts = {} unless opts
+    syls = latin.syllables text
+    parsed = parse_verse text
+    med_at = parsed.med_at or #syls
+    med_at = #syls if med_at == 0
+    med = tone.med_cad
+    term = tone.term_cad
+    -- Chaque moitié de verset porte sa propre cadence ; on marque donc
+    -- deux tranches séparées (jgabc addBoldItalic appliqué à chaque membre).
+    first = {}
+    for i = 1, med_at
+        first[#first + 1] = syls[i]
+    second = {}
+    for i = med_at + 1, #syls
+        second[#second + 1] = syls[i]
+    latin.mark first, med.accents, med.prep
+    latin.mark second, term.accents, term.prep
+    latin.segments syls
+
+gabc_tones.pointed_text = pointed_text
+
+-- Formule fixe : GABC complet de la pièce GregoBase (seul `name:` est omis).
 fixed = (key) ->
     entry = FIXED[key]
     return nil, "formule inconnue : #{tostring key}" unless entry
