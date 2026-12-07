@@ -512,6 +512,13 @@ render = (source, w, render_opts) ->
   -- L'option de rendu prime sur le réglage mémorisé par le visualiseur.
   staff_color = staff_color_opt(render_opts.staff_line_color or M.staff_line_color)
   opts.staff_line_color = staff_color if staff_color
+  -- Coupures de syllabe (exsurge) : par défaut unisson insécable et
+  -- 10/4/4 notes ; ces réglages optionnels rétablissent l'ancien comportement
+  -- ou changent les seuils.
+  opts.unisonBreakBehavior = render_opts.unison_break_behavior if render_opts.unison_break_behavior
+  opts.unbreakableSyllableNotes = render_opts.unbreakable_syllable_notes if render_opts.unbreakable_syllable_notes != nil
+  opts.unbreakableInitialNotes = render_opts.unbreakable_initial_notes if render_opts.unbreakable_initial_notes != nil
+  opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes if render_opts.unbreakable_final_notes != nil
   -- Lettrine : initial-style 0 la supprime, 1/2 fixent sa hauteur en lignes.
   style = initial_style source
   opts.useDropCap = style != 0

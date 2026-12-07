@@ -667,6 +667,18 @@ render = function(source, w, render_opts)
   if staff_color then
     opts.staff_line_color = staff_color
   end
+  if render_opts.unison_break_behavior then
+    opts.unisonBreakBehavior = render_opts.unison_break_behavior
+  end
+  if render_opts.unbreakable_syllable_notes ~= nil then
+    opts.unbreakableSyllableNotes = render_opts.unbreakable_syllable_notes
+  end
+  if render_opts.unbreakable_initial_notes ~= nil then
+    opts.unbreakableInitialNotes = render_opts.unbreakable_initial_notes
+  end
+  if render_opts.unbreakable_final_notes ~= nil then
+    opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes
+  end
   local style = initial_style(source)
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
