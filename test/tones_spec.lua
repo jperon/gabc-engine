@@ -87,6 +87,10 @@ check(tones.TONES["3m"] ~= nil and tones.TONES["3m"].tenor == "i",
     "3m : variante monastique à dominante si")
 check(tones.TONES["3"].alt == "3m", "ton 3 : variante 3m déclarée")
 check(tones.resolve("3m") == tones.TONES["3m"], "3m résout sur la variante monastique")
+check(note_letters(tones.TONES["3"].mediant):sub(-6) == "kjjihj",
+    "ton 3 : médiante du Vesperale k j j i h j")
+check(note_letters(tones.TONES["3"].terminations.b.notes) == "jhjji",
+    "ton 3 : terminaison b j h j j i (Vesperale)")
 -- Ton 6 : médiante par défaut à 1 accent (GregoBase 18360, AR II/Vaticana),
 -- variante à 2 accents conservée dans mediant_alt.
 check(tones.TONES["6"].med_cad.accents == 1 and tones.TONES["6"].med_cad.prep == 1,
