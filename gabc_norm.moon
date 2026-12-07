@@ -4,7 +4,11 @@
 -- Aucune dépendance NFD : les précomposés latins sont ramenés à leur base
 -- ASCII par la table ci-dessous, puis les marques U+0300–U+036F sont ôtées.
 
-import sha1 from require "ffi/sha2"
+env = require "gabc_env"
+
+-- Le hachage est une dépendance injectée : ffi/sha2 dans KOReader, SHA1 pur
+-- dans le CLI. Le registre est consulté à l'appel, pas au chargement.
+sha1_of = (text) -> (env.get!).sha1 text
 
 -- U+00C0 … U+212B : NFD(base + marques) et æ/œ (qui ne se décomposent pas).
 ACCENTS = {
@@ -591,7 +595,7 @@ normalize_text = (text) ->
   s = s\gsub "&%w+", " "
   norm_marks s
 
-text_key = (normalized) -> sha1(normalized)\sub 1, 16
+text_key = (normalized) -> (sha1_of normalized)\sub 1, 16
 
 M = {
   :normalize_text

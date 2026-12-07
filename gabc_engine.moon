@@ -7,7 +7,7 @@
 -- deux portées sans jamais trancher une ligne. MuPDF rend chaque tranche dans
 -- un BlitBuffer ; un seul tampon de page est conservé.
 
-_ = require "gettext"
+env = require "gabc_env"
 
 Exsurge = nil
 Mupdf = nil
@@ -16,9 +16,7 @@ Gabc_font = nil
 
 load_mupdf = ->
   unless Mupdf
-    require "ffi/loadlib"
-    Mupdf = require "ffi/mupdf"
-    DrawContext = require "ffi/drawcontext"
+    Mupdf, DrawContext = (env.get!).load_mupdf!
   Mupdf, DrawContext
 
 parse_size = (svg) ->
@@ -427,27 +425,25 @@ M.set_base_sizes = (staff, text) ->
 -- (l'API render_png y passe chants.mode).
 render = (source, w, render_opts) ->
   render_opts = {} unless render_opts
+  deps = env.get!
   -- Refus avant toute charge de police : un GABC sans note n'a pas à être gravé.
   unless has_note_group source
-    return nil, nil, _("GABC invalide : aucune note dans le GABC")
+    return nil, nil, (deps.tr) "GABC invalide : aucune note dans le GABC"
   source, nabc_added = with_nabc_header source
   Exsurge = require "exsurge.init" unless Exsurge
-  Gabc_font = require "gabc_font" unless Gabc_font
   started = os.clock!
-  font = Gabc_font.load!
+  font = deps.load_font!
   M.font_time = os.clock! - started
   -- Tailles de référence en dp : KOReader les convertit avec
   -- Device.screen:scaleBySize (facteur lié à la taille de l'écran, ou au DPI
   -- s'il est forcé), pour que 100 % garde une taille physique comparable.
+  -- Hors KOReader l'adaptateur pur fournit 12/18 et une échelle identité.
   staff_interval = M.base_staff
   text_size = M.base_text
   unless staff_interval
-    staff_interval = Gabc_font.BASE_STAFF_INTERVAL
-    text_size = Gabc_font.BASE_TEXT_SIZE
-    ok, Device = pcall require, "device"
-    if ok and Device and Device.screen
-      staff_interval = Device.screen\scaleBySize staff_interval
-      text_size = Device.screen\scaleBySize text_size
+    staff_interval, text_size = deps.font_sizes!
+    staff_interval = deps.scale staff_interval
+    text_size = deps.scale text_size
   started = os.clock!
   opts = {
     font: font.dictionary.Regular
@@ -543,6 +539,9 @@ M.page = (index, w, h) ->
   y0, y1 = bounds[1], bounds[2]
   piece = svg_for_page M.svg, y0, y1
   Mupdf, DrawContext = load_mupdf!
+  unless Mupdf
+    M.last_error = tostring DrawContext or "MuPDF absent"
+    return nil, M.last_error
   ok, doc = pcall Mupdf.openDocumentFromText, piece, "svg"
   unless ok
     M.last_error = tostring doc

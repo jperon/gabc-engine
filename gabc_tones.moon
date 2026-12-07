@@ -92,6 +92,8 @@ TONES =
         final: "d"
         terminations:
             d: notes: "hr g 'e fr f.", source: "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
+            a: notes: "hr g er 'ef f.", source: "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; jgabc g_tones['2. monasticus'] (l. 121–125) ; annotation 2*a"
+            c: notes: "i i i 'ihr h.", source: "GregoBase 18354 Tonus II*, alt c [f] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*c"
             "--monasticus": notes: "hr g er 'ef f.", source: "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
     ["3"]:
         id: 18356
@@ -205,6 +207,7 @@ TONES =
         terminations:
             G: notes: "jr i j 'h gr g.", source: "jgabc 8.G ; GregoBase 18362 alt g ; LU p. 117"
             "G*": notes: "jr i j 'h gr gh..", source: "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
+            g2: notes: "jr i j 'h gr gh..", source: "GregoBase 18362 Tonus VIII, alt g2 ; jgabc g_tones['8.'].terminations['G*'] (l. 208) ; LU p. 117 ; annotation 8g2"
             c: notes: "jr h j 'k jr j.", source: "jgabc 8.c ; LU p. 117"
             e: notes: "jr i j 'h gr e.", source: "antienne 14194 « María dixit », finale e (GregoBase 14194) ; LU p. 117, terminaison à 1 accent et 2 préparatoires ; transposition de 8.G sur la différence e — cas absent de la table de démonstration"
     ["per"]:
@@ -252,7 +255,10 @@ ALIASES =
     "6f": "6"
     "7a": "7"
     "8G": "8"
+    "8g2": "8"
     "8e": "8"
+    "2a": "2"
+    "2c": "2"
     "P": "per"
     "peregrinus": "per"
     "per.": "per"
@@ -262,7 +268,8 @@ ALIASES =
 resolve = (name) ->
     key = tostring name or ""
     key = ALIASES[key] or key
-    key = key\match "^(%d)" or key if key\match "^%d[a-z]$"
+    -- Un nom `8g2`, `1D2`, `7c` est un mode suivi d'une différence.
+    key = (key\match "^(%d)") or key if key\match "^%d+[A-Za-z0-9%*%-]+$"
     tone = TONES[key]
     unless tone
         return nil, "ton inconnu : #{tostring name}"
@@ -433,7 +440,8 @@ psalm_verse = (text, tone_name, opts) ->
     cad_start = 1 if cad_start > med_at
     apply_cadence syls, med_cad, tone, cad_start, med_at, 0
 
-    requested = (tostring tone_name)\match "^%d+([A-Za-z%*]+)$"
+    -- Les différences peuvent porter un suffixe numérique (g2, D2, a3).
+    requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
     diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
     term = tone.terminations[diff]
     unless term
