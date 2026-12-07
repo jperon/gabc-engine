@@ -490,8 +490,50 @@ inline_text_styles = function(svg, family)
   end)
   return svg
 end
+local gabc_fragment
+gabc_fragment = function(source, msg)
+  if not (source) then
+    return nil
+  end
+  local needle = msg:match("Invalid note data: ([^\n]+)")
+  if needle then
+    needle = (needle:match("^(.-)%s*%(source")) or needle
+    local n = 0
+    for line in source:gmatch("[^\n]+") do
+      n = n + 1
+      if line:find(needle, 1, true) then
+        local text = (line:gsub("^%s+", "")):gsub("%s+$", "")
+        return n, text
+      end
+    end
+  end
+  local n = 0
+  local body = false
+  for line in source:gmatch("[^\n]+") do
+    local _continue_0 = false
+    repeat
+      do
+        n = n + 1
+        if line:match("^[ \t]*%%+[ \t\r]*$") then
+          body = true
+        end
+        if not (body and line:match("%(")) then
+          _continue_0 = true
+          break
+        end
+        local text = (line:gsub("^%s+", "")):gsub("%s+$", "")
+        return n, text
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return nil
+end
 local readable_error
-readable_error = function(err)
+readable_error = function(err, source)
   local msg = tostring(err)
   msg = msg:gsub("^[^\n]-%:%d+%:%s*", "")
   local first = msg:match("^([^\n]*)")
@@ -505,7 +547,12 @@ readable_error = function(err)
   elseif (msg:match("cannot read")) or (msg:match("impossible de lire")) then
     return msg
   elseif (msg:match("attempt to")) or (msg:match("exsurge/")) then
-    return "GABC invalide : la syntaxe du fichier n'est pas reconnue"
+    local n, text = gabc_fragment(source, msg)
+    if n then
+      return "GABC invalide : la syntaxe du fichier n'est pas reconnue (ligne " .. tostring(n) .. " : « " .. tostring(text) .. " »)"
+    else
+      return "GABC invalide : la syntaxe du fichier n'est pas reconnue"
+    end
   else
     return "GABC invalide : " .. msg
   end
@@ -573,6 +620,7 @@ render = function(source, w, render_opts)
   if not (has_note_group(source)) then
     return nil, nil, (deps.tr)("GABC invalide : aucune note dans le GABC")
   end
+  local original_source = source
   local nabc_added
   source, nabc_added = with_nabc_header(source)
   if not (Exsurge) then
@@ -619,7 +667,7 @@ render = function(source, w, render_opts)
   end
   local ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
   if not (ok) then
-    return nil, nil, tostring(svg)
+    return nil, nil, readable_error(tostring(svg), original_source)
   end
   svg = inline_text_styles(svg, opts.font_family)
   M.render_time = os.clock() - started

@@ -344,9 +344,36 @@ inline_text_styles = (svg, family) ->
     open .. content .. close
   svg
 
+-- Passage du GABC à citer dans un message d'erreur. Exsurge ne joint pas sa
+-- position au message : quand il signale une donnée de note, on cherche cette
+-- donnée dans le source ; sinon on cite la première ligne de notation (celle
+-- où l'analyse s'est arrêtée). Les numéros de ligne comptent à partir de 1,
+-- en-tête compris, comme dans l'éditeur.
+gabc_fragment = (source, msg) ->
+  return nil unless source
+  needle = msg\match "Invalid note data: ([^\n]+)"
+  if needle
+    needle = (needle\match "^(.-)%s*%(source") or needle
+    n = 0
+    for line in source\gmatch "[^\n]+"
+      n += 1
+      if line\find needle, 1, true
+        text = (line\gsub "^%s+", "")\gsub "%s+$", ""
+        return n, text
+  n = 0
+  body = false
+  for line in source\gmatch "[^\n]+"
+    n += 1
+    body = true if line\match "^[ \t]*%%+[ \t\r]*$"
+    continue unless body and line\match "%("
+    text = (line\gsub "^%s+", "")\gsub "%s+$", ""
+    return n, text
+  nil
+
 -- Message lisible : le préfixe « fichier:ligne: » et les traces Lua ne
--- doivent pas apparaître dans le visualiseur.
-readable_error = (err) ->
+-- doivent pas apparaître dans le visualiseur. Quand un source est fourni, le
+-- message cite la ligne du GABC plutôt qu'une trace interne.
+readable_error = (err, source) ->
   msg = tostring err
   msg = msg\gsub "^[^\n]-%:%d+%:%s*", ""
   first = msg\match "^([^\n]*)"
@@ -362,7 +389,11 @@ readable_error = (err) ->
   elseif (msg\match "cannot read") or (msg\match "impossible de lire")
     msg
   elseif (msg\match "attempt to") or (msg\match "exsurge/")
-    "GABC invalide : la syntaxe du fichier n'est pas reconnue"
+    n, text = gabc_fragment source, msg
+    if n
+      "GABC invalide : la syntaxe du fichier n'est pas reconnue (ligne #{n} : « #{text} »)"
+    else
+      "GABC invalide : la syntaxe du fichier n'est pas reconnue"
   else
     "GABC invalide : " .. msg
 
@@ -429,6 +460,7 @@ render = (source, w, render_opts) ->
   -- Refus avant toute charge de police : un GABC sans note n'a pas à être gravé.
   unless has_note_group source
     return nil, nil, (deps.tr) "GABC invalide : aucune note dans le GABC"
+  original_source = source
   source, nabc_added = with_nabc_header source
   Exsurge = require "exsurge.init" unless Exsurge
   started = os.clock!
@@ -480,7 +512,7 @@ render = (source, w, render_opts) ->
     opts.nabcFont = nabc_font_for source
   ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
   unless ok
-    return nil, nil, tostring svg
+    return nil, nil, readable_error tostring(svg), original_source
   svg = inline_text_styles svg, opts.font_family
   M.render_time = os.clock! - started
   svg, lines, nil

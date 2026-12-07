@@ -1512,6 +1512,9 @@ end
 ChantLine.notationRight = function(self, notation)
   local notations = self.score.notations
   local index = notation.notationIndex
+  if not (index) then
+    return notation.bounds:right()
+  end
   if notations[index + 1] ~= notation then
     return notation.bounds:right()
   end

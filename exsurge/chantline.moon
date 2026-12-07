@@ -1024,6 +1024,10 @@ ChantLine.getWhitespaceOnRight = (self, ctxt) ->
 ChantLine.notationRight = (self, notation) ->
   notations = self.score.notations
   index = notation.notationIndex
+  -- ChantLine.ts:2020 teste `notations[index] !== notation` : sans index
+  -- (clé de départ copiée sur la ligne), JS lit une case absente et renvoie
+  -- les bornes ; `index + 1` sur nil lèverait une erreur en Lua.
+  return notation.bounds\right! unless index
   return notation.bounds\right! if notations[index + 1] != notation
   stop = index
   while stop > self.notationsStartIndex and isClass(notations[stop + 1], TextOnly)
