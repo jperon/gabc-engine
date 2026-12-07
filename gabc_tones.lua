@@ -764,6 +764,121 @@ difference_of = function(gabc, mode)
   return best
 end
 gabc_tones.difference_of = difference_of
+local letter_of
+letter_of = function(height, clef)
+  local kind, line = clef:match("^([cf])b?(%d)$")
+  if not (kind) then
+    return nil
+  end
+  local p = height - ((function()
+    if kind == "f" then
+      return 3
+    else
+      return 0
+    end
+  end)()) + 2 * tonumber(line) - 1
+  while p < -2 do
+    p = p + 7
+  end
+  while p > 10 do
+    p = p - 7
+  end
+  return string.char((("c"):byte()) + p)
+end
+local euouae_termination
+euouae_termination = function(gabc, mode)
+  local tokens = euouae_tokens(gabc)
+  if not (tokens) then
+    return nil
+  end
+  local diff = difference_of(gabc, mode)
+  if not (diff) then
+    return nil
+  end
+  local tone = resolve(mode)
+  local term = tone and tone.terminations[diff]
+  if not (term) then
+    return nil
+  end
+  local clef = euouae_clef(gabc)
+  if not (clef) then
+    return nil
+  end
+  local eu = { }
+  for _index_0 = 1, #tokens do
+    local tok = tokens[_index_0]
+    for c in tok:gmatch("[a-m]") do
+      eu[#eu + 1] = letter_of(height_of(c, clef), tone.clef)
+    end
+  end
+  local formula = parse_notes(term.notes)
+  local assigned = { }
+  local pos = #eu
+  for t = #formula, 1, -1 do
+    local tok = formula[t]
+    local seq = squeeze(euouae_group(tok.notes))
+    local notes = { }
+    local ok = true
+    for k = #seq, 1, -1 do
+      local need = seq:sub(k, k)
+      if not (pos >= 1 and eu[pos] == need) then
+        ok = false
+        break
+      end
+      table.insert(notes, 1, eu[pos])
+      pos = pos - 1
+      if tok.open then
+        break
+      end
+      while pos >= 1 and eu[pos] == need do
+        table.insert(notes, 1, eu[pos])
+        pos = pos - 1
+      end
+    end
+    if ok then
+      assigned[t] = notes
+    end
+    if not ok and tok.accent then
+      return nil
+    end
+  end
+  local parts = { }
+  for t = 1, #formula do
+    local _continue_0 = false
+    repeat
+      local tok, notes = formula[t], assigned[t]
+      if not (notes) then
+        _continue_0 = true
+        break
+      end
+      if #notes == 0 then
+        if not (tok.accent) then
+          _continue_0 = true
+          break
+        end
+        return nil
+      end
+      local s = table.concat(notes)
+      if tok.accent then
+        s = "'" .. s
+      end
+      s = s .. string.rep(".", tok.dots)
+      if tok.open then
+        s = s .. "r"
+      end
+      parts[#parts + 1] = s
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  if #parts == 0 then
+    return nil
+  end
+  return table.concat(parts, " ")
+end
+gabc_tones.euouae_termination = euouae_termination
 local FIXED = {
   deus_festal = {
     id = 7417,
@@ -1034,8 +1149,15 @@ psalm_verse = function(text, tone_name, opts)
   if not (term) then
     return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
   end
+  local term_notes = term.notes
+  if opts.euouae then
+    local exact = euouae_termination(opts.euouae, tone_name)
+    if exact then
+      term_notes = exact
+    end
+  end
   if med_at < #syls then
-    apply_cadence(syls, parse_notes(term.notes), tone, med_at + 1, #syls)
+    apply_cadence(syls, parse_notes(term_notes), tone, med_at + 1, #syls)
   end
   local last = syls[#syls]
   local tail = (last.tail or ""):gsub("%-+%s*$", "")

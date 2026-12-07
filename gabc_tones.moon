@@ -480,6 +480,79 @@ difference_of = (gabc, mode) ->
 
 gabc_tones.difference_of = difference_of
 
+-- Lettre GABC d'un degré dans une clef, ramenée dans a-m à l'octave près :
+-- même calcul que `height_of`, à l'envers.
+letter_of = (height, clef) ->
+    kind, line = clef\match "^([cf])b?(%d)$"
+    return nil unless kind
+    p = height - (if kind == "f" then 3 else 0) + 2 * tonumber(line) - 1
+    while p < -2
+        p += 7
+    while p > 10
+        p -= 7
+    string.char(("c"\byte!) + p)
+
+-- Terminaison exacte de l'EUOUAE, transposée dans la clef du ton et calée sur
+-- la formule imprimée de la différence : chaque jeton de la formule garde ses
+-- marques d'accent et d'ouverture, mais reçoit les notes de l'EUOUAE. Un jeton
+-- sans note restante (répétition déjà portée par un jeton voisin) est retiré,
+-- sauf l'accent : la terminaison chantée est alors l'EUOUAE elle-même.
+-- L'alignement se fait de la fin vers le début (l'EUOUAE est la formule
+-- complète, la table peut en donner un contour plus court) ; un jeton ouvert
+-- ne consomme qu'une note, ses répétitions venant de sa propre répétition.
+euouae_termination = (gabc, mode) ->
+    tokens = euouae_tokens gabc
+    return nil unless tokens
+    diff = difference_of gabc, mode
+    return nil unless diff
+    tone = resolve mode
+    term = tone and tone.terminations[diff]
+    return nil unless term
+    clef = euouae_clef gabc
+    return nil unless clef
+    eu = {}
+    for tok in *tokens
+        for c in tok\gmatch "[a-m]"
+            eu[#eu + 1] = letter_of height_of(c, clef), tone.clef
+    formula = parse_notes term.notes
+    assigned = {}
+    pos = #eu
+    for t = #formula, 1, -1
+        tok = formula[t]
+        seq = squeeze euouae_group tok.notes
+        notes = {}
+        ok = true
+        for k = #seq, 1, -1
+            need = seq\sub k, k
+            unless pos >= 1 and eu[pos] == need
+                ok = false
+                break
+            table.insert notes, 1, eu[pos]
+            pos -= 1
+            if tok.open
+                break
+            while pos >= 1 and eu[pos] == need
+                table.insert notes, 1, eu[pos]
+                pos -= 1
+        assigned[t] = notes if ok
+        return nil if not ok and tok.accent
+    parts = {}
+    for t = 1, #formula
+        tok, notes = formula[t], assigned[t]
+        continue unless notes
+        if #notes == 0
+            continue unless tok.accent
+            return nil
+        s = table.concat notes
+        s = "'" .. s if tok.accent
+        s ..= string.rep ".", tok.dots
+        s ..= "r" if tok.open
+        parts[#parts + 1] = s
+    return nil if #parts == 0
+    table.concat parts, " "
+
+gabc_tones.euouae_termination = euouae_termination
+
 -- Formules fixes : GABC des pièces GregoBase citées avec leur page de LU.
 FIXED =
     deus_festal:
@@ -719,8 +792,15 @@ psalm_verse = (text, tone_name, opts) ->
     term = tone.terminations[diff]
     unless term
         return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
+    term_notes = term.notes
+    -- EUOUAE fournie (GABC de l'antienne) : la terminaison chantée est celle
+    -- de l'EUOUAE, transposée dans la clef du ton (règle : LU pp. 112–117, la
+    -- terminaison du psaume reprend la formule notée à la fin de l'antienne).
+    if opts.euouae
+        exact = euouae_termination opts.euouae, tone_name
+        term_notes = exact if exact
     if med_at < #syls
-        apply_cadence syls, parse_notes(term.notes), tone, med_at + 1, #syls
+        apply_cadence syls, parse_notes(term_notes), tone, med_at + 1, #syls
 
     -- Dernière syllabe gravée : ponctuation finale `. ! ?` gardée, `, ; :`
     -- remplacée par `.`, point ajouté s'il manque, et jamais de tiret de

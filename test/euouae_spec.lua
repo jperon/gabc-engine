@@ -279,9 +279,16 @@ local G2922 = [[(c4) TO(f')ta(f) pul(h)chra(h) es(ixi') Ma(g)rí(g)a,(f_h) *(;) 
 check(tokens(G2922) == "h h g f g ghg", "2922 : EUOUAE h h g f g ghg")
 check(G2922:find("(c4)", 1, true) ~= nil, "2922 : EUOUAE en clef c4")
 check(tones.difference_of(G2922, "1") == "g", "2922 : différence g (ton I)")
+local exact = tones.euouae_termination(G2922, "1")
+check(exact == "hr g f 'ggh g.", "2922 : terminaison exacte de l'EUOUAE (" .. tostring(exact) .. ")")
+-- La même EUOUAE notée deux degrés plus bas en clef c3 doit redonner la même
+-- terminaison (même hauteur), gravée dans la clef du ton (c4).
+local G2922c3 = [[(c3) Ant(i)phon(i)a. (::) <eu>E(f) u(f) o(e) u(d) a(e) e.</eu>(efe.) (::)]]
+check(tones.euouae_termination(G2922c3, "1") == exact,
+    "EUOUAE en c3 : même terminaison, dans la clef c4 du ton")
 local ps109 = assert(tones.psalm_verse(
     "Dixit Dóminus Dómino meo * Sede a dextris meis", "1",
-    { intone = true, difference = "g" }))
+    { intone = true, difference = "g", euouae = G2922 }))
 check(ps109:sub(1, 4) == "(c4)", "Ps 109 : même clef c4 que l'EUOUAE")
 check(has(ps109, "dex=g") and has(ps109, "tris=f"), "Ps 109 : dex=g tris=f (préparatoires)")
 check(has(ps109, "me=ggh"), "Ps 109 : me reçoit g ouvert + gh accentué, comme l'EUOUAE")
