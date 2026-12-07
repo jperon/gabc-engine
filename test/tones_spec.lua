@@ -109,6 +109,9 @@ for _, key in ipairs {"1", "2", "3", "4", "5", "6", "7", "8"} do
 end
 check(tones.TONES.in_dir.terminations["--TP"].source:find("in dir%. T%.P%.") ~= nil,
     "tonus in directum, variante T.P. citée")
+check(tones.TONES.in_dir.page:find("118") ~= nil, "in directum : page LU 118")
+check(note_letters(tones.TONES.in_dir.terminations[""].notes) == "hf",
+    "in directum : terminaison h f (jgabc)")
 
 -- 2. Un verset réel par ton, comparé aux tableaux imprimés / à jgabc.
 for _, v in ipairs(VERSES) do

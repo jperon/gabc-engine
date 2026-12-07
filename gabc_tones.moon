@@ -304,8 +304,8 @@ TONES =
     ["in_dir"]:
         id: nil
         mode: nil
-        page: "LU p. 124 (Tones for the Prayers)"
-        source: "jgabc psalmtone.js g_tones['in dir. romanus'] (l. 227–230) ; LU p. 124"
+        page: "LU p. 118 (The Tone « in directum »)"
+        source: "jgabc psalmtone.js g_tones['in dir. romanus'] (l. 227–230) ; MRoth1910 Vesperale Romanum, tonus_in_directum ; LU p. 118"
         clef: "c3"
         tenor: "h"
         flex: nil
@@ -315,7 +315,7 @@ TONES =
         term_cad: { accents: 1, prep: 0, after: 0 }
         final: ""
         terminations:
-            "": notes: "hr 'h fr f.", source: "jgabc in dir. romanus ; LU p. 124"
+            "": notes: "hr f.", source: "jgabc in dir. romanus (hr f.) ; MRoth1910 tonus_in_directum ; LU p. 118"
             "--monasticus": notes: "hr h.", source: "jgabc g_tones['in dir. monasticus'] (l. 231–234)"
             "--TP": notes: "hr e f 'g fr f.", source: "jgabc g_tones['in dir. T.P.'] (l. 235–237)"
             "--horas": notes: "hr f 'g gr g.", source: "jgabc g_tones['in dir. ad Horas 2 nov ad lib.'] (l. 238–241)"
