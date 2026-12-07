@@ -26,11 +26,15 @@ print(string.format("différences: %d chants annotés, %d valeurs, mesure dans t
 
 local function termination(mode, diff)
     local tone = assert(tones.resolve(mode), "ton inconnu " .. mode)
-    for key, entry in pairs(tone.terminations) do
-        if not key:match("^%-%-") and key:lower() == diff:lower() then
-            return entry
+    -- Une terminaison peut vivre dans l'autre position du ton (2a -> 2*).
+    local function find(t)
+        for key, entry in pairs(t.terminations) do
+            if not key:match("^%-%-") and key:lower() == diff:lower() then
+                return entry
+            end
         end
     end
+    return find(tone) or (tone.alt and find(tones.TONES[tone.alt]))
 end
 
 -- Toute différence mesurée comme présente doit exister dans la table, avec

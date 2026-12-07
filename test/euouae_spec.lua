@@ -185,5 +185,34 @@ check(count(alt_verse, "h") < count(ord_verse, "h"), "4alt : moins de h que le 4
 check(tones.psalm_verse(TEXT, "4", { intone = true, difference = "A" }) == alt_verse,
     "4 + différence A : tout le verset sur 4alt")
 
+-- 6. Tonus II* : autre position du 2e ton (GregoBase 18354/18355,
+-- Antiphonale Romanum II 2009 p. 739) : ténor i, intonation i hi, médiante
+-- propre ; 2a et 2c y résolvent.
+local IIstar = tones.TONES["2*"]
+check(tones.TONES["2"].alt == "2*", "ton 2 : autre position 2* déclarée")
+check(IIstar.tenor ~= tones.TONES["2"].tenor, "2* : ténor i distinct du 2 ordinaire")
+check(tones.resolve("2a") == IIstar and tones.resolve("2c") == IIstar, "2a/2c résolvent sur 2*")
+local allowed2 = {}
+local function add_formula2(formula)
+    for tok in formula:gmatch("%S+") do
+        local letters = tok:lower():gsub("[^a-m]", "")
+        if #letters > 0 then allowed2[letters] = true end
+    end
+end
+for _, src in ipairs({ IIstar.intonation, IIstar.mediant, IIstar.terminations.a.notes }) do
+    add_formula2(src)
+end
+allowed2[IIstar.tenor] = true
+local alt2 = assert(tones.psalm_verse(TEXT, "2a", { intone = true, difference = "a" }))
+check(alt2:find("(f3)", 1, true) == 1, "2* : clé f3")
+local outside2 = {}
+for _, grp in ipairs(note_groups(alt2)) do
+    if not allowed2[grp] then outside2[#outside2 + 1] = grp end
+end
+check(#outside2 == 0,
+    "2* : toutes les notes du verset viennent de 2* (" .. table.concat(outside2, ",") .. ")")
+local ord2 = assert(tones.psalm_verse(TEXT, "2", { intone = true, difference = "d" }))
+check(count(alt2, "i") > count(ord2, "i"), "2* : tenue i (et non h)")
+
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")

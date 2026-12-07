@@ -90,11 +90,34 @@ TONES =
         med_cad: { accents: 1, prep: 0, after: 0 }
         term_cad: { accents: 1, prep: 1, after: 0 }
         final: "d"
+        -- Autre position du 2e ton (Tonus II*, AR II 2009 p. 739) : ténor,
+        -- intonation et médiante propres.
+        alt: "2*"
         terminations:
             d: notes: "hr g 'e fr f.", source: "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
-            a: notes: "ir h i j 'h fr f.", source: "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*a"
-            c: notes: "i i i 'ihr h.", source: "GregoBase 18354 Tonus II*, alt c [f] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*c"
-            "--monasticus": notes: "hr g er 'ef f.", source: "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
+            "--monasticus": notes: "hr g er 'ef f.", source: "jgabc g_tones['2. monasticus'] (l. 121–125)"
+    -- Tonus II* (GregoBase 18354/18355, Antiphonale Romanum II 2009 p. 739) :
+    -- autre position du 2e ton. Le GABC donne l'intonation i hi, le ténor i,
+    -- la flexe hr et la médiante h i 'j ir i (Sic(i) in(hi)cí(i)pi(i)tur,
+    -- fléc(i)ti(hr)tur, me(h)di(i)a(j ir)tur;(i)).
+    ["2*"]:
+        id: 18354
+        mode: 2
+        page: "Antiphonale Romanum II, 2009, p. 739 (Tonus II*)"
+        source: "GregoBase 18354/18355 Tonus II* ; LU p. 114 (ton II, comparaison)"
+        clef: "f3"
+        tenor: "i"
+        flex: "hr"
+        intonation: "i hi"
+        mediant: "i hi hr h i 'j ir i."
+        med_cad: { accents: 1, prep: 2, after: 0 }
+        term_cad: { accents: 1, prep: 3, after: 0 }
+        final: "a"
+        terminations:
+            a: notes: "ir h i j 'h fr f.", source: "GregoBase 18355 Tonus II*, alt a [d] (AR II 2009, p. 739) ; annotation 2*a"
+            c: notes: "i i i 'ihr h.", source: "GregoBase 18354 Tonus II*, alt c [f] (AR II 2009, p. 739) ; annotation 2*c"
+            -- d [g] du II* : renommé d* car le d ordinaire (h g e f) existe déjà.
+            "d*": notes: "ir h i j 'h ir i.", source: "GregoBase 18354/18355 Tonus II*, alt d [g] (AR II 2009, p. 739)"
     ["3"]:
         id: 18356
         mode: 3
@@ -224,7 +247,7 @@ TONES =
         final: "G"
         terminations:
             G: notes: "jr i j 'h gr g.", source: "jgabc 8.G ; GregoBase 18362 alt g ; LU p. 117"
-            "G*": notes: "jr i j 'h gr gh..", source: "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
+            "G*": notes: "jr i j 'h gr gh..", source: "jgabc 8.G* (psalmtone.js l. 208) ; LU p. 117"
             g2: notes: "jr i j 'h gr ghg.", source: "GregoBase 18362 Tonus VIII, alt g2 (finale ghg) ; LU p. 117 ; annotation 8g2"
             c: notes: "jr h j 'k jr j.", source: "jgabc 8.c ; LU p. 117"
             e: notes: "jr i j 'h gr e.", source: "antienne 14194 « María dixit », finale e (GregoBase 14194) ; LU p. 117, terminaison à 1 accent et 2 préparatoires ; transposition de 8.G sur la différence e — cas absent de la table de démonstration"
@@ -279,8 +302,9 @@ ALIASES =
     "8G": "8"
     "8g2": "8"
     "8e": "8"
-    "2a": "2"
-    "2c": "2"
+    "2a": "2*"
+    "2c": "2*"
+    "2d*": "2*"
     "P": "per"
     "peregrinus": "per"
     "per.": "per"

@@ -112,22 +112,51 @@ local TONES = {
       after = 0
     },
     final = "d",
+    alt = "2*",
     terminations = {
       d = {
         notes = "hr g 'e fr f.",
         source = "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
       },
+      ["--monasticus"] = {
+        notes = "hr g er 'ef f.",
+        source = "jgabc g_tones['2. monasticus'] (l. 121–125)"
+      }
+    }
+  },
+  ["2*"] = {
+    id = 18354,
+    mode = 2,
+    page = "Antiphonale Romanum II, 2009, p. 739 (Tonus II*)",
+    source = "GregoBase 18354/18355 Tonus II* ; LU p. 114 (ton II, comparaison)",
+    clef = "f3",
+    tenor = "i",
+    flex = "hr",
+    intonation = "i hi",
+    mediant = "i hi hr h i 'j ir i.",
+    med_cad = {
+      accents = 1,
+      prep = 2,
+      after = 0
+    },
+    term_cad = {
+      accents = 1,
+      prep = 3,
+      after = 0
+    },
+    final = "a",
+    terminations = {
       a = {
         notes = "ir h i j 'h fr f.",
-        source = "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*a"
+        source = "GregoBase 18355 Tonus II*, alt a [d] (AR II 2009, p. 739) ; annotation 2*a"
       },
       c = {
         notes = "i i i 'ihr h.",
-        source = "GregoBase 18354 Tonus II*, alt c [f] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*c"
+        source = "GregoBase 18354 Tonus II*, alt c [f] (AR II 2009, p. 739) ; annotation 2*c"
       },
-      ["--monasticus"] = {
-        notes = "hr g er 'ef f.",
-        source = "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
+      ["d*"] = {
+        notes = "ir h i j 'h ir i.",
+        source = "GregoBase 18354/18355 Tonus II*, alt d [g] (AR II 2009, p. 739)"
       }
     }
   },
@@ -385,7 +414,7 @@ local TONES = {
       },
       ["G*"] = {
         notes = "jr i j 'h gr gh..",
-        source = "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
+        source = "jgabc 8.G* (psalmtone.js l. 208) ; LU p. 117"
       },
       g2 = {
         notes = "jr i j 'h gr ghg.",
@@ -486,8 +515,9 @@ local ALIASES = {
   ["8G"] = "8",
   ["8g2"] = "8",
   ["8e"] = "8",
-  ["2a"] = "2",
-  ["2c"] = "2",
+  ["2a"] = "2*",
+  ["2c"] = "2*",
+  ["2d*"] = "2*",
   ["P"] = "per",
   ["peregrinus"] = "per",
   ["per."] = "per",
