@@ -26,33 +26,49 @@ local D = { }
 D.defaultLanguage = textmod.language.latin
 local canAccessDOM = false
 local textStyleVersion = 0
-local getFontFilenameForProperties
-getFontFilenameForProperties = function(properties, url)
+local property_of
+property_of = function(properties, key)
+  local value = properties[key]
+  if value ~= nil then
+    return value
+  end
+  for _index_0 = 1, #properties do
+    local pair = properties[_index_0]
+    if pair[1] == key then
+      return pair[2]
+    end
+  end
+  return nil
+end
+local font_face
+font_face = function(properties)
   if properties == nil then
     properties = { }
   end
-  if url == nil then
-    url = "{}"
-  end
   local italic
-  if properties["font-style"] == "italic" then
+  if property_of(properties, "font-style") == "italic" then
     italic = "Italic"
   else
     italic = ""
   end
   local bold
-  if properties["font-weight"] == "bold" then
+  if property_of(properties, "font-weight") == "bold" then
     bold = "Bold"
   else
     bold = ""
   end
-  local face
   if italic ~= "" or bold ~= "" then
-    face = bold .. italic
+    return bold .. italic
   else
-    face = "Regular"
+    return "Regular"
   end
-  return js.replace_literal(url, "{}", face, false)
+end
+local getFontFilenameForProperties
+getFontFilenameForProperties = function(properties, url)
+  if url == nil then
+    url = "{}"
+  end
+  return js.replace_literal(url, "{}", font_face(properties), false)
 end
 local MarkingPositionHint = {
   Default = 0,
@@ -735,7 +751,9 @@ local ChantContext = oop.extend(nil, {
       return nil
     end
     local keyWithFontFamily = self.getFontFilenameForProperties(properties, fontFamily)
-    return self.fontDictionary[keyWithFontFamily] or self.fontDictionary[fontFamily] or self.fontDictionary.Regular
+    local font = self.fontDictionary[keyWithFontFamily] or self.fontDictionary[fontFamily]
+    font = font or self.fontDictionary[font_face(properties)]
+    return font or self.fontDictionary.Regular
   end,
   setFont = function(self, font, size, baseStyle, fontDictionary)
     if size == nil then

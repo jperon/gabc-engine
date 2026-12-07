@@ -120,22 +120,24 @@ check(has(v1s, "mó=g") and has(v1s, "nem=h"), "1 médiante spondaïque : mó=g 
 check(has(v1s, "ex=f") and has(v1s, "áu=gh"), "1 médiante : intonation ex=f áu=gh")
 
 -- 4. Fin de verset : ponctuation finale (`. ! ?` gardée, `, ; :` remplacée
--- par `.`, point ajouté sinon) et jamais de tiret de liaison. Verset réel du
--- Ps. 13 (office du 07-12-2026).
+-- par `.`, point ajouté sinon) et jamais de tiret de liaison. La ponctuation
+-- précède les notes de sa syllabe (GABC : le texte après un groupe de notes
+-- est la syllabe suivante, d'où un « is- » parasite). Verset réel du Ps. 13
+-- (office du 07-12-2026).
 local VERSE = "Dixit insípiens in corde suo: * non est Deus"
 local function ending(text)
     local g = assert(tones.psalm_verse(text, "2", { difference = "d" }))
     return g
 end
-check(ending(VERSE):find("us%(f%)%. %(::%)$") ~= nil, "sans ponctuation : point ajouté")
-check(ending(VERSE):find("us%([^)]*%)%-") == nil, "sans ponctuation : aucun tiret de liaison")
-check(ending(VERSE .. "."):find("us%(f%)%. %(::%)$") ~= nil, "point final conservé")
-check(ending(VERSE .. "!"):find("us%(f%)! %(::%)$") ~= nil, "point d'exclamation conservé")
-check(ending(VERSE .. "?"):find("us%(f%)%? %(::%)$") ~= nil, "interrogation conservée")
-check(ending(VERSE .. ","):find("us%(f%)%. %(::%)$") ~= nil, "virgule finale remplacée par un point")
-check(ending(VERSE .. ";"):find("us%(f%)%. %(::%)$") ~= nil, "point-virgule final remplacé par un point")
-check(ending(VERSE .. ":"):find("us%(f%)%. %(::%)$") ~= nil, "deux-points final remplacé par un point")
-check(ending(VERSE .. "-"):find("us%(f%)%. %(::%)$") ~= nil, "tiret final retiré")
+check(ending(VERSE):find("us%.%(f%) %(::%)$") ~= nil, "sans ponctuation : point ajouté")
+check(ending(VERSE):find("us%-") == nil, "sans ponctuation : aucun tiret de liaison")
+check(ending(VERSE .. "."):find("us%.%(f%) %(::%)$") ~= nil, "point final conservé")
+check(ending(VERSE .. "!"):find("us!%(f%) %(::%)$") ~= nil, "point d'exclamation conservé")
+check(ending(VERSE .. "?"):find("us%?%(f%) %(::%)$") ~= nil, "interrogation conservée")
+check(ending(VERSE .. ","):find("us%.%(f%) %(::%)$") ~= nil, "virgule finale remplacée par un point")
+check(ending(VERSE .. ";"):find("us%.%(f%) %(::%)$") ~= nil, "point-virgule final remplacé par un point")
+check(ending(VERSE .. ":"):find("us%.%(f%) %(::%)$") ~= nil, "deux-points final remplacé par un point")
+check(ending(VERSE .. "-"):find("us%.%(f%) %(::%)$") ~= nil, "tiret final retiré")
 
 -- 5. Verset entier sur 4 alt : `4alt` porte son propre ténor (i), sa médiante
 -- et ses terminaisons (jgabc 4.alt, psalmtone.js l. 160-168) ; aucune note du
@@ -293,6 +295,10 @@ check(ps109:sub(1, 4) == "(c4)", "Ps 109 : même clef c4 que l'EUOUAE")
 check(has(ps109, "dex=g") and has(ps109, "tris=f"), "Ps 109 : dex=g tris=f (préparatoires)")
 check(has(ps109, "me=ggh"), "Ps 109 : me reçoit g ouvert + gh accentué, comme l'EUOUAE")
 check(has(ps109, "is=g"), "Ps 109 : is reçoit la finale g")
+-- La ponctuation reste dans sa syllabe et la barre finale est séparée : pas de
+-- « is- » parasite entre la dernière syllabe et (::).
+check(ps109:find("is%.%(g%) %(::%)$") ~= nil,
+    "Ps 109 : is. dans la syllabe, (::) séparé")
 -- Note par note : la fin du verset est la fin de l'EUOUAE.
 local function notes_after(gabc, first_text)
     local out = {}

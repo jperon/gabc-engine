@@ -39,14 +39,27 @@ canAccessDOM = false
 -- Exsurge.Drawing.ts:133
 textStyleVersion = 0
 
+-- Propriété d'un span : dictionnaire (table Lua) ou liste ordonnée {clé, valeur}
+-- telle que la renvoie TextSpan\mergedProperties. La mesure doit voir le gras
+-- et l'italique pour choisir le même dessin que la gravure.
+property_of = (properties, key) ->
+  value = properties[key]
+  return value if value != nil
+  for pair in *properties
+    return pair[2] if pair[1] == key
+  nil
+
+-- Dessin (Regular/Italic/Bold/BoldItalic) demandé par les propriétés d'un span.
+font_face = (properties) ->
+  properties = {} if properties == nil
+  italic = if property_of(properties, "font-style") == "italic" then "Italic" else ""
+  bold = if property_of(properties, "font-weight") == "bold" then "Bold" else ""
+  if italic != "" or bold != "" then bold .. italic else "Regular"
+
 -- Exsurge.Drawing.ts:117
 getFontFilenameForProperties = (properties, url) ->
-  properties = {} if properties == nil
   url = "{}" if url == nil
-  italic = if properties["font-style"] == "italic" then "Italic" else ""
-  bold = if properties["font-weight"] == "bold" then "Bold" else ""
-  face = if italic != "" or bold != "" then bold .. italic else "Regular"
-  js.replace_literal url, "{}", face, false
+  js.replace_literal url, "{}", font_face(properties), false
 
 -- Exsurge.Drawing.ts:182
 MarkingPositionHint = { Default: 0, Above: 1, Below: 2 }
@@ -506,7 +519,11 @@ ChantContext = oop.extend nil, {
     properties = {} if properties == nil
     return nil unless self.fontDictionary
     keyWithFontFamily = self.getFontFilenameForProperties properties, fontFamily
-    self.fontDictionary[keyWithFontFamily] or self.fontDictionary[fontFamily] or self.fontDictionary.Regular
+    font = self.fontDictionary[keyWithFontFamily] or self.fontDictionary[fontFamily]
+    -- Famille sans « {} » (la famille générique « serif » de la police par
+    -- défaut) : le dessin du style est rangé sous son nom de variante.
+    font or= self.fontDictionary[font_face properties]
+    font or self.fontDictionary.Regular
 
   -- Exsurge.Drawing.ts:1729
   setFont: (self, font, size, baseStyle, fontDictionary) ->

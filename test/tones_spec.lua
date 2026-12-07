@@ -1,6 +1,10 @@
 -- J3 : tables complètes de tons, versets réels, cadences 1/2 accents.
 -- Sources comparées : LU pp. 112–117 et 213–218, GregoBase 18352–18366,
 -- jgabc psalmtone.js g_tones (l. 100–241, licence Unlicense).
+-- Adaptateur pur : police factice aux quatre styles identiques, pour que les
+-- balises <b>/<i> ne déplacent aucune note ici (le gras mesuré est vérifié
+-- dans lyric_spacing_spec).
+require("gabc_env").set(require "gabc_pure")
 local tones = require "gabc_tones"
 local engine = require "gabc_engine"
 

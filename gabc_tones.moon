@@ -822,6 +822,14 @@ psalm_verse = (text, tone_name, opts) ->
     if med_at < #syls
         apply_cadence syls, parse_notes(term_notes), tone, med_at + 1, #syls
 
+    -- Ponctuation d'une syllabe : elle reste avec sa syllabe. En GABC, le
+    -- texte qui suit un groupe de notes est celui de la syllabe SUIVANTE :
+    -- `is(g). (::)` fait de « . » une syllabe collée à la barre, d'où un « is- »
+    -- parasite (et `ne(h), quis` met la virgule sur « quis »). On écrit donc la
+    -- ponctuation avant les notes, les espaces restant après.
+    split_tail = (tail) ->
+        cleaned = tail or ""
+        (cleaned\gsub("%s+", "")), (cleaned\gsub("[^%s]", ""))
     -- Dernière syllabe gravée : ponctuation finale `. ! ?` gardée, `, ; :`
     -- remplacée par `.`, point ajouté s'il manque, et jamais de tiret de
     -- liaison. Le texte DO peut arriver nettoyé de sa ponctuation par
@@ -838,11 +846,13 @@ psalm_verse = (text, tone_name, opts) ->
             trimmed ..= "."
     else
         trimmed ..= "."
-    last.tail = trimmed .. " "
+    last.tail = " "
     out = { "(#{tone.clef})" }
     for i, s in ipairs syls
         open, close = style_of s
-        out[#out + 1] = "#{open}#{s.text or ""}#{close}#{s.mark or ""}(#{s.notes or tone.tenor})#{s.tail or ""}"
+        punc, space = split_tail s.tail
+        punc = trimmed if i == #syls
+        out[#out + 1] = "#{open}#{s.text or ""}#{close}#{s.mark or ""}#{punc}(#{s.notes or tone.tenor})#{space}"
         out[#out + 1] = "(,)" if s.mark == "†"
         out[#out + 1] = "(;)" if s.mark == "*"
     out[#out + 1] = if med_at < #syls then "(::)" else "(;)"

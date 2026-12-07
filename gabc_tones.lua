@@ -1199,6 +1199,11 @@ psalm_verse = function(text, tone_name, opts)
   if med_at < #syls then
     apply_cadence(syls, parse_notes(term_notes), tone, med_at + 1, #syls)
   end
+  local split_tail
+  split_tail = function(tail)
+    local cleaned = tail or ""
+    return (cleaned:gsub("%s+", "")), (cleaned:gsub("[^%s]", ""))
+  end
   local last = syls[#syls]
   local tail = (last.tail or ""):gsub("%-+%s*$", "")
   local trimmed = tail:gsub("%s+$", "")
@@ -1213,13 +1218,17 @@ psalm_verse = function(text, tone_name, opts)
   else
     trimmed = trimmed .. "."
   end
-  last.tail = trimmed .. " "
+  last.tail = " "
   local out = {
     "(" .. tostring(tone.clef) .. ")"
   }
   for i, s in ipairs(syls) do
     local open, close = style_of(s)
-    out[#out + 1] = tostring(open) .. tostring(s.text or "") .. tostring(close) .. tostring(s.mark or "") .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(s.tail or "")
+    local punc, space = split_tail(s.tail)
+    if i == #syls then
+      punc = trimmed
+    end
+    out[#out + 1] = tostring(open) .. tostring(s.text or "") .. tostring(close) .. tostring(s.mark or "") .. tostring(punc) .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(space)
     if s.mark == "†" then
       out[#out + 1] = "(,)"
     end
