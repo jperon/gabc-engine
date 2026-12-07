@@ -29,9 +29,9 @@ local G1896 = [[(c4) MI(g)se(g')ré(h)re(gf) *() mi(gh)hi(h') Dó(g)mi(fg)ne,(g.
 local G8182 = [[(c4)Qui(f) o(fe)pe(d)rá(f)tur(e) jus(f)tí(gh)ti(h)am,(g) <sp>*</sp>(;) re(g)qui(f)é(fe)scet(d) in(f) mon(f)te(f) sanc(fe~)to(f) tu(g)o,(d) Dó(g)mi(fe)ne.(e) (::) E(h) u(g) o(h) u(ih) a(gf) e.(e) (::)]]
 local G3303 = [[(c4) LAu(h>)da(g) Je(g)rú(f)sa(g)lem(ixh_i) Dó(g)mi(ixi)num.(h.) (::) <eu>E(h) u(h) o(ixi) u(g) a(ixi) e.(h.::)</eu>]]
 -- 7580 (Cantus varii romano-seraphici 1902, c3) et 8074 (Nocturnale
--- Romanum 2002, c4) : leur EUOUAE est la différence « A » du 4e ton,
--- « Another position of the same tone » (LU p. 115 ; jgabc 4.alt.A,
--- psalmtone.js l. 160-168), restée cachée sous `--alt` dans la table.
+-- Romanum 2002, c4) : leur EUOUAE est la différence « A » de l'autre
+-- position du 4e ton, « Another position of the same tone » (LU p. 115 ;
+-- jgabc 4.alt.A, psalmtone.js l. 160-168), ton distinct `4alt`.
 local G7580 = [[(c3)Ec(e)ce(f) vé(h)ni(hi)et(i) (::) Rex(hi) Dó(j)mi(i)nus(h) ter(i)ræ,(i) (:) et(i) i(f)pse(i) áu(g)fe(h)ret(f) ju(fe)gum(f) cap(e)ti(d)vi(e)tá(f)tis(h) no(f)stræ.(f) (::) E(i) u(h) o(i) u(j) a(h) e.(f) (::)]]
 local G8074 = [[(c4)Re(e)trí(g)bu(f)et(e) mi(f)hi(dc) Dó(d)mi(f)nus(e) <sp>*</sp>(,) se(e)cun(g)dum(gh) jus(h)tí(gf)ti(g)am(gf~) me(e)am.(e) (::) E(h) u(g) o(h) u(i) a(g) e.(e) (::)]]
 
@@ -47,12 +47,14 @@ check(tones.euouae_tokens("(c4) al(d)le(fe)lú(k.) (::)") == nil, "sans EUOUAE :
 check(tones.difference_of(G14199, "2") == "d", "14199 : différence d (ton II)")
 check(tones.difference_of(G1896, "8") == "G", "1896 : différence G (ton VIII)")
 check(tones.difference_of(G8182, "4") == "E", "8182 : différence E (ton IV)")
--- 7580 et 8074 : EUOUAE de la différence A du 4e ton (autre position),
--- publiée dans TONES[4] avec sa source (LU p. 115 ; jgabc 4.alt.A).
+-- 7580 et 8074 : EUOUAE de la différence A de l'autre position du 4e ton
+-- (`4alt`), avec sa source (LU p. 115 ; jgabc 4.alt.A).
 check(tokens(G7580) == "i h i j h f", "7580 : EUOUAE i h i j h f")
 check(tokens(G8074) == "h g h i g e", "8074 : EUOUAE h g h i g e")
-check(tones.TONES["4"].terminations.A ~= nil, "4A publiée dans TONES[4]")
-check(tones.TONES["4"].terminations.A.source:find("LU p%. 115") ~= nil, "4A citée avec LU p. 115")
+check(tones.TONES["4alt"] ~= nil, "4alt est un ton distinct")
+check(tones.TONES["4alt"].terminations.A ~= nil, "4A publiée dans TONES[4alt]")
+check(tones.TONES["4alt"].terminations.A.source:find("LU p%. 115") ~= nil, "4A citée avec LU p. 115")
+check(tones.resolve("4A") == tones.TONES["4alt"], "4A résout sur 4alt")
 check(tones.difference_of(G7580, "4") == "A", "7580 : différence A (ton IV, autre position)")
 check(tones.difference_of(G8074, "4") == "A", "8074 : différence A (ton IV, autre position)")
 check(tones.difference_of(G14199, "9Z") == nil, "ton inconnu : nil")
@@ -123,6 +125,54 @@ check(ending(VERSE .. ","):find("us%(f%)%. %(::%)$") ~= nil, "virgule finale rem
 check(ending(VERSE .. ";"):find("us%(f%)%. %(::%)$") ~= nil, "point-virgule final remplacé par un point")
 check(ending(VERSE .. ":"):find("us%(f%)%. %(::%)$") ~= nil, "deux-points final remplacé par un point")
 check(ending(VERSE .. "-"):find("us%(f%)%. %(::%)$") ~= nil, "tiret final retiré")
+
+-- 5. Verset entier sur 4 alt : `4alt` porte son propre ténor (i), sa médiante
+-- et ses terminaisons (jgabc 4.alt, psalmtone.js l. 160-168) ; aucune note du
+-- 4 ordinaire (ténor h, médiante h gh..., terminaison E) ne doit entrer.
+local function note_groups(gabc)
+    local out = {}
+    gabc = gabc:gsub("^%([^)]*%)", "") -- clef
+    for grp in gabc:gmatch("%(([^)]*)%)") do
+        local letters = grp:lower():gsub("[^a-m]", "")
+        if #letters > 0 then out[#out + 1] = letters end
+    end
+    return out
+end
+local ALT = tones.TONES["4alt"]
+local allowed = {}
+local function add_formula(formula)
+    for tok in formula:gmatch("%S+") do
+        local letters = tok:lower():gsub("[^a-m]", "")
+        if #letters > 0 then allowed[letters] = true end
+    end
+end
+for _, src in ipairs({ ALT.intonation, ALT.mediant, ALT.terminations.A.notes }) do
+    add_formula(src)
+end
+allowed[ALT.tenor] = true
+local TEXT = "Dómine, exáudi oratiónem meam, * et clamor meus ad te véniat."
+local alt_verse = assert(tones.psalm_verse(TEXT, "4A", { intone = true, difference = "A" }))
+local ord_verse = assert(tones.psalm_verse(TEXT, "4E", { intone = true, difference = "E" }))
+check(alt_verse:find("(c3)", 1, true) == 1, "4alt : clé c3")
+check(ord_verse:find("(c4)", 1, true) == 1, "4 ordinaire : clé c4")
+local outside = {}
+for _, grp in ipairs(note_groups(alt_verse)) do
+    if not allowed[grp] then outside[#outside + 1] = grp end
+end
+check(#outside == 0,
+    "4alt : toutes les notes du verset viennent de 4alt (" .. table.concat(outside, ",") .. ")")
+check(alt_verse:find("%(j%)") ~= nil, "4alt : médiante de 4 alt (j accentué)")
+local function count(g, grp)
+    local n = 0
+    for _, x in ipairs(note_groups(g)) do
+        if x == grp then n = n + 1 end
+    end
+    return n
+end
+check(count(alt_verse, "i") > count(ord_verse, "i"), "4alt : tenue i (et non h)")
+check(count(alt_verse, "h") < count(ord_verse, "h"), "4alt : moins de h que le 4 ordinaire")
+check(tones.psalm_verse(TEXT, "4", { intone = true, difference = "A" }) == alt_verse,
+    "4 + différence A : tout le verset sur 4alt")
 
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")

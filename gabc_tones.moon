@@ -129,13 +129,31 @@ TONES =
         med_cad: { accents: 1, prep: 2, after: 0 }
         term_cad: { accents: 1, prep: 3, after: 1 }
         final: "E"
+        -- Autre position du même ton (LU p. 115, « Another position of the
+        -- same tone ») : ténor, flexe, intonation et médiante distincts.
+        alt: "4alt"
         terminations:
             E: notes: "hr g h ih gr 'gf e.", source: "jgabc 4.E ; GregoBase 18357 alt e ; LU p. 115"
             g: notes: "hr 'h gr g.", source: "jgabc 4.g ; GregoBase 18357 alt g ; LU p. 115"
-            A: notes: "ir h i j 'h fr f.", source: "jgabc g_tones['4. alt'].terminations['A'] (psalmtone.js l. 160–168) ; LU p. 115, « Another position of the same tone »"
-            "A*": notes: "ir h i j 'h fr fg..", source: "jgabc g_tones['4. alt'].terminations['A*'] (psalmtone.js l. 160–168) ; LU p. 115"
-            c: notes: "ir 'i hr h.", source: "jgabc g_tones['4. alt'].terminations['c'] (psalmtone.js l. 160–168) ; LU p. 115"
-            d: notes: "ir h i j 'h ir i.", source: "jgabc g_tones['4. alt'].terminations['d'] (psalmtone.js l. 160–168) ; LU p. 115"
+    ["4alt"]:
+        id: 18357
+        mode: 4
+        page: "LU p. 115 (Tonus IV, « Another position of the same tone »)"
+        source: "jgabc psalmtone.js g_tones['4. alt'] (l. 160–168) ; LU p. 115"
+        clef: "c3"
+        tenor: "i"
+        flex: "hr"
+        intonation: "i hi"
+        mediant: "i hi ir h i 'j ir i."
+        solemn: "i hi ir ih hj j 'ij ir i."
+        med_cad: { accents: 1, prep: 2, after: 0 }
+        term_cad: { accents: 1, prep: 3, after: 0 }
+        final: "A"
+        terminations:
+            A: notes: "ir h i j 'h fr f.", source: "jgabc g_tones['4. alt'].terminations['A'] (psalmtone.js l. 163–166) ; LU p. 115, « Another position of the same tone »"
+            "A*": notes: "ir h i j 'h fr fg..", source: "jgabc g_tones['4. alt'].terminations['A*'] (psalmtone.js l. 163–166) ; LU p. 115"
+            c: notes: "ir 'i hr h.", source: "jgabc g_tones['4. alt'].terminations['c'] (psalmtone.js l. 163–166) ; LU p. 115"
+            d: notes: "ir h i j 'h ir i.", source: "jgabc g_tones['4. alt'].terminations['d'] (psalmtone.js l. 163–166) ; LU p. 115"
     ["5"]:
         id: 18359
         mode: 5
@@ -251,6 +269,10 @@ ALIASES =
     "2f": "2"
     "3a": "3"
     "4E": "4"
+    "4A": "4alt"
+    "4A*": "4alt"
+    "4c": "4alt"
+    "4d": "4alt"
     "5a": "5"
     "6f": "6"
     "7a": "7"
@@ -265,12 +287,16 @@ ALIASES =
     "in_directum": "in_dir"
     "in dir. romanus": "in_dir"
 
+-- resolve exact key first because "4alt" starts with a digit
 resolve = (name) ->
     key = tostring name or ""
     key = ALIASES[key] or key
-    -- Un nom `8g2`, `1D2`, `7c` est un mode suivi d'une différence.
-    key = (key\match "^(%d)") or key if key\match "^%d+[A-Za-z0-9%*%-]+$"
+    -- Un nom exact (`4alt`) l'emporte sur la lecture « mode + différence ».
     tone = TONES[key]
+    unless tone
+        -- Un nom `8g2`, `1D2`, `7c` est un mode suivi d'une différence.
+        key = (key\match "^(%d)") or key if key\match "^%d+[A-Za-z0-9%*%-]+$"
+        tone = TONES[key]
     unless tone
         return nil, "ton inconnu : #{tostring name}"
     tone
@@ -395,15 +421,24 @@ difference_of = (gabc, mode) ->
     return nil unless tone
     ec = squeeze eu
     eiv = contour ec, clef
-    best, best_score, best_final = nil, -1, false
+    -- Un ton peut avoir une autre position (4 et 4alt) : ses terminaisons
+    -- concourent avec celles du ton, mais avec SA clef et SA finale.
+    positions = { tone }
+    positions[#positions + 1] = TONES[tone.alt] if tone.alt
+    candidates = {}
+    for t in *positions
+        for k, term in pairs t.terminations
+            continue if (k\sub 1, 2) == "--"
+            candidates[#candidates + 1] = { key: k, notes: term.notes, clef: t.clef, final: t.final, order: #candidates }
     -- Ordre trié : à égalité, le résultat ne dépend pas de l'ordre de `pairs`.
-    keys = [k for k in pairs tone.terminations when (k\sub 1, 2) != "--"]
-    table.sort keys
-    for key in *keys
-        term = tone.terminations[key]
-        tc = squeeze euouae_group term.notes
+    table.sort candidates, (a, b) ->
+        return a.key < b.key if a.key != b.key
+        a.order < b.order
+    best, best_score, best_final = nil, -1, false
+    for cand in *candidates
+        tc = squeeze euouae_group cand.notes
         continue if #tc == 0
-        tiv = contour tc, tone.clef
+        tiv = contour tc, cand.clef
         n = math.min #tiv, #eiv
         same = 0
         while same < n and eiv[#eiv - same] == tiv[#tiv - same]
@@ -411,11 +446,11 @@ difference_of = (gabc, mode) ->
         continue unless same == #tiv
         -- Même hauteur finale (classe de hauteur : les octaves d'une
         -- terminaison ne changent pas la différence).
-        final_equal = (height_of(tc\sub(#tc), tone.clef) % 7) == (height_of(ec\sub(#ec), clef) % 7)
+        final_equal = (height_of(tc\sub(#tc), cand.clef) % 7) == (height_of(ec\sub(#ec), clef) % 7)
         if (#tiv > best_score) or
             (#tiv == best_score and final_equal and not best_final) or
-            (#tiv == best_score and final_equal == best_final and key == tone.final)
-            best, best_score, best_final = key, #tiv, final_equal
+            (#tiv == best_score and final_equal == best_final and cand.key == cand.final)
+            best, best_score, best_final = cand.key, #tiv, final_equal
     best
 
 gabc_tones.difference_of = difference_of
@@ -603,6 +638,12 @@ psalm_verse = (text, tone_name, opts) ->
     opts = {} unless opts
     intone = opts.intone
     intone = true if intone == nil
+    -- Une différence d'une autre position du même ton (4A…) se chante avec
+    -- le ténor et la médiante de cette position, pas ceux du ton ordinaire.
+    requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
+    diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
+    if tone.alt and not tone.terminations[diff] and TONES[tone.alt].terminations[diff]
+        tone = TONES[tone.alt]
     parsed = parse_verse text
     syls = parsed.syls
     return nil, "verset vide" unless #syls > 0
@@ -632,8 +673,6 @@ psalm_verse = (text, tone_name, opts) ->
     apply_cadence syls, med_cad, tone, cad_start, med_at
 
     -- Les différences peuvent porter un suffixe numérique (g2, D2, a3).
-    requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
-    diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
     term = tone.terminations[diff]
     unless term
         return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
