@@ -558,18 +558,22 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     for i = first_i, last_i
         syls[i].notes = tone.tenor
     return if #tokens == 0
-    -- Une note n'est creuse (`r`) que sur une syllabe de la cadence qui
-    -- n'existe que par le nombre de syllabes : répétition d'un jeton ouvert
-    -- au-delà de la formule minimale (jgabc `lastOpen`, psalmtone.js l.
-    -- 821/941). La première occurrence et la récitation (ténor) restent
-    -- pleines.
-    note_of = (tok, repeated) ->
-        return tok.notes if repeated and tok.open and not tok.accent
-        (tok.notes\gsub "r", "")
     -- Syllabe de cadence : rôle marqué par mark_roles, ou après l'accent
     -- (post-accent). Les autres sont la corde de récitation.
-    in_cadence = (i, anchor) ->
-        i > anchor or syls[i].role == "prep" or syls[i].role == "accent"
+    in_cadence = (i, a) ->
+        a != nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
+    -- Une note n'est creuse (`r`) que sur une syllabe de la cadence qui n'est
+    -- pas une préparation fixe de la formule : note flexible voisine de
+    -- l'accent (rôle accent) ou syllabe post-accent surnuméraire d'un
+    -- proparoxyton (dactyle). La récitation, les préparations de la formule et
+    -- la note finale restent pleines (convention des livres de Solesmes : la
+    -- syllabe ajoutée est la creuse). jgabc marque de même la note ouverte de
+    -- la syllabe voisine de l'accent (`[ocba]`, psalmtone.js l. 833/905).
+    note_of = (tok, i, a) ->
+        if tok.open and not tok.accent and i != last_i and
+                in_cadence(i, a) and syls[i].role != "prep"
+            return tok.notes
+        (tok.notes\gsub "r", "")
     -- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
     -- accent. jgabc cale le premier sur `lastAccentI` du second
     -- (psalmtone.js l. 792).
@@ -588,19 +592,19 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         -- N derniers jetons sur les N dernières syllabes.
         best_k = math.min #tokens, last_i - first_i + 1
         for j = 0, best_k - 1
-            syls[last_i - j].notes = note_of tokens[#tokens - j], false
+            syls[last_i - j].notes = note_of tokens[#tokens - j], last_i - j, nil
         return
-    syls[anchor].notes = note_of tokens[acc_tok], false
+    syls[anchor].notes = note_of tokens[acc_tok], anchor, anchor
     -- Après l'accent : du dernier jeton vers la fin ; syllabes post-toniques
     -- surnuméraires (dactyle) remplies par le jeton ouvert le plus proche.
     t, i = #tokens, last_i
     while t > acc_tok and i > anchor
         tok = tokens[t]
-        syls[i].notes = note_of tok, false
+        syls[i].notes = note_of tok, i, anchor
         if tok.open and not tok.accent
             while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor
                 i -= 1
-                syls[i].notes = note_of tok, true
+                syls[i].notes = note_of tok, i, anchor
         i -= 1
         t -= 1
     -- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
@@ -616,18 +620,18 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         tok = tokens[t]
         if tok.open and not tok.accent
             if in_cadence i, anchor
-                syls[i].notes = note_of tok, false
+                syls[i].notes = note_of tok, i, anchor
                 while (i - first_i) > (t - 1) and (i - 1) >= first_i and in_cadence(i - 1, anchor)
                     i -= 1
-                    syls[i].notes = note_of tok, true
+                    syls[i].notes = note_of tok, i, anchor
         elseif tok.accent
             while i >= first_i and syls[i].role != "accent"
                 i -= 1
-            syls[i].notes = note_of(tok, false) if i >= first_i
+            syls[i].notes = note_of(tok, i, anchor) if i >= first_i
         else
             while i >= first_i and syls[i].role != "prep"
                 i -= 1
-            syls[i].notes = note_of(tok, false) if i >= first_i
+            syls[i].notes = note_of(tok, i, anchor) if i >= first_i
         i -= 1
         t -= 1
 

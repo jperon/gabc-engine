@@ -243,21 +243,25 @@ end
 -- Spondaïque : aucune syllabe surnuméraire, aucune creuse.
 local spond = assert(tones.psalm_verse("exáudi me, * sermónem", "8", { difference = "G" }))
 check(open_count(spond) == 0, "spondaïque : aucune note creuse")
--- Dactylique (Dóminus) : le jeton ouvert de 4g se répète sur la seule
--- syllabe de préparation en trop, pas sur la récitation.
-local dact = assert(tones.psalm_verse("exáudi me, * et Dóminus", "4", { difference = "g" }))
-check(open_count(dact) == 1, "dactylique : une seule note creuse")
-check(open_groups(dact) == "et=hr", "dactylique : creuse sur et (surnuméraire)")
-check(raw_has(dact, "Dó=h") and raw_has(dact, "nus=g"),
-    "dactylique : accent et finale pleins")
--- Préparation longue : trois syllabes de préparation pour un seul jeton
--- ouvert -> trois occurrences répétées, toutes creuses.
-local long = assert(tones.psalm_verse("exáudi me, * fília Dóminus", "4", { difference = "g" }))
-check(open_count(long) == 3, "préparation longue : trois creuses")
-check(open_groups(long) == "fí=hr li=hr a=hr",
-    "préparation longue : creuses sur les préparatoires")
--- Ténor, intonation et flexe pleins : Ps 14 v. 1 en 4E et 8G n'a plus aucune
--- creuse (les jetons ouverts y sont obligatoires ou fondus dans l'accent).
+-- Proparoxyton en fin de médiante : Ps 112 v. 1, Dóminum -> Dó(k) mi(jr) num(j),
+-- la post-tonique surnuméraire porte la note creuse.
+local ps112 = assert(tones.psalm_verse(
+    "Laudáte, púeri, Dóminum: * laudáte nomen Dómini.", "8G"))
+check(raw_has(ps112, "mi=jr"), "Dóminum 8G médiante : mi(jr) creuse")
+-- Proparoxyton en terminaison : Dómini -> Dó(h) mi(gr) ni(g).
+check(raw_has(ps112, "mi=gr"), "Dómini 8G terminaison : mi(gr) creuse")
+-- párvulis 4E : pár(gr) vu(gf) lis(e) ; les préparations fixes restent pleines.
+local parv = assert(tones.psalm_verse(
+    "Lex Dómini immaculáta, convértens ánimas: * testimónium Dómini fidéle, sapiéntiam præstans párvulis.",
+    "4E"))
+check(raw_has(parv, "pár=gr") and raw_has(parv, "vu=gf") and raw_has(parv, "lis=e"),
+    "párvulis 4E : pár(gr) creuse, accent et finale pleins")
+-- Les répétitions sur les préparations fixes de la formule restent pleines :
+-- une seule creuse (Dó, voisine de l'accent), pas sur fí/li/a.
+local prep = assert(tones.psalm_verse("exáudi me, * fília Dóminus", "4g"))
+check(open_count(prep) == 1 and open_groups(prep) == "Dó=hr",
+    "préparation : creuse sur la voisine de l'accent seulement (" .. open_groups(prep) .. ")")
+-- Ténor, intonation et flexe pleins : Ps 14 v. 1 en 4E et 8G n'a aucune creuse.
 for _, key in ipairs({ "4E", "8G" }) do
     local g = assert(tones.psalm_verse(
         "Dómine, quis habitábit in tabernáculo tuo? * aut quis requiéscet in monte sancto tuo?", key))

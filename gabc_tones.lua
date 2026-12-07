@@ -855,16 +855,16 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   if #tokens == 0 then
     return 
   end
+  local in_cadence
+  in_cadence = function(i, a)
+    return a ~= nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
+  end
   local note_of
-  note_of = function(tok, repeated)
-    if repeated and tok.open and not tok.accent then
+  note_of = function(tok, i, a)
+    if tok.open and not tok.accent and i ~= last_i and in_cadence(i, a) and syls[i].role ~= "prep" then
       return tok.notes
     end
     return (tok.notes:gsub("r", ""))
-  end
-  local in_cadence
-  in_cadence = function(i, anchor)
-    return i > anchor or syls[i].role == "prep" or syls[i].role == "accent"
   end
   local acc_tok = nil
   for t = #tokens, 1, -1 do
@@ -883,19 +883,19 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   if not (acc_tok and anchor) then
     local best_k = math.min(#tokens, last_i - first_i + 1)
     for j = 0, best_k - 1 do
-      syls[last_i - j].notes = note_of(tokens[#tokens - j], false)
+      syls[last_i - j].notes = note_of(tokens[#tokens - j], last_i - j, nil)
     end
     return 
   end
-  syls[anchor].notes = note_of(tokens[acc_tok], false)
+  syls[anchor].notes = note_of(tokens[acc_tok], anchor, anchor)
   local t, i = #tokens, last_i
   while t > acc_tok and i > anchor do
     local tok = tokens[t]
-    syls[i].notes = note_of(tok, false)
+    syls[i].notes = note_of(tok, i, anchor)
     if tok.open and not tok.accent then
       while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor do
         i = i - 1
-        syls[i].notes = note_of(tok, true)
+        syls[i].notes = note_of(tok, i, anchor)
       end
     end
     i = i - 1
@@ -909,10 +909,10 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
     local tok = tokens[t]
     if tok.open and not tok.accent then
       if in_cadence(i, anchor) then
-        syls[i].notes = note_of(tok, false)
+        syls[i].notes = note_of(tok, i, anchor)
         while (i - first_i) > (t - 1) and (i - 1) >= first_i and in_cadence(i - 1, anchor) do
           i = i - 1
-          syls[i].notes = note_of(tok, true)
+          syls[i].notes = note_of(tok, i, anchor)
         end
       end
     elseif tok.accent then
@@ -920,14 +920,14 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
         i = i - 1
       end
       if i >= first_i then
-        syls[i].notes = note_of(tok, false)
+        syls[i].notes = note_of(tok, i, anchor)
       end
     else
       while i >= first_i and syls[i].role ~= "prep" do
         i = i - 1
       end
       if i >= first_i then
-        syls[i].notes = note_of(tok, false)
+        syls[i].notes = note_of(tok, i, anchor)
       end
     end
     i = i - 1
