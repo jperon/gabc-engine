@@ -313,5 +313,26 @@ local eu_flat = table.concat(tones.euouae_tokens(G2922))
 check(notes_after(ps109, "dex") == eu_flat:sub(-6),
     "Ps 109 : fin de terminaison = fin de l'EUOUAE (" .. notes_after(ps109, "dex") .. ")")
 
+-- 9. Ton 3 : la forme romaine par défaut est en clef c4 (dominante do) ;
+-- l'EUOUAE des antiennes 3a/3a2/3g est appariée et sa terminaison exacte est
+-- reproduite. Exemples de gregobase-office.sqlite, tous en c4 : 10679
+-- (Ostende nobis Domine, 3a), 14432 (Quando natus es, 3a2), 15483 (Te semper
+-- idem, 3g).
+local G3A = "(c4) Ant(i)phon(i)a. (::) E(i) u(i) o(j) u(h) a(j) e.(ih) (::)"
+local G3A2 = "(c4) Ant(i)phon(i)a. (::) E(i) u(i) o(j) u(hi) a(h) e.(goh) (::)"
+local G3G = "(c4) Ant(i)phon(i)a. (::) E(i) u(i) o(j) u(hi) a(h) e.(g) (::)"
+local function formula_notes(s)
+    return ((s or ""):gsub("[^a-m]", ""))
+end
+check(tones.difference_of(G3A, "3") == "a", "3a : différence a (10679)")
+check(tones.difference_of(G3A2, "3") == "a2", "3a2 : différence a2 (14432)")
+check(tones.difference_of(G3G, "3") == "g", "3g : différence g (15483)")
+check(formula_notes(tones.euouae_termination(G3A, "3")) == "jhjih",
+    "3a : terminaison exacte do la do si la")
+check(formula_notes(tones.euouae_termination(G3A2, "3")) == "jhihgh",
+    "3a2 : terminaison exacte do la si la sol la")
+check(formula_notes(tones.euouae_termination(G3G, "3")) == "jhihg",
+    "3g : terminaison exacte do la si la sol")
+
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")

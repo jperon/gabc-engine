@@ -122,22 +122,51 @@ TONES =
         id: 18356
         mode: 3
         page: "LU p. 114 (Tonus III)"
-        source: "jgabc psalmtone.js g_tones['3.'] (l. 126–135) ; GregoBase 18356 ; LU p. 114"
-        clef: "c3"
-        tenor: "i"
+        source: "jgabc psalmtone.js g_tones['3.'] (l. 126–135) ; LU p. 114 ; GregoBase 18356 (comparaison)"
+        clef: "c4"
+        tenor: "j"
         flex: "hr"
-        intonation: "g hi"
+        intonation: "g hj"
         mediant: "g hj jr 'k jr jr 'ih j."
         solemn: "g hj jr 'jk jr jr 'ih hj.."
         med_cad: { accents: 2, prep: 0, after: 1 }
         term_cad: { accents: 1, prep: 1, after: 0 }
-        final: "b"
+        final: "a"
+        -- Variante monastique à dominante si (Matines de Noël).
+        alt: "3m"
         terminations:
-            b: notes: "jr h 'j jr i.", source: "jgabc 3.b ; GregoBase 18356 alt b ; LU p. 114"
             a: notes: "jr h 'j jr ih..", source: "jgabc 3.a ; GregoBase 18356 alt a ; LU p. 114"
-            a2: notes: "jr ji hi 'h gr gh..", source: "jgabc 3.a2 ; GregoBase 18356 alt a2 ; LU p. 114"
-            g: notes: "jr ji hi 'h gr g.", source: "jgabc 3.g ; GregoBase 18356 alt g"
+            b: notes: "jr h 'j jr i.", source: "jgabc 3.b ; GregoBase 18356 alt b ; LU p. 114"
+            -- jgabc porte « ji » là où les EUOUAE des antiennes donnent
+            -- do la si la sol la : la note si après le do initial est en trop.
+            a2: notes: "jr h i 'h gr gh..", source: "jgabc 3.a2 corrigé (EUOUAE 3a2 : do la si la sol la) ; GregoBase 18356 alt a2"
+            g: notes: "jr h i 'h gr g.", source: "jgabc 3.g corrigé (EUOUAE 3g : do la si la sol) ; GregoBase 18356 alt g"
             g2: notes: "jr h j i 'h gr g.", source: "jgabc 3.g2 ; GregoBase 18356 alt g2"
+    -- Tonus III monastique : même cadence, récitation un degré plus bas (si).
+    -- L'Office romain ne l'emploie qu'aux Matines de Noël (Antiphonale de
+    -- Noël) ; partout ailleurs le ton 3 ordinaire ci-dessus (dominante do)
+    -- s'emploie. L'appelant choisit « 3m » pour cette variante.
+    ["3m"]:
+        id: 18356
+        mode: 3
+        page: "LU p. 114 (Tonus III, forme monastique à dominante si)"
+        source: "jgabc psalmtone.js g_tones['3. antiquo'] (l. 136–146) ; dominante si du ton monastique, LU / Antiphonale de Noël (Matines de Noël)"
+        clef: "c4"
+        tenor: "i"
+        flex: "hr"
+        intonation: "g hi"
+        mediant: "g hi ir 'k jr jr 'ih j."
+        solemn: "g hi ir 'jk jr jr 'ih hj.."
+        med_cad: { accents: 2, prep: 0, after: 1 }
+        term_cad: { accents: 1, prep: 1, after: 0 }
+        final: "a"
+        terminations:
+            a: notes: "ir 'j hr hr 'j jr ih..", source: "jgabc 3. antiquo a ; EUOUAE 3a des antiennes (si si do la do si la)"
+            b: notes: "ir 'j hr hr 'j jr i.", source: "jgabc 3. antiquo b ; EUOUAE 3b"
+            a2: notes: "ir 'j hr hi 'h gr gh..", source: "jgabc 3. antiquo a2"
+            a3: notes: "ir 'ji hr hi 'h gr gh..", source: "jgabc 3. antiquo a3"
+            g: notes: "ir 'j hr hi 'h gr g.", source: "jgabc 3. antiquo g"
+            g2: notes: "ir 'ji hr hi 'h gr g.", source: "jgabc 3. antiquo g2"
     ["4"]:
         id: 18357
         mode: 4

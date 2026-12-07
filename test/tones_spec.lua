@@ -55,6 +55,15 @@ for _, key in ipairs(keys) do
 end
 check(tones.TONES["8"].terminations.e ~= nil, "8e présent (antienne 14194)")
 check(tones.TONES["8"].terminations.e.source:find("14194") ~= nil, "8e cité avec l'antienne 14194")
+-- Ton 3 : forme romaine par défaut (dominante do, clef c4, intonation
+-- sol-la-do, LU p. 114) et variante monastique nommée (dominante si).
+check(tones.TONES["3"].clef == "c4" and tones.TONES["3"].tenor == "j",
+    "ton 3 : clef c4, ténor do (LU p. 114)")
+check(tones.TONES["3"].intonation == "g hj", "ton 3 : intonation sol-la-do")
+check(tones.TONES["3m"] ~= nil and tones.TONES["3m"].tenor == "i",
+    "3m : variante monastique à dominante si")
+check(tones.TONES["3"].alt == "3m", "ton 3 : variante 3m déclarée")
+check(tones.resolve("3m") == tones.TONES["3m"], "3m résout sur la variante monastique")
 check(tones.TONES["5"].term_cad.accents == 2 and tones.TONES["7"].term_cad.accents == 2,
     "cadences à deux accents (tons 5 et 7, LU pp. 115–116)")
 check(tones.TONES["1"].med_cad.accents == 2 and tones.TONES["4"].med_cad.prep == 2,
