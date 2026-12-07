@@ -18,6 +18,12 @@ local function check(ok, label)
     end
 end
 
+-- Suite de notes d'une formule GABC : lettres a-m seules (clefs, ornements,
+-- marques d'accent et de point ôtés), en minuscules.
+local function note_letters(formula)
+    return ((formula or ""):lower():gsub("[^a-m]", ""))
+end
+
 -- Versets réels de psautier/cantiques, avec les accents du texte DO.
 local VERSES = {
     {key = "1D", canon = "1", page = "LU p. 113", ant = 7476,
@@ -64,6 +70,14 @@ check(tones.TONES["3m"] ~= nil and tones.TONES["3m"].tenor == "i",
     "3m : variante monastique à dominante si")
 check(tones.TONES["3"].alt == "3m", "ton 3 : variante 3m déclarée")
 check(tones.resolve("3m") == tones.TONES["3m"], "3m résout sur la variante monastique")
+-- Ton 6 : médiante par défaut à 1 accent (GregoBase 18360, AR II/Vaticana),
+-- variante à 2 accents conservée dans mediant_alt.
+check(tones.TONES["6"].med_cad.accents == 1 and tones.TONES["6"].med_cad.prep == 1,
+    "ton 6 : médiante par défaut à 1 accent + 1 préparation")
+check(note_letters(tones.TONES["6"].mediant):sub(-5) == "hghff",
+    "ton 6 : médiante 18360 h g h f f")
+check(tones.TONES["6"].mediant_alt:find("'ixi", 1, true) ~= nil,
+    "ton 6 : variante à 2 accents gardée dans mediant_alt")
 check(tones.TONES["5"].term_cad.accents == 2 and tones.TONES["7"].term_cad.accents == 2,
     "cadences à deux accents (tons 5 et 7, LU pp. 115–116)")
 check(tones.TONES["1"].med_cad.accents == 2 and tones.TONES["4"].med_cad.prep == 2,

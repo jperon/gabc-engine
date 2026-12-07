@@ -231,10 +231,13 @@ TONES =
         tenor: "h"
         flex: "gr"
         intonation: "f gh"
-        mediant: "f gh hr 'ixi hr 'g hr h."
-        mediant_alt: "f gh hr g 'h fr f."
+        -- Médiante à 1 accent (AR II 2009 / Vaticana VI, GregoBase 18360) ;
+        -- le LU imprime aussi la variante à 2 accents, conservée dans
+        -- mediant_alt.
+        mediant: "f gh hr g 'h fr f."
+        mediant_alt: "f gh hr 'ixi hr 'g hr h."
         solemn: "f gh hr hg ixgi h hr 'hg gh.."
-        med_cad: { accents: 2, prep: 0, after: 0 }
+        med_cad: { accents: 1, prep: 1, after: 0 }
         term_cad: { accents: 1, prep: 2, after: 0 }
         final: "f"
         terminations:
