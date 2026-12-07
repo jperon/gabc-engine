@@ -481,11 +481,50 @@ pointed_text = (text, tone_name, opts) ->
 
 gabc_tones.pointed_text = pointed_text
 
+-- Fin de l'Incipit lue dans le texte DO du jour : « alleluia » (temps
+-- ordinaire, Avent) ou « laus » (Septuagésime–Carême). Le texte peut être la
+-- seule ligne de la fin (« v. Allelúja. ») ou l'Incipit entier.
+incipit_ending = (text) ->
+    s = (tostring text or "")\lower!
+    return "laus" if (s\match "laus%s+tibi") or (s\match "rex%s+eterne%s+glorie")
+    -- « Allelúja » : le ú n'est pas un u, on s'arrête à « allel ».
+    return "alleluia" if s\match "allel"
+    nil
+
+-- Variante d'une formule d'Incipit : retire la rubrique de temps et la fin
+-- qui ne convient pas au jour. nil si le GABC ne porte pas les deux fins
+-- (l'appelant laisse alors la pièce en texte plutôt que de deviner).
+incipit_variant = (gabc, ending) ->
+    return nil unless gabc and (ending == "alleluia" or ending == "laus")
+    s = tostring gabc
+    -- Rubriques : « A Septuagesima… » (ton festif) et « Or : » (ton simple),
+    -- cette dernière avec le groupe de notes vide qui la suit.
+    s = s\gsub "<alt>.-</alt>", ""
+    s = s\gsub "<i>Or :</i>%s*%(%)", ""
+    s = s\gsub "<i>Or :</i>", ""
+    a_start = s\find "Al%("
+    l_start = s\find "Laus%("
+    return nil unless a_start and l_start and a_start < l_start
+    if ending == "alleluia"
+        s = s\sub 1, l_start - 1
+    else
+        s = s\sub(1, a_start - 1) .. s\sub l_start
+    (s\gsub "%s+$", "")
+
+gabc_tones.incipit_ending = incipit_ending
+gabc_tones.incipit_variant = incipit_variant
+
 -- Formule fixe : GABC complet de la pièce GregoBase (seul `name:` est omis).
-fixed = (key) ->
+-- `opts.ending` (« alleluia » ou « laus ») découpe l'Incipit du jour ; si la
+-- variante n'est pas découpable, nil et la pièce reste en texte.
+fixed = (key, opts) ->
     entry = FIXED[key]
     return nil, "formule inconnue : #{tostring key}" unless entry
-    entry.gabc, entry.id, entry.page
+    gabc = entry.gabc
+    if opts and opts.ending
+        gabc = incipit_variant gabc, opts.ending
+        return nil, "variante d'Incipit indisponible : #{tostring opts.ending}" unless gabc
+    gabc, entry.id, entry.page
 
 gabc_tones.fixed = fixed
 

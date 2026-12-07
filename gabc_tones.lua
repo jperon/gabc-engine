@@ -744,13 +744,54 @@ pointed_text = function(text, tone_name, opts)
   return latin.segments(syls)
 end
 gabc_tones.pointed_text = pointed_text
+local incipit_ending
+incipit_ending = function(text)
+  local s = (tostring(text or "")):lower()
+  if (s:match("laus%s+tibi")) or (s:match("rex%s+eterne%s+glorie")) then
+    return "laus"
+  end
+  if s:match("allel") then
+    return "alleluia"
+  end
+  return nil
+end
+local incipit_variant
+incipit_variant = function(gabc, ending)
+  if not (gabc and (ending == "alleluia" or ending == "laus")) then
+    return nil
+  end
+  local s = tostring(gabc)
+  s = s:gsub("<alt>.-</alt>", "")
+  s = s:gsub("<i>Or :</i>%s*%(%)", "")
+  s = s:gsub("<i>Or :</i>", "")
+  local a_start = s:find("Al%(")
+  local l_start = s:find("Laus%(")
+  if not (a_start and l_start and a_start < l_start) then
+    return nil
+  end
+  if ending == "alleluia" then
+    s = s:sub(1, l_start - 1)
+  else
+    s = s:sub(1, a_start - 1) .. s:sub(l_start)
+  end
+  return (s:gsub("%s+$", ""))
+end
+gabc_tones.incipit_ending = incipit_ending
+gabc_tones.incipit_variant = incipit_variant
 local fixed
-fixed = function(key)
+fixed = function(key, opts)
   local entry = FIXED[key]
   if not (entry) then
     return nil, "formule inconnue : " .. tostring(tostring(key))
   end
-  return entry.gabc, entry.id, entry.page
+  local gabc = entry.gabc
+  if opts and opts.ending then
+    gabc = incipit_variant(gabc, opts.ending)
+    if not (gabc) then
+      return nil, "variante d'Incipit indisponible : " .. tostring(tostring(opts.ending))
+    end
+  end
+  return gabc, entry.id, entry.page
 end
 gabc_tones.fixed = fixed
 local indication_of
