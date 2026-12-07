@@ -62,8 +62,8 @@ TONES =
         intonation: "f gh"
         mediant: "f gh hr 'ixi hr 'g hr h."
         solemn: "f gh hr hg ixgi h hr 'hg gh.."
-        med_cad: { accents: 2, prep: 1 }
-        term_cad: { accents: 1, prep: 2 }
+        med_cad: { accents: 2, prep: 0, after: 0 }
+        term_cad: { accents: 1, prep: 2, after: 0 }
         final: "D"
         terminations:
             D: notes: "hr g f 'gh gr gvFED.", source: "jgabc 1.D ; GregoBase 18352 alt d ; LU p. 113"
@@ -87,8 +87,8 @@ TONES =
         intonation: "e f"
         mediant: "e f hr 'i hr h."
         solemn: "e fe eh hr hg hi i 'hi hr h."
-        med_cad: { accents: 1, prep: 1 }
-        term_cad: { accents: 1, prep: 1 }
+        med_cad: { accents: 1, prep: 0, after: 0 }
+        term_cad: { accents: 1, prep: 1, after: 0 }
         final: "d"
         terminations:
             d: notes: "hr g 'e fr f.", source: "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
@@ -104,8 +104,8 @@ TONES =
         intonation: "g hi"
         mediant: "g hj jr 'k jr jr 'ih j."
         solemn: "g hj jr 'jk jr jr 'ih hj.."
-        med_cad: { accents: 2, prep: 1 }
-        term_cad: { accents: 1, prep: 2 }
+        med_cad: { accents: 2, prep: 0, after: 1 }
+        term_cad: { accents: 1, prep: 1, after: 0 }
         final: "b"
         terminations:
             b: notes: "jr h 'j jr i.", source: "jgabc 3.b ; GregoBase 18356 alt b ; LU p. 114"
@@ -124,8 +124,8 @@ TONES =
         intonation: "h gh"
         mediant: "h gh hr g h 'i hr h."
         solemn: "h gh hr hg gi i 'hi hr h."
-        med_cad: { accents: 1, prep: 2 }
-        term_cad: { accents: 1, prep: 3 }
+        med_cad: { accents: 1, prep: 2, after: 0 }
+        term_cad: { accents: 1, prep: 3, after: 1 }
         final: "E"
         terminations:
             E: notes: "hr g h ih gr 'gf e.", source: "jgabc 4.E ; GregoBase 18357 alt e ; LU p. 115"
@@ -145,8 +145,8 @@ TONES =
         intonation: "d f"
         mediant: "d f hr 'i hr h."
         solemn: "d f hr i 'i hr h."
-        med_cad: { accents: 1, prep: 1 }
-        term_cad: { accents: 2, prep: 0 }
+        med_cad: { accents: 1, prep: 0, after: 0 }
+        term_cad: { accents: 2, prep: 0, after: 0 }
         final: "a"
         terminations:
             a: notes: "hr 'i gr 'h fr f.", source: "jgabc 5.termination ; GregoBase 18359 alt a ; LU p. 115 (terminaison à 2 accents)"
@@ -162,8 +162,8 @@ TONES =
         mediant: "f gh hr 'ixi hr 'g hr h."
         mediant_alt: "f gh hr g 'h fr f."
         solemn: "f gh hr hg ixgi h hr 'hg gh.."
-        med_cad: { accents: 1, prep: 1 }
-        term_cad: { accents: 1, prep: 2 }
+        med_cad: { accents: 2, prep: 0, after: 0 }
+        term_cad: { accents: 1, prep: 2, after: 0 }
         final: "f"
         terminations:
             f: notes: "hr f gh 'g fr f.", source: "jgabc 6.termination ; GregoBase 18360 alt f ; LU p. 116"
@@ -179,8 +179,8 @@ TONES =
         mediant: "hg hi ir 'k jr 'i jr j."
         mediant_short: "hg hi ir i."
         solemn: "ehg hi ir 'ik jr jr 'ji ij.."
-        med_cad: { accents: 2, prep: 1 }
-        term_cad: { accents: 2, prep: 0 }
+        med_cad: { accents: 2, prep: 0, after: 0 }
+        term_cad: { accents: 2, prep: 0, after: 0 }
         final: "a"
         terminations:
             a: notes: "ir 'j ir 'h hr gf..", source: "jgabc 7.a ; GregoBase 18361 alt a ; LU p. 116"
@@ -199,8 +199,8 @@ TONES =
         intonation: "g h"
         mediant: "g h jr 'k jr j."
         solemn: "g hg gj jr ji jk k 'jk jr j."
-        med_cad: { accents: 1, prep: 1 }
-        term_cad: { accents: 1, prep: 2 }
+        med_cad: { accents: 1, prep: 0, after: 0 }
+        term_cad: { accents: 1, prep: 2, after: 0 }
         final: "G"
         terminations:
             G: notes: "jr i j 'h gr g.", source: "jgabc 8.G ; GregoBase 18362 alt g ; LU p. 117"
@@ -218,8 +218,8 @@ TONES =
         intonation: "ixhi hr"
         mediant: "ixhi hr g ixi h 'g fr f."
         mediant_alt: "ixhi hr ixi h 'g fr f."
-        med_cad: { accents: 1, prep: 2 }
-        term_cad: { accents: 1, prep: 1 }
+        med_cad: { accents: 1, prep: 3, after: 0 }
+        term_cad: { accents: 1, prep: 1, after: 0 }
         final: ""
         terminations:
             "": notes: "gr d 'f fr ed..", source: "jgabc per.termination ; GregoBase 18366 ; LU p. 117 (1 accent, 1 préparatoire)"
@@ -233,8 +233,8 @@ TONES =
         flex: nil
         intonation: ""
         mediant: "hr g f 'h hr h."
-        med_cad: { accents: 1, prep: 2 }
-        term_cad: { accents: 1, prep: 1 }
+        med_cad: { accents: 1, prep: 2, after: 0 }
+        term_cad: { accents: 1, prep: 0, after: 0 }
         final: ""
         terminations:
             "": notes: "hr 'h fr f.", source: "jgabc in dir. romanus ; LU p. 124"
@@ -437,8 +437,17 @@ pointed_text = (text, tone_name, opts) ->
     second = {}
     for i = med_at + 1, #syls
         second[#second + 1] = syls[i]
-    latin.mark first, med.accents, med.prep
-    latin.mark second, term.accents, term.prep
+    -- jgabc syllabifie chaque membre séparément : la passe d'accents
+    -- implicites ne doit pas franchir la médiance. On défait celle du verset
+    -- entier avant de la refaire sur chaque tranche.
+    for s in *syls
+        if s.implicit
+            s.accent = false
+            s.implicit = false
+    latin.add_implicit_accents first
+    latin.add_implicit_accents second
+    latin.mark first, med.accents, med.prep, med.after
+    latin.mark second, term.accents, term.prep, term.after
     latin.segments syls
 
 gabc_tones.pointed_text = pointed_text

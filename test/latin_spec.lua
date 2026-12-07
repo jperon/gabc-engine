@@ -90,7 +90,8 @@ for _, y in ipairs(marked) do
 end
 local joined = table.concat(roles, " ")
 check(joined:find("accent:ste") ~= nil, "« ste » de « stetit » marqué comme accent")
-check(joined:find("prep:ca") ~= nil, "« ca » marqué comme préparatoire")
+check(joined:find("prep:rum") ~= nil and joined:find("prep:non") ~= nil,
+    "« rum » et « non » marqués comme préparatoires (jgabc addBoldItalic)")
 local segs = latin.segments(marked)
 check(latin.text_of(marked) == "et in via peccatórum non stetit.", "segments recomposent le texte")
 

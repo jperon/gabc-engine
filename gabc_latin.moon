@@ -138,7 +138,6 @@ ACCENT_MAP =
     ["ǽ"]: "æ"
     ["œ́"]: "œ"
 VOWELS = { "a", "e", "i", "o", "u", "y", "æ", "œ", "ǽ", "á", "é", "í", "ó", "ú", "ý" }
-HEBREW_VOWELS = { "a", "e", "i", "o", "u", "A", "E", "I", "O", "U" }
 
 has_acute = (s) ->
     for a in *ACUTES
@@ -178,6 +177,26 @@ consonantal_j = (parts) ->
     out
 
 latin.consonantal_j = consonantal_j
+
+-- Accents implicites jgabc (psalmtone.js, lignes 505–514) : en remontant de
+-- la fin, un accent tous les deux syllabes quand la syllabe qui suit (vers
+-- la fin) n'est pas elle-même accentuée. Exposé pour être reappliqué à chaque
+-- moitié de verset : jgabc appelle getSyllables/addBoldItalic séparément sur
+-- les deux membres, donc la passe ne franchit jamais la médiance.
+add_implicit_accents = (syls) ->
+    last_accent = 0
+    for i = 1, #syls
+        cur = syls[#syls - i + 1]
+        nxt = syls[#syls - i]
+        if cur.accent
+            last_accent = i
+        elseif last_accent == i - 2 and not (nxt and nxt.accent)
+            cur.accent = true
+            cur.implicit = true
+            last_accent = i
+    syls
+
+latin.add_implicit_accents = add_implicit_accents
 
 -- Syllabification d'un verset : chaque syllabe garde son texte, son mot
 -- d'origine, son rang dans le mot, et les marques † / * du texte DO.
@@ -253,11 +272,16 @@ syllables = (text) ->
         if #out > 0
             out[#out].tail ..= c
         i += 1
-    -- Accents par défaut (jgabc getWords et Syl.syllabify) : mots de deux
-    -- syllabes -> première ; mots de trois syllabes et plus -> voyelle
-    -- initiale, diphtongue æ/œ, ou unique voyelle des trois dernières
-    -- syllabes (mots hébreux comme Israel, Abraham) ; monosyllabes
-    -- conservés tels quels. Le texte DO est toujours prioritaire.
+    -- Accents par défaut : exactement Syl.syllabify(texte, 'la') de jgabc
+    -- (psalmtone.js, lignes 493–504). Deux syllabes -> la première ; plus de
+    -- deux -> la seule des trois dernières dont le texte contient une voyelle
+    -- latine (les monosyllabes restent romains). Le texte DO est prioritaire.
+    has_default_vowel = (s) ->
+        return true if s\match "[AEIOUY]"
+        for v in *{"æ", "œ", "Æ", "Œ"}
+            return true if s\find(v, 1, true)
+        false
+
     words = {}
     for s in *out
         words[s.word] = {} unless words[s.word]
@@ -270,60 +294,44 @@ syllables = (text) ->
             if #ws == 2
                 ws[1].accent = true
             elseif #ws > 2
-                if is_vowel((chars_of(ws[1].text))[1])
-                    ws[1].accent = true
-                else
-                    for s in *ws
-                        if s.text\find("æ", 1, true) or s.text\find("œ", 1, true)
-                            s.accent = true
-                            break
-    -- Monosyllabes et mots hébreux : jgabc Syl.syllabify regarde les trois
-    -- dernières syllabes et accentue celle qui contient une seule voyelle.
-    for _, ws in pairs words
-        accented = false
-        for s in *ws
-            accented = true if s.accent
-        unless accented and #ws > 2
-            start = math.max 1, #ws - 2
-            found = {}
-            for i = start, #ws
-                for c in *chars_of ws[i].text
-                    for v in *HEBREW_VOWELS
-                        found[#found + 1] = i if c == v
-            if #found == 1
-                ws[found[1]].accent = true
-    -- Accents implicites : en remontant de la fin, tous les deux syllabes
-    -- (jgabc _getSyllables, lignes 1203–1214).
-    last = #out + 1
-    i = #out
-    while i >= 1
-        if out[i].accent or i < 1
-            last -= 2
-            while last > i + 1
-                out[last].implicit = true if out[last]
-                last -= 2
-            last = i
-        i -= 1
-    out
+                found = {}
+                for i = math.max(1, #ws - 2), #ws
+                    found[#found + 1] = ws[i] if has_default_vowel ws[i].text
+                found[1].accent = true if #found == 1
+
+    add_implicit_accents out
 
 latin.syllables = syllables
 
 -- Marquage des syllabes d'accent (gras) et de préparation (italique),
--- port de jgabc addBoldItalic (psalmtone.js, lignes 1257–1352).
--- `accents` et `preparatory` viennent de la cadence du ton.
-mark = (syls, accents, preparatory) ->
+-- port de jgabc addBoldItalic (psalmtone.js, lignes 1257–1352). `accents`,
+-- `preparatory` et `after` viennent de getGabcTones sur la cadence du ton ;
+-- `after` (sylsAfterBold) laisse romaines les dernières syllabes du membre.
+-- Seul `accent` est consulté : jgabc ne réintroduit pas ici les accents
+-- implicites de _getSyllables (réservés au texte anglais).
+mark = (syls, accents, preparatory, syls_after) ->
+    after = syls_after or 0
     last = #syls + 1
     done_accents = 0
     done_prep = 0
+    syl_count = 0
+    bold = false
     i = #syls
     while i >= 1
         s = syls[i]
-        acc = s.accent or s.implicit
-        if done_accents < accents and (acc or (i == last - 2 and (i == 0 or not syls[i - 1].accent)))
+        if syl_count < after
+            syl_count += 1
+            bold = true if syl_count == after
+            i -= 1
+            continue
+        if done_accents < accents and (s.accent or (i == last - 2 and (i == 1 or not syls[i - 1].accent)))
             last = i
             s.role = "accent"
             done_accents += 1
-        elseif done_accents == accents and done_prep < preparatory and acc == false
+            bold = false
+        elseif bold
+            s.role = "accent"
+        elseif done_accents == accents and done_prep < preparatory
             s.role = "prep"
             done_prep += 1
         elseif s.mark == "†"
@@ -341,8 +349,12 @@ segments = (syls) ->
         tail = s.tail or ""
         text = s.text .. tail
         if s.mark and s.mark ~= ""
+            -- jgabc place `* ` comme séparateur unique entre les membres :
+            -- ponctuation avant la marque, un espace de chaque côté, jamais
+            -- les deux espaces que laissait la syllabification dans `tail`.
             punc = (tail\match "^[^%s]*") or ""
-            text = s.text .. punc .. " " .. s.mark .. tail\sub(#punc + 1)
+            after = (tail\sub(#punc + 1)\gsub("^%s+", ""))
+            text = s.text .. punc .. " " .. s.mark .. " " .. after
         out[#out + 1] = { text: text, role: s.role }
     out
 

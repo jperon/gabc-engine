@@ -187,18 +187,6 @@ local VOWELS = {
   "ú",
   "ý"
 }
-local HEBREW_VOWELS = {
-  "a",
-  "e",
-  "i",
-  "o",
-  "u",
-  "A",
-  "E",
-  "I",
-  "O",
-  "U"
-}
 local has_acute
 has_acute = function(s)
   for _index_0 = 1, #ACUTES do
@@ -264,6 +252,23 @@ consonantal_j = function(parts)
   return out
 end
 latin.consonantal_j = consonantal_j
+local add_implicit_accents
+add_implicit_accents = function(syls)
+  local last_accent = 0
+  for i = 1, #syls do
+    local cur = syls[#syls - i + 1]
+    local nxt = syls[#syls - i]
+    if cur.accent then
+      last_accent = i
+    elseif last_accent == i - 2 and not (nxt and nxt.accent) then
+      cur.accent = true
+      cur.implicit = true
+      last_accent = i
+    end
+  end
+  return syls
+end
+latin.add_implicit_accents = add_implicit_accents
 local syllables
 syllables = function(text)
   local t = tostring(text or "")
@@ -361,6 +366,25 @@ syllables = function(text)
       break
     end
   end
+  local has_default_vowel
+  has_default_vowel = function(s)
+    if s:match("[AEIOUY]") then
+      return true
+    end
+    local _list_0 = {
+      "æ",
+      "œ",
+      "Æ",
+      "Œ"
+    }
+    for _index_0 = 1, #_list_0 do
+      local v = _list_0[_index_0]
+      if s:find(v, 1, true) then
+        return true
+      end
+    end
+    return false
+  end
   local words = { }
   for _index_0 = 1, #out do
     local s = out[_index_0]
@@ -381,86 +405,62 @@ syllables = function(text)
       if #ws == 2 then
         ws[1].accent = true
       elseif #ws > 2 then
-        if is_vowel((chars_of(ws[1].text))[1]) then
-          ws[1].accent = true
-        else
-          for _index_0 = 1, #ws do
-            local s = ws[_index_0]
-            if s.text:find("æ", 1, true) or s.text:find("œ", 1, true) then
-              s.accent = true
-              break
-            end
+        local found = { }
+        for i = math.max(1, #ws - 2), #ws do
+          if has_default_vowel(ws[i].text) then
+            found[#found + 1] = ws[i]
           end
         end
-      end
-    end
-  end
-  for _, ws in pairs(words) do
-    local accented = false
-    for _index_0 = 1, #ws do
-      local s = ws[_index_0]
-      if s.accent then
-        accented = true
-      end
-    end
-    if not (accented and #ws > 2) then
-      local start = math.max(1, #ws - 2)
-      local found = { }
-      for i = start, #ws do
-        local _list_0 = chars_of(ws[i].text)
-        for _index_0 = 1, #_list_0 do
-          local c = _list_0[_index_0]
-          for _index_1 = 1, #HEBREW_VOWELS do
-            local v = HEBREW_VOWELS[_index_1]
-            if c == v then
-              found[#found + 1] = i
-            end
-          end
+        if #found == 1 then
+          found[1].accent = true
         end
       end
-      if #found == 1 then
-        ws[found[1]].accent = true
-      end
     end
   end
-  local last = #out + 1
-  i = #out
-  while i >= 1 do
-    if out[i].accent or i < 1 then
-      last = last - 2
-      while last > i + 1 do
-        if out[last] then
-          out[last].implicit = true
-        end
-        last = last - 2
-      end
-      last = i
-    end
-    i = i - 1
-  end
-  return out
+  return add_implicit_accents(out)
 end
 latin.syllables = syllables
 local mark
-mark = function(syls, accents, preparatory)
+mark = function(syls, accents, preparatory, syls_after)
+  local after = syls_after or 0
   local last = #syls + 1
   local done_accents = 0
   local done_prep = 0
+  local syl_count = 0
+  local bold = false
   local i = #syls
   while i >= 1 do
-    local s = syls[i]
-    local acc = s.accent or s.implicit
-    if done_accents < accents and (acc or (i == last - 2 and (i == 0 or not syls[i - 1].accent))) then
-      last = i
-      s.role = "accent"
-      done_accents = done_accents + 1
-    elseif done_accents == accents and done_prep < preparatory and acc == false then
-      s.role = "prep"
-      done_prep = done_prep + 1
-    elseif s.mark == "†" then
-      s.role = "prep"
+    local _continue_0 = false
+    repeat
+      local s = syls[i]
+      if syl_count < after then
+        syl_count = syl_count + 1
+        if syl_count == after then
+          bold = true
+        end
+        i = i - 1
+        _continue_0 = true
+        break
+      end
+      if done_accents < accents and (s.accent or (i == last - 2 and (i == 1 or not syls[i - 1].accent))) then
+        last = i
+        s.role = "accent"
+        done_accents = done_accents + 1
+        bold = false
+      elseif bold then
+        s.role = "accent"
+      elseif done_accents == accents and done_prep < preparatory then
+        s.role = "prep"
+        done_prep = done_prep + 1
+      elseif s.mark == "†" then
+        s.role = "prep"
+      end
+      i = i - 1
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
     end
-    i = i - 1
   end
   return syls
 end
@@ -474,7 +474,8 @@ segments = function(syls)
     local text = s.text .. tail
     if s.mark and s.mark ~= "" then
       local punc = (tail:match("^[^%s]*")) or ""
-      text = s.text .. punc .. " " .. s.mark .. tail:sub(#punc + 1)
+      local after = (tail:sub(#punc + 1):gsub("^%s+", ""))
+      text = s.text .. punc .. " " .. s.mark .. " " .. after
     end
     out[#out + 1] = {
       text = text,

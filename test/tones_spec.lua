@@ -94,8 +94,11 @@ for _, v in ipairs(VERSES) do
         accents = accents + (s.role == "accent" and 1 or 0)
         preps = preps + (s.role == "prep" and 1 or 0)
     end
-    check(accents >= 2 and preps >= 1,
-        v.key .. " : accents en gras et préparatoires en italique (" .. accents .. "/" .. preps .. ")")
+    -- Le nombre d'accents est imposé par les cadences lues dans jgabc ;
+    -- la position exacte de chaque gras/italique est vérifiée verset par
+    -- verset dans pointing_spec.lua (vecteurs générés sous Node).
+    check(accents == t.med_cad.accents + t.term_cad.accents,
+        v.key .. " : " .. accents .. " accents conformes aux cadences jgabc (" .. preps .. " préparatoires)")
     local plain = {}
     for _, s in ipairs(segs) do plain[#plain + 1] = s.text end
     local joined = table.concat(plain):gsub("%s+", " "):gsub("^%s+", "")

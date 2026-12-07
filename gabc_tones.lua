@@ -38,11 +38,13 @@ local TONES = {
     solemn = "f gh hr hg ixgi h hr 'hg gh..",
     med_cad = {
       accents = 2,
-      prep = 1
+      prep = 0,
+      after = 0
     },
     term_cad = {
       accents = 1,
-      prep = 2
+      prep = 2,
+      after = 0
     },
     final = "D",
     terminations = {
@@ -101,11 +103,13 @@ local TONES = {
     solemn = "e fe eh hr hg hi i 'hi hr h.",
     med_cad = {
       accents = 1,
-      prep = 1
+      prep = 0,
+      after = 0
     },
     term_cad = {
       accents = 1,
-      prep = 1
+      prep = 1,
+      after = 0
     },
     final = "d",
     terminations = {
@@ -132,11 +136,13 @@ local TONES = {
     solemn = "g hj jr 'jk jr jr 'ih hj..",
     med_cad = {
       accents = 2,
-      prep = 1
+      prep = 0,
+      after = 1
     },
     term_cad = {
       accents = 1,
-      prep = 2
+      prep = 1,
+      after = 0
     },
     final = "b",
     terminations = {
@@ -175,11 +181,13 @@ local TONES = {
     solemn = "h gh hr hg gi i 'hi hr h.",
     med_cad = {
       accents = 1,
-      prep = 2
+      prep = 2,
+      after = 0
     },
     term_cad = {
       accents = 1,
-      prep = 3
+      prep = 3,
+      after = 1
     },
     final = "E",
     terminations = {
@@ -222,11 +230,13 @@ local TONES = {
     solemn = "d f hr i 'i hr h.",
     med_cad = {
       accents = 1,
-      prep = 1
+      prep = 0,
+      after = 0
     },
     term_cad = {
       accents = 2,
-      prep = 0
+      prep = 0,
+      after = 0
     },
     final = "a",
     terminations = {
@@ -249,12 +259,14 @@ local TONES = {
     mediant_alt = "f gh hr g 'h fr f.",
     solemn = "f gh hr hg ixgi h hr 'hg gh..",
     med_cad = {
-      accents = 1,
-      prep = 1
+      accents = 2,
+      prep = 0,
+      after = 0
     },
     term_cad = {
       accents = 1,
-      prep = 2
+      prep = 2,
+      after = 0
     },
     final = "f",
     terminations = {
@@ -278,11 +290,13 @@ local TONES = {
     solemn = "ehg hi ir 'ik jr jr 'ji ij..",
     med_cad = {
       accents = 2,
-      prep = 1
+      prep = 0,
+      after = 0
     },
     term_cad = {
       accents = 2,
-      prep = 0
+      prep = 0,
+      after = 0
     },
     final = "a",
     terminations = {
@@ -321,11 +335,13 @@ local TONES = {
     solemn = "g hg gj jr ji jk k 'jk jr j.",
     med_cad = {
       accents = 1,
-      prep = 1
+      prep = 0,
+      after = 0
     },
     term_cad = {
       accents = 1,
-      prep = 2
+      prep = 2,
+      after = 0
     },
     final = "G",
     terminations = {
@@ -360,11 +376,13 @@ local TONES = {
     mediant_alt = "ixhi hr ixi h 'g fr f.",
     med_cad = {
       accents = 1,
-      prep = 2
+      prep = 3,
+      after = 0
     },
     term_cad = {
       accents = 1,
-      prep = 1
+      prep = 1,
+      after = 0
     },
     final = "",
     terminations = {
@@ -386,11 +404,13 @@ local TONES = {
     mediant = "hr g f 'h hr h.",
     med_cad = {
       accents = 1,
-      prep = 2
+      prep = 2,
+      after = 0
     },
     term_cad = {
       accents = 1,
-      prep = 1
+      prep = 0,
+      after = 0
     },
     final = "",
     terminations = {
@@ -678,8 +698,17 @@ pointed_text = function(text, tone_name, opts)
   for i = med_at + 1, #syls do
     second[#second + 1] = syls[i]
   end
-  latin.mark(first, med.accents, med.prep)
-  latin.mark(second, term.accents, term.prep)
+  for _index_0 = 1, #syls do
+    local s = syls[_index_0]
+    if s.implicit then
+      s.accent = false
+      s.implicit = false
+    end
+  end
+  latin.add_implicit_accents(first)
+  latin.add_implicit_accents(second)
+  latin.mark(first, med.accents, med.prep, med.after)
+  latin.mark(second, term.accents, term.prep, term.after)
   return latin.segments(syls)
 end
 gabc_tones.pointed_text = pointed_text
