@@ -489,4 +489,21 @@ fixed = (key) ->
 
 gabc_tones.fixed = fixed
 
+-- Code d'indication H###/W### du champ d'en-tête `commentary:` (ex. #16902 :
+-- `commentary:{\itshape\mdseries  Cantor;\/} {\bfseries H450};` -> "H450").
+-- La recherche s'arrête au `%%` : un H dans les paroles n'est pas un renvoi.
+-- Aucune résolution ici : le code est renvoyé tel quel à l'appelant, qui
+-- interroge `invitatorium_indication` puis décide du ton.
+indication_of = (gabc) ->
+  source = tostring(gabc or "")
+  header = (source\match "^(.-)%%") or source
+  for line in header\gmatch "[^\n]+"
+    commentary = line\match "^%s*[Cc]ommentary%s*:%s*(.-)%s*$"
+    continue unless commentary
+    code = commentary\match "%f[%w][HhWw]%s*%d+"
+    continue unless code
+    return (code\gsub "%s", "")\upper!
+
+gabc_tones.indication_of = indication_of
+
 return gabc_tones

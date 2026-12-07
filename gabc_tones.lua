@@ -753,4 +753,32 @@ fixed = function(key)
   return entry.gabc, entry.id, entry.page
 end
 gabc_tones.fixed = fixed
+local indication_of
+indication_of = function(gabc)
+  local source = tostring(gabc or "")
+  local header = (source:match("^(.-)%%")) or source
+  for line in header:gmatch("[^\n]+") do
+    local _continue_0 = false
+    repeat
+      do
+        local commentary = line:match("^%s*[Cc]ommentary%s*:%s*(.-)%s*$")
+        if not (commentary) then
+          _continue_0 = true
+          break
+        end
+        local code = commentary:match("%f[%w][HhWw]%s*%d+")
+        if not (code) then
+          _continue_0 = true
+          break
+        end
+        return (code:gsub("%s", "")):upper()
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+end
+gabc_tones.indication_of = indication_of
 return gabc_tones
