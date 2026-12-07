@@ -450,16 +450,10 @@ M.set_sizes = (note, text, nabc) ->
   M.nabc_scale = nabc if nabc
 
 -- Couleur des lignes de portée (et des lignes supplémentaires) ; nil garde
--- le noir du contexte exsurge. Les neumes, clés et textes restent noirs.
+-- le noir du contexte exsurge. Les neumes et les clés restent noirs ; les
+-- accents rouges (rubriques, astérisques, annotation) suivent cette couleur.
 M.set_staff_line_color = (color) ->
   M.staff_line_color = color
-
--- Le noir est déjà le défaut d'exsurge : ne pas le transmettre laisse le SVG
--- identique à celui produit avant l'option.
-staff_color_opt = (color) ->
-  return nil unless color
-  return nil if color == "#000" or color == "#000000"
-  color
 
 -- Force les tailles de base (dp) au lieu de les déduire de l'écran : utilisé
 -- par test/perf.lua pour reproduire un écran donné sans charger Device.
@@ -509,9 +503,18 @@ render = (source, w, render_opts) ->
     nabc_scale: M.nabc_scale
     path: M.path
   }
-  -- L'option de rendu prime sur le réglage mémorisé par le visualiseur.
-  staff_color = staff_color_opt(render_opts.staff_line_color or M.staff_line_color)
+  -- L'option de rendu prime sur le réglage mémorisé par le visualiseur. Le
+  -- noir est transmis aussi : les lignes gardent leur défaut, mais
+  -- l'annotation s'aligne sur la couleur demandée.
+  staff_color = render_opts.staff_line_color or M.staff_line_color
   opts.staff_line_color = staff_color if staff_color
+  -- Coupures de syllabe (exsurge) : par défaut unisson insécable et
+  -- 10/4/4 notes ; ces réglages optionnels rétablissent l'ancien comportement
+  -- ou changent les seuils.
+  opts.unisonBreakBehavior = render_opts.unison_break_behavior if render_opts.unison_break_behavior
+  opts.unbreakableSyllableNotes = render_opts.unbreakable_syllable_notes if render_opts.unbreakable_syllable_notes != nil
+  opts.unbreakableInitialNotes = render_opts.unbreakable_initial_notes if render_opts.unbreakable_initial_notes != nil
+  opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes if render_opts.unbreakable_final_notes != nil
   -- Lettrine : initial-style 0 la supprime, 1/2 fixent sa hauteur en lignes.
   style = initial_style source
   opts.useDropCap = style != 0

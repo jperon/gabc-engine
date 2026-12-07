@@ -370,6 +370,9 @@ ChantContext = oop.extend nil, {
 
     self.textStyles = {}
     self.textColor = "#000"
+    -- Couleur de l'annotation au-dessus de la lettrine quand elle suit les
+    -- lignes de portée ; nil garde le noir du style de texte.
+    self.annotationColor = nil
     self\setFont "'Palatino Linotype', 'Book Antiqua', Palatino, serif", 16
 
     self.rubricColor = "#d00"
@@ -474,6 +477,10 @@ ChantContext = oop.extend nil, {
     self.condensingTolerance = 0.3
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
+    self.unisonBreakBehavior = "unbreakable"
+    self.unbreakableSyllableNotes = 10
+    self.unbreakableInitialNotes = 4
+    self.unbreakableFinalNotes = 4
     self.finalHyphenDemerits = 0
     self.autoColor = true
     self.useExtraTextOnly = true
@@ -534,6 +541,14 @@ ChantContext = oop.extend nil, {
     put self.specialCharProperties, "fill", color
     put self.fontStyleDictionary.c, "fill", color
     self\clearTextCache!
+
+  -- Aligne les accents rouges sur la couleur des lignes de portée : rubriques
+  -- <c> (et caractères spéciaux), astérisques de chœur, annotation du mode.
+  -- Une seule source, la couleur passée par render_svg.
+  setAccentColor: (self, color) ->
+    self\setRubricColor color
+    put self.asteriskProperties, "fill", color
+    self.annotationColor = color
 
   -- Exsurge.Drawing.ts:1792
   clearTextCache: (self) ->
@@ -2484,6 +2499,9 @@ TextLeftRight = oop.extend TitleTextElement, {
 
 -- Drawing.ts:5547
 Annotation = oop.extend TextElement, {
+  -- L'annotation du mode suit la couleur des lignes de portée quand elle est
+  -- imposée. La couleur va sur chaque span : MuPDF ne lit pas le style du
+  -- <text> extérieur, seulement celui des tspans.
   init: (self, ctxt, text, elementIndex) ->
     TextElement.init self, ctxt, (ctxt.textStyles.annotation.prefix or "") .. text,
       ((c) -> c.textStyles.annotation.font), ((c) -> c.textStyles.annotation.size),
@@ -2491,6 +2509,11 @@ Annotation = oop.extend TextElement, {
     self.elementIndex = elementIndex if type(elementIndex) == "number"
     self.padding = ctxt.staffInterval * ctxt.textStyles.annotation.padding
     self.dominantBaseline = "hanging"
+    if ctxt.annotationColor
+      for span in *self.spans
+        span.propertyArray[#span.propertyArray + 1] = A "fill", ctxt.annotationColor
+      -- Les métriques ont déjà mis les propriétés en cache : invalider.
+      ctxt\clearTextCache!
   letterBounds: (self, ctxt) ->
     strategy = ctxt.textMeasuringStrategy
     if strategy == TextMeasuringStrategy.OpenTypeJS

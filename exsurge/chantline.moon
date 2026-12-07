@@ -50,6 +50,99 @@ isTextOnlyBeforeDivider = (notations, index) ->
     k += 1
   false
 
+-- Extension locale (hors exsurge amont, gregorio#1504) : une coupure de ligne
+-- est-elle interdite entre notations[index] et notations[index + 1] ?
+-- Un espace explicite du GABC se termine par « / », un blanc ou « /[n] ».
+breakableSpaceRegex = R.compile [==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], ""
+
+-- Dernier espace neumatique de la source GABC, ou nil : blanc, /, //, /[n].
+trailingSpace = (source) ->
+  return nil unless source and source != ""
+  m = source\match "(/%[%-?[%d%.]+%])$"
+  return m if m
+  source\match "([/ ]+)$"
+
+-- Un espace précédé de « ! » est une colle (en GABC, « ! » devant un espace le
+-- rend insécable) : ce n'est pas un point de coupure. `allowBreak` vient du
+-- parseur (allowLineBreakBeforeNext) : /0, /! et /[n<=0] ne coupent pas non
+-- plus.
+isExplicitBreak = (source, allowBreak) ->
+  space = trailingSpace source
+  return false unless space and allowBreak
+  before = #source - #space
+  not (before > 0 and source\sub(before, before) == "!")
+
+-- Comptes de notes par syllabe (les groupes entre parenthèses du GABC) :
+-- notesInSyllable[k] = total de la syllabe de la notation k,
+-- notesBeforeInSyllable[k] = notes avant k dans cette syllabe,
+-- syllablesFrom / notesFrom = reste du score depuis k (dernière ligne).
+-- Porté de LineBreaking.ts:1043 pour être partagé par les deux découpeurs.
+noteCounts = (score) ->
+  unless score.noteCounts
+    notations = score.notations
+    n = #notations
+    counts = {
+      notesInSyllable: {}
+      notesBeforeInSyllable: {}
+      syllablesFrom: {}
+      notesFrom: {}
+    }
+    for k = 0, n
+      counts.syllablesFrom[k + 1] = 0
+      counts.notesFrom[k + 1] = 0
+    syllableStart = 0
+    notes = 0
+    endSyllable = (ending) ->
+      for k = syllableStart, ending - 1
+        counts.notesInSyllable[k + 1] = notes
+    for k = 0, n - 1
+      notation = notations[k + 1]
+      if notation.firstOfParentheses and k > 0
+        endSyllable k
+        syllableStart = k
+        notes = 0
+      counts.notesBeforeInSyllable[k + 1] = notes
+      notes += #notation.notes if notation.isNeume and notation.notes
+    endSyllable n
+    for k = n - 1, 0, -1
+      notation = notations[k + 1]
+      counts.syllablesFrom[k + 1] = counts.syllablesFrom[k + 2] + (if notation\hasLyrics! then 1 else 0)
+      counts.notesFrom[k + 1] = counts.notesFrom[k + 2] + #(notation.notes or {})
+    score.noteCounts = counts
+  score.noteCounts
+
+isUnbreakableBefore = (ctxt, score, index) ->
+  notations = score.notations
+  prev = notations[index]
+  next = notations[index + 1]
+  return false unless prev and next
+  -- \gresetunbreakablesyllablenotes : une syllabe courte reste entière et,
+  -- sinon, les N premières et N dernières notes restent ensemble. Mêmes
+  -- exclusions que le port amont (clé suivante, barre précédente, début de
+  -- la syllabe suivante) ; une barre suivante est une coupure à elle seule.
+  unless next.isClef or next.isDivider or prev.isDivider or next.firstOfParentheses
+    counts = noteCounts score
+    notes = counts.notesInSyllable[index + 1]
+    before = counts.notesBeforeInSyllable[index + 1]
+    if notes < ctxt.unbreakableSyllableNotes or
+        before < ctxt.unbreakableInitialNotes or
+        notes - before < ctxt.unbreakableFinalNotes
+      return true
+  -- Unisson (pressus) : deux notes consécutives de même hauteur dans une même
+  -- syllabe ne se coupent pas. Un espace neumatique explicite (/, //, blanc,
+  -- /[n>0]) reste un point de coupure permis, sauf précédé de « ! » ( !/ ,
+  -- !// ). L'ictus ne change pas la hauteur : hgg'f reste insécable. Les
+  -- strophæ suivent la même règle : sécables seulement avec un espace.
+  return false if ctxt.unisonBreakBehavior == "breakable"
+  lastNote = prev.notes and prev.notes[#prev.notes]
+  firstNote = next.notes and next.notes[1]
+  return false unless lastNote and firstNote
+  return false unless prev.mapping and prev.mapping == next.mapping
+  return false unless lastNote.staffPosition == firstNote.staffPosition
+  explicitSpace = isExplicitBreak lastNote.sourceGabc or "",
+    prev.allowLineBreakBeforeNext != false
+  not explicitSpace
+
 -- ChantLine.ts:106
 goesBelowLyrics = (ctxt, notations, index, startIndex) ->
   lyrics = notations[index + 1].lyrics
@@ -663,7 +756,8 @@ ChantLine = oop.extend ChantLayoutElement, {
           LyricArray.mergeIn overflow.lyrics, curr.lyrics if curr\hasLyrics!
           overflow.right = self\reachOf curr
         while self.plannedEnd != i and self.numNotationsOnLine > 1 and
-            (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i))
+            (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i)) and
+            not isUnbreakableBefore(ctxt, self.score, i - 1)
           i -= 1
           curr = notations[i + 1]
           self.numNotationsOnLine -= 1
@@ -706,8 +800,11 @@ ChantLine = oop.extend ChantLayoutElement, {
             continue
           if cne.keepWithNext == true
             if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and
+                not isUnbreakableBefore(ctxt, self.score, j + 1) and
                 (not self\keepsInArea(j) or self\isOverlongArea(ctxt, j, overflow))
               self.maxNumNotationsOnLine = self.numNotationsOnLine
+            self.numNotationsOnLine -= 1
+          elseif isUnbreakableBefore ctxt, self.score, j + 1
             self.numNotationsOnLine -= 1
           elseif self\keepsInArea j
             breakInArea = self.numNotationsOnLine if breakInArea == nil
@@ -1731,4 +1828,5 @@ return {
   :ChantLine, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
   :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore
   :copyBeginningLyrics, :resetNotation, :hasBackspace, :shrinkConnector, :sumCondensable
+  :breakableSpaceRegex, :isUnbreakableBefore, :noteCounts
 }

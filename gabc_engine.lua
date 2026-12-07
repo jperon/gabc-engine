@@ -612,16 +612,6 @@ end
 M.set_staff_line_color = function(color)
   M.staff_line_color = color
 end
-local staff_color_opt
-staff_color_opt = function(color)
-  if not (color) then
-    return nil
-  end
-  if color == "#000" or color == "#000000" then
-    return nil
-  end
-  return color
-end
 M.set_base_sizes = function(staff, text)
   M.base_staff = staff
   M.base_text = text
@@ -663,9 +653,21 @@ render = function(source, w, render_opts)
     nabc_scale = M.nabc_scale,
     path = M.path
   }
-  local staff_color = staff_color_opt(render_opts.staff_line_color or M.staff_line_color)
+  local staff_color = render_opts.staff_line_color or M.staff_line_color
   if staff_color then
     opts.staff_line_color = staff_color
+  end
+  if render_opts.unison_break_behavior then
+    opts.unisonBreakBehavior = render_opts.unison_break_behavior
+  end
+  if render_opts.unbreakable_syllable_notes ~= nil then
+    opts.unbreakableSyllableNotes = render_opts.unbreakable_syllable_notes
+  end
+  if render_opts.unbreakable_initial_notes ~= nil then
+    opts.unbreakableInitialNotes = render_opts.unbreakable_initial_notes
+  end
+  if render_opts.unbreakable_final_notes ~= nil then
+    opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes
   end
   local style = initial_style(source)
   opts.useDropCap = style ~= 0

@@ -61,6 +61,111 @@ isTextOnlyBeforeDivider = function(notations, index)
   end
   return false
 end
+local breakableSpaceRegex = R.compile([==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], "")
+local trailingSpace
+trailingSpace = function(source)
+  if not (source and source ~= "") then
+    return nil
+  end
+  local m = source:match("(/%[%-?[%d%.]+%])$")
+  if m then
+    return m
+  end
+  return source:match("([/ ]+)$")
+end
+local isExplicitBreak
+isExplicitBreak = function(source, allowBreak)
+  local space = trailingSpace(source)
+  if not (space and allowBreak) then
+    return false
+  end
+  local before = #source - #space
+  return not (before > 0 and source:sub(before, before) == "!")
+end
+local noteCounts
+noteCounts = function(score)
+  if not (score.noteCounts) then
+    local notations = score.notations
+    local n = #notations
+    local counts = {
+      notesInSyllable = { },
+      notesBeforeInSyllable = { },
+      syllablesFrom = { },
+      notesFrom = { }
+    }
+    for k = 0, n do
+      counts.syllablesFrom[k + 1] = 0
+      counts.notesFrom[k + 1] = 0
+    end
+    local syllableStart = 0
+    local notes = 0
+    local endSyllable
+    endSyllable = function(ending)
+      for k = syllableStart, ending - 1 do
+        counts.notesInSyllable[k + 1] = notes
+      end
+    end
+    for k = 0, n - 1 do
+      local notation = notations[k + 1]
+      if notation.firstOfParentheses and k > 0 then
+        endSyllable(k)
+        syllableStart = k
+        notes = 0
+      end
+      counts.notesBeforeInSyllable[k + 1] = notes
+      if notation.isNeume and notation.notes then
+        notes = notes + #notation.notes
+      end
+    end
+    endSyllable(n)
+    for k = n - 1, 0, -1 do
+      local notation = notations[k + 1]
+      counts.syllablesFrom[k + 1] = counts.syllablesFrom[k + 2] + ((function()
+        if notation:hasLyrics() then
+          return 1
+        else
+          return 0
+        end
+      end)())
+      counts.notesFrom[k + 1] = counts.notesFrom[k + 2] + #(notation.notes or { })
+    end
+    score.noteCounts = counts
+  end
+  return score.noteCounts
+end
+local isUnbreakableBefore
+isUnbreakableBefore = function(ctxt, score, index)
+  local notations = score.notations
+  local prev = notations[index]
+  local next = notations[index + 1]
+  if not (prev and next) then
+    return false
+  end
+  if not (next.isClef or next.isDivider or prev.isDivider or next.firstOfParentheses) then
+    local counts = noteCounts(score)
+    local notes = counts.notesInSyllable[index + 1]
+    local before = counts.notesBeforeInSyllable[index + 1]
+    if notes < ctxt.unbreakableSyllableNotes or before < ctxt.unbreakableInitialNotes or notes - before < ctxt.unbreakableFinalNotes then
+      return true
+    end
+  end
+  if ctxt.unisonBreakBehavior == "breakable" then
+    return false
+  end
+  local lastNote = prev.notes and prev.notes[#prev.notes]
+  local firstNote = next.notes and next.notes[1]
+  if not (lastNote and firstNote) then
+    return false
+  end
+  if not (prev.mapping and prev.mapping == next.mapping) then
+    return false
+  end
+  if not (lastNote.staffPosition == firstNote.staffPosition) then
+    return false
+  end
+  local explicitSpace = isExplicitBreak(lastNote.sourceGabc or "", prev.allowLineBreakBeforeNext ~= false)
+  return not explicitSpace
+end
 local goesBelowLyrics
 goesBelowLyrics = function(ctxt, notations, index, startIndex)
   local lyrics = notations[index + 1].lyrics
@@ -968,7 +1073,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             end
             overflow.right = self:reachOf(curr)
           end
-          while self.plannedEnd ~= i and self.numNotationsOnLine > 1 and (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i)) do
+          while self.plannedEnd ~= i and self.numNotationsOnLine > 1 and (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i)) and not isUnbreakableBefore(ctxt, self.score, i - 1) do
             i = i - 1
             curr = notations[i + 1]
             self.numNotationsOnLine = self.numNotationsOnLine - 1
@@ -1040,9 +1145,11 @@ local ChantLine = oop.extend(ChantLayoutElement, {
                 break
               end
               if cne.keepWithNext == true then
-                if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and (not self:keepsInArea(j) or self:isOverlongArea(ctxt, j, overflow)) then
+                if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and not isUnbreakableBefore(ctxt, self.score, j + 1) and (not self:keepsInArea(j) or self:isOverlongArea(ctxt, j, overflow)) then
                   self.maxNumNotationsOnLine = self.numNotationsOnLine
                 end
+                self.numNotationsOnLine = self.numNotationsOnLine - 1
+              elseif isUnbreakableBefore(ctxt, self.score, j + 1) then
                 self.numNotationsOnLine = self.numNotationsOnLine - 1
               elseif self:keepsInArea(j) then
                 if breakInArea == nil then
@@ -2740,5 +2847,8 @@ return {
   resetNotation = resetNotation,
   hasBackspace = hasBackspace,
   shrinkConnector = shrinkConnector,
-  sumCondensable = sumCondensable
+  sumCondensable = sumCondensable,
+  breakableSpaceRegex = breakableSpaceRegex,
+  isUnbreakableBefore = isUnbreakableBefore,
+  noteCounts = noteCounts
 }

@@ -31,9 +31,18 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcAlignment = opts.nabcAlignment if opts.nabcAlignment != nil
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
-  -- Couleur des lignes de portée et des lignes supplémentaires uniquement :
-  -- neumes, clés et texte gardent neumeLineColor / les styles de texte.
-  ctxt.staffLineColor = opts.staff_line_color if opts.staff_line_color
+  ctxt.unisonBreakBehavior = opts.unisonBreakBehavior if opts.unisonBreakBehavior != nil
+  ctxt.unbreakableSyllableNotes = opts.unbreakableSyllableNotes if opts.unbreakableSyllableNotes != nil
+  ctxt.unbreakableInitialNotes = opts.unbreakableInitialNotes if opts.unbreakableInitialNotes != nil
+  ctxt.unbreakableFinalNotes = opts.unbreakableFinalNotes if opts.unbreakableFinalNotes != nil
+  -- Couleur des lignes de portée et des lignes supplémentaires : source
+  -- unique des accents rouges (rubriques <c>, astérisques de chœur,
+  -- annotation du mode). Le noir, défaut du contexte, n'est pas réécrit sur
+  -- les lignes mais noircit les accents ; sans option, rien ne change.
+  if opts.staff_line_color
+    color = opts.staff_line_color
+    ctxt.staffLineColor = color if color != "#000" and color != "#000000"
+    ctxt\setAccentColor color
   ctxt.dropCapLines = opts.dropCapLines if opts.dropCapLines != nil
   ctxt.modeNumberSystem = opts.mode_number_system if opts.mode_number_system
   ctxt.translationCentering = opts.translationCentering if opts.translationCentering != nil
@@ -69,6 +78,10 @@ line_extents = (score) ->
 --   nabc_scale      facteur du réglage « neumes NABC » (défaut 1)
 --   nabcFont        police NABC (« gregall », « gresgmodern », « grelaon »)
 --   lineBreaking    « optimal » pour les sauts choisis sur tout le score
+--   unisonBreakBehavior  « breakable » rétablit l'ancien comportement (couper
+--                   entre deux notes de même hauteur) ; défaut : insécable
+--   unbreakableSyllableNotes / unbreakableInitialNotes / unbreakableFinalNotes
+--                   seuils de \gresetunbreakablesyllablenotes (défauts 10/4/4)
 --   useDropCap, width, relayoutWidths et les réglages de contexte du corpus
 --   annotation      texte (ou liste de deux textes) au-dessus de la lettrine
 --   mode            mode à écrire au-dessus de la lettrine si annotation est absent
