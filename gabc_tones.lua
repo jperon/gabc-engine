@@ -50,15 +50,15 @@ local TONES = {
     terminations = {
       D = {
         notes = "hr g f 'gh gr gvFED.",
-        source = "jgabc 1.D ; GregoBase 18352 alt d ; LU p. 113"
+        source = "jgabc 1.D ; GregoBase 18352 alt d3 (même mélodie) ; LU p. 113"
       },
       ["D-"] = {
         notes = "hr g f 'g gr gvFED.",
-        source = "jgabc 1.D- ; GregoBase 18352 alt d"
+        source = "jgabc 1.D- ; GregoBase 18352 alt d2 ; LU p. 113"
       },
       D2 = {
         notes = "hr g f gr 'gf d.",
-        source = "jgabc 1.D2 ; GregoBase 18352 alt d2 ; LU p. 113"
+        source = "jgabc 1.D2 ; aucun d dans 18352 (cadence dactylique du LU) ; LU p. 113"
       },
       f = {
         notes = "hr g f 'gh gr gf..",
@@ -73,7 +73,7 @@ local TONES = {
         source = "jgabc 1.g2 ; GregoBase 18352 alt g2 ; LU p. 113"
       },
       g3 = {
-        notes = "hr g f 'g gr g.",
+        notes = "hr g f 'h gr g.",
         source = "jgabc 1.g3 ; GregoBase 18352 alt g3"
       },
       a = {

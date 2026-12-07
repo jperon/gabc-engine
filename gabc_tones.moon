@@ -66,13 +66,15 @@ TONES =
         term_cad: { accents: 1, prep: 2, after: 0 }
         final: "D"
         terminations:
-            D: notes: "hr g f 'gh gr gvFED.", source: "jgabc 1.D ; GregoBase 18352 alt d ; LU p. 113"
-            "D-": notes: "hr g f 'g gr gvFED.", source: "jgabc 1.D- ; GregoBase 18352 alt d"
-            D2: notes: "hr g f gr 'gf d.", source: "jgabc 1.D2 ; GregoBase 18352 alt d2 ; LU p. 113"
+            -- Noms du LU (D, D-, D2) et alt GregoBase de 18352 : D = d3,
+            -- D- = d2 ; D2 (cadence dactylique) n'a pas de d correspondant.
+            D: notes: "hr g f 'gh gr gvFED.", source: "jgabc 1.D ; GregoBase 18352 alt d3 (même mélodie) ; LU p. 113"
+            "D-": notes: "hr g f 'g gr gvFED.", source: "jgabc 1.D- ; GregoBase 18352 alt d2 ; LU p. 113"
+            D2: notes: "hr g f gr 'gf d.", source: "jgabc 1.D2 ; aucun d dans 18352 (cadence dactylique du LU) ; LU p. 113"
             f: notes: "hr g f 'gh gr gf..", source: "jgabc 1.f ; GregoBase 18352 alt f ; LU p. 113"
             g: notes: "hr g f 'gh gr g.", source: "jgabc 1.g ; GregoBase 18352 alt g ; LU p. 113"
             g2: notes: "hr g f 'g gr ghg.", source: "jgabc 1.g2 ; GregoBase 18352 alt g2 ; LU p. 113"
-            g3: notes: "hr g f 'g gr g.", source: "jgabc 1.g3 ; GregoBase 18352 alt g3"
+            g3: notes: "hr g f 'h gr g.", source: "jgabc 1.g3 ; GregoBase 18352 alt g3"
             a: notes: "hr g f 'g hr h.", source: "jgabc 1.a ; GregoBase 18352 alt a"
             a2: notes: "hr g f 'g gr gh..", source: "jgabc 1.a2 ; GregoBase 18352 alt a2"
             a3: notes: "hr g f 'gh gr gh..", source: "jgabc 1.a3 ; GregoBase 18352 alt a3"

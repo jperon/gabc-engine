@@ -61,6 +61,23 @@ for _, key in ipairs(keys) do
 end
 check(tones.TONES["8"].terminations.e ~= nil, "8e présent (antienne 14194)")
 check(tones.TONES["8"].terminations.e.source:find("14194") ~= nil, "8e cité avec l'antienne 14194")
+-- Ton 1 : étiquettes du LU (D, D-, D2) et alt GregoBase de 18352 (d3, d2,
+-- aucun d), et g3. Les formules GregoBase incluent la syllabe de récitation
+-- initiale : la terminaison de la table en est le suffixe.
+local D3_SOURCE = "hhgfghggfed"
+local D2_SOURCE = "hhgfgggfed"
+check(D3_SOURCE:sub(-#note_letters(tones.TONES["1"].terminations.D.notes)) ==
+        note_letters(tones.TONES["1"].terminations.D.notes),
+    "ton 1 : D = 18352 d3")
+check(D2_SOURCE:sub(-#note_letters(tones.TONES["1"].terminations["D-"].notes)) ==
+        note_letters(tones.TONES["1"].terminations["D-"].notes),
+    "ton 1 : D- = 18352 d2")
+check(tones.TONES["1"].terminations.D.source:find("d3") ~= nil,
+    "ton 1 : D cite d3")
+check(tones.TONES["1"].terminations["D-"].source:find("d2") ~= nil,
+    "ton 1 : D- cite d2")
+check("hgfhgg" == note_letters(tones.TONES["1"].terminations.g3.notes),
+    "ton 1 : g3 = 18352 g3 h g f h g g")
 -- Ton 3 : forme romaine par défaut (dominante do, clef c4, intonation
 -- sol-la-do, LU p. 114) et variante monastique nommée (dominante si).
 check(tones.TONES["3"].clef == "c4" and tones.TONES["3"].tenor == "j",
