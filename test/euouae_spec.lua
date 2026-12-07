@@ -57,6 +57,17 @@ check(tones.TONES["4alt"].terminations.A.source:find("LU p%. 115") ~= nil, "4A c
 check(tones.resolve("4A") == tones.TONES["4alt"], "4A résout sur 4alt")
 check(tones.difference_of(G7580, "4") == "A", "7580 : différence A (ton IV, autre position)")
 check(tones.difference_of(G8074, "4") == "A", "8074 : différence A (ton IV, autre position)")
+-- Formules et clefs mesurées sur la base : 2a et 8g2 suivent GregoBase
+-- (18355 alt a [d] : i h i j h f ; 18362 alt g2 : finale ghg) ; (cb3)/(cb4)
+-- sont des clefs à bémol (ids 2299, 2826).
+check(tones.difference_of("(c3) E(i) u(h) o(i) u(j) a(h) e.(f) (::)", "2") == "a",
+    "10752 : 2a (GregoBase 18355)")
+check(tones.difference_of("(c4) E(j) u(j) o(i) u(j) a(h) e.(ghg) (::)", "8") == "g2",
+    "11004 : 8g2 (GregoBase 18362)")
+check(tones.difference_of("(cb3) E(h) u(h) o(i) u(g) a(h) e.(f) (::)", "5") == "a",
+    "2299 : clef à bémol cb3")
+check(tones.difference_of("(cb4) E(h) u(h) o(f) u(gh) a(g) e.(f) (::)", "6") == "f",
+    "2826 : clef à bémol cb4")
 check(tones.difference_of(G14199, "9Z") == nil, "ton inconnu : nil")
 check(tones.difference_of("(c4) al(d)le(fe)lú(k.) (::)", "2") == nil, "sans EUOUAE : nil")
 

@@ -118,8 +118,8 @@ local TONES = {
         source = "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
       },
       a = {
-        notes = "hr g er 'ef f.",
-        source = "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; jgabc g_tones['2. monasticus'] (l. 121–125) ; annotation 2*a"
+        notes = "ir h i j 'h fr f.",
+        source = "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*a"
       },
       c = {
         notes = "i i i 'ihr h.",
@@ -388,8 +388,8 @@ local TONES = {
         source = "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
       },
       g2 = {
-        notes = "jr i j 'h gr gh..",
-        source = "GregoBase 18362 Tonus VIII, alt g2 ; jgabc g_tones['8.'].terminations['G*'] (l. 208) ; LU p. 117 ; annotation 8g2"
+        notes = "jr i j 'h gr ghg.",
+        source = "GregoBase 18362 Tonus VIII, alt g2 (finale ghg) ; LU p. 117 ; annotation 8g2"
       },
       c = {
         notes = "jr h j 'k jr j.",
@@ -597,14 +597,14 @@ end
 gabc_tones.euouae_tokens = euouae_tokens
 local euouae_clef
 euouae_clef = function(gabc)
-  for clef in (tostring(gabc or "")):gmatch("%(([cf]%d)%)") do
+  for clef in (tostring(gabc or "")):gmatch("%(([cf]b?%d)%)") do
     return clef
   end
   return nil
 end
 local height_of
 height_of = function(letter, clef)
-  local kind, line = clef:match("^([cf])(%d)$")
+  local kind, line = clef:match("^([cf])b?(%d)$")
   if not (kind) then
     return nil
   end

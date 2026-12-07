@@ -92,7 +92,7 @@ TONES =
         final: "d"
         terminations:
             d: notes: "hr g 'e fr f.", source: "jgabc 2.termination ; GregoBase 18353 alt d ; LU p. 114"
-            a: notes: "hr g er 'ef f.", source: "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; jgabc g_tones['2. monasticus'] (l. 121–125) ; annotation 2*a"
+            a: notes: "ir h i j 'h fr f.", source: "GregoBase 18355 Tonus II*, alt a [d] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*a"
             c: notes: "i i i 'ihr h.", source: "GregoBase 18354 Tonus II*, alt c [f] (Antiphonale Romanum II 2009, p. 739) ; annotation 2*c"
             "--monasticus": notes: "hr g er 'ef f.", source: "jgabc g_tones['2. monasticus'] (l. 121–125) ; GregoBase 18354/18355 Tonus II*"
     ["3"]:
@@ -225,7 +225,7 @@ TONES =
         terminations:
             G: notes: "jr i j 'h gr g.", source: "jgabc 8.G ; GregoBase 18362 alt g ; LU p. 117"
             "G*": notes: "jr i j 'h gr gh..", source: "jgabc 8.G* ; GregoBase 18362 alt g2 ; LU p. 117"
-            g2: notes: "jr i j 'h gr gh..", source: "GregoBase 18362 Tonus VIII, alt g2 ; jgabc g_tones['8.'].terminations['G*'] (l. 208) ; LU p. 117 ; annotation 8g2"
+            g2: notes: "jr i j 'h gr ghg.", source: "GregoBase 18362 Tonus VIII, alt g2 (finale ghg) ; LU p. 117 ; annotation 8g2"
             c: notes: "jr h j 'k jr j.", source: "jgabc 8.c ; LU p. 117"
             e: notes: "jr i j 'h gr e.", source: "antienne 14194 « María dixit », finale e (GregoBase 14194) ; LU p. 117, terminaison à 1 accent et 2 préparatoires ; transposition de 8.G sur la différence e — cas absent de la table de démonstration"
     ["per"]:
@@ -287,7 +287,7 @@ ALIASES =
     "in_directum": "in_dir"
     "in dir. romanus": "in_dir"
 
--- resolve exact key first because "4alt" starts with a digit
+-- Une clé exacte (`4alt`) passe avant la lecture « mode + différence ».
 resolve = (name) ->
     key = tostring name or ""
     key = ALIASES[key] or key
@@ -372,15 +372,16 @@ euouae_tokens = (gabc) ->
 
 gabc_tones.euouae_tokens = euouae_tokens
 
--- Clef du corps : première `(cN)`/`(fN)` du GABC.
+-- Clef du corps : première `(cN)`/`(fN)` du GABC (le bémol éventuel, `cb3`,
+-- ne change pas la hauteur relative des lettres).
 euouae_clef = (gabc) ->
-    for clef in (tostring gabc or "")\gmatch "%(([cf]%d)%)"
+    for clef in (tostring gabc or "")\gmatch "%(([cf]b?%d)%)"
         return clef
     nil
 
 -- Degré diatonique absolu (Do = 0) d'une lettre dans une clef.
 height_of = (letter, clef) ->
-    kind, line = clef\match "^([cf])(%d)$"
+    kind, line = clef\match "^([cf])b?(%d)$"
     return nil unless kind
     p = (letter\byte!) - ("c"\byte!)
     (if kind == "f" then 3 else 0) + p - (2 * tonumber(line) - 1)
