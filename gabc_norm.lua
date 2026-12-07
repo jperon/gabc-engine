@@ -1,5 +1,8 @@
-local sha1
-sha1 = require("ffi/sha2").sha1
+local env = require("gabc_env")
+local sha1_of
+sha1_of = function(text)
+  return (env.get()).sha1(text)
+end
 local ACCENTS = {
   ["\195\128"] = "a",
   ["\195\129"] = "a",
@@ -609,7 +612,7 @@ normalize_text = function(text)
 end
 local text_key
 text_key = function(normalized)
-  return sha1(normalized):sub(1, 16)
+  return (sha1_of(normalized)):sub(1, 16)
 end
 local M = {
   normalize_text = normalize_text,

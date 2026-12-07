@@ -1,4 +1,4 @@
-local _ = require("gettext")
+local env = require("gabc_env")
 local Exsurge = nil
 local Mupdf = nil
 local DrawContext = nil
@@ -6,9 +6,7 @@ local Gabc_font = nil
 local load_mupdf
 load_mupdf = function()
   if not (Mupdf) then
-    require("ffi/loadlib")
-    Mupdf = require("ffi/mupdf")
-    DrawContext = require("ffi/drawcontext")
+    Mupdf, DrawContext = (env.get()).load_mupdf()
   end
   return Mupdf, DrawContext
 end
@@ -412,8 +410,7 @@ with_nabc_header = function(source)
 end
 local nabc_segments
 nabc_segments = function(source)
-  local body
-  _, body = split_header(source)
+  local _, body = split_header(source)
   local segments = { }
   for group in body:gmatch("%(([^%)]*)%)") do
     local part = 0
@@ -572,30 +569,24 @@ render = function(source, w, render_opts)
   if not (render_opts) then
     render_opts = { }
   end
+  local deps = env.get()
   if not (has_note_group(source)) then
-    return nil, nil, _("GABC invalide : aucune note dans le GABC")
+    return nil, nil, (deps.tr)("GABC invalide : aucune note dans le GABC")
   end
   local nabc_added
   source, nabc_added = with_nabc_header(source)
   if not (Exsurge) then
     Exsurge = require("exsurge.init")
   end
-  if not (Gabc_font) then
-    Gabc_font = require("gabc_font")
-  end
   local started = os.clock()
-  local font = Gabc_font.load()
+  local font = deps.load_font()
   M.font_time = os.clock() - started
   local staff_interval = M.base_staff
   local text_size = M.base_text
   if not (staff_interval) then
-    staff_interval = Gabc_font.BASE_STAFF_INTERVAL
-    text_size = Gabc_font.BASE_TEXT_SIZE
-    local ok, Device = pcall(require, "device")
-    if ok and Device and Device.screen then
-      staff_interval = Device.screen:scaleBySize(staff_interval)
-      text_size = Device.screen:scaleBySize(text_size)
-    end
+    staff_interval, text_size = deps.font_sizes()
+    staff_interval = deps.scale(staff_interval)
+    text_size = deps.scale(text_size)
   end
   started = os.clock()
   local opts = {
@@ -695,6 +686,10 @@ M.page = function(index, w, h)
   local y0, y1 = bounds[1], bounds[2]
   local piece = svg_for_page(M.svg, y0, y1)
   Mupdf, DrawContext = load_mupdf()
+  if not (Mupdf) then
+    M.last_error = tostring(DrawContext or "MuPDF absent")
+    return nil, M.last_error
+  end
   local ok, doc = pcall(Mupdf.openDocumentFromText, piece, "svg")
   if not (ok) then
     M.last_error = tostring(doc)
