@@ -442,6 +442,20 @@ resolve = function(name)
   end
   return tone
 end
+local _list_0 = {
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8"
+}
+for _index_0 = 1, #_list_0 do
+  local key = _list_0[_index_0]
+  TONES[key].solemn_source = "jgabc psalmtone.js g_tones['" .. tostring(key) .. ".'].solemn ; LU pp. 213–218 (Magnificat, The Solemn Tones) ; LU p. 113 (Benedictus et Magnificat)"
+end
 for alias, key in pairs(ALIASES) do
   if not (TONES[alias]) then
     TONES[alias] = TONES[key]

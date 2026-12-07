@@ -268,6 +268,12 @@ resolve = (name) ->
         return nil, "ton inconnu : #{tostring name}"
     tone
 
+-- La médiation solennelle est celle des cantiques évangéliques : LU pp.
+-- 213–218 (« Magnificat. The Solemn Tones », 1 à 8), avec l'intonation
+-- ornée des cantiques Benedicatus/Magnificat/Nunc dimittis, LU p. 113.
+for key in *{"1", "2", "3", "4", "5", "6", "7", "8"}
+    TONES[key].solemn_source = "jgabc psalmtone.js g_tones['#{key}.'].solemn ; LU pp. 213–218 (Magnificat, The Solemn Tones) ; LU p. 113 (Benedictus et Magnificat)"
+
 for alias, key in pairs ALIASES
     TONES[alias] = TONES[key] unless TONES[alias]
 
