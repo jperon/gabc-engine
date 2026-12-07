@@ -641,7 +641,7 @@ render = function(source, w, render_opts)
     Exsurge = require("exsurge.init")
   end
   local started = os.clock()
-  local font = deps.load_font()
+  local font = deps.load_font(render_opts.text_font)
   M.font_time = os.clock() - started
   local staff_interval = M.base_staff
   local text_size = M.base_text
@@ -688,6 +688,15 @@ render = function(source, w, render_opts)
     return nil, nil, readable_error(tostring(svg), original_source)
   end
   svg = inline_text_styles(svg, opts.font_family)
+  if render_opts.text_font and font.outline then
+    local outlined
+    ok, outlined = pcall(font.outline, svg)
+    if ok and type(outlined) == "string" then
+      svg = outlined
+    else
+      deps.log.warn("gabc: texte gravé sans la police demandée : " .. tostring(outlined))
+    end
+  end
   M.render_time = os.clock() - started
   return svg, lines, nil
 end
