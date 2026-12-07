@@ -32,7 +32,7 @@ M = {
 
   read_setting: -> nil
 
-  load_font: -> fake.load!
+  load_font: (text_font) -> fake.load!
 
   font_sizes: -> 12, 18
 

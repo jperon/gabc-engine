@@ -29,7 +29,7 @@ local M = {
   read_setting = function()
     return nil
   end,
-  load_font = function()
+  load_font = function(text_font)
     return fake.load()
   end,
   font_sizes = function()

@@ -477,7 +477,9 @@ render = (source, w, render_opts) ->
   source, nabc_added = with_nabc_header source
   Exsurge = require "exsurge.init" unless Exsurge
   started = os.clock!
-  font = deps.load_font!
+  -- La police demandée (office cum cantu) est mesurée ET dessinée par le
+  -- même fichier ; sans elle, la police que MuPDF dessine (Times/Nimbus).
+  font = deps.load_font render_opts.text_font
   M.font_time = os.clock! - started
   -- Tailles de référence en dp : KOReader les convertit avec
   -- Device.screen:scaleBySize (facteur lié à la taille de l'écran, ou au DPI
@@ -530,6 +532,17 @@ render = (source, w, render_opts) ->
   unless ok
     return nil, nil, readable_error tostring(svg), original_source
   svg = inline_text_styles svg, opts.font_family
+  -- MuPDF ne sait dessiner que les polices génériques (Times, Helvetica,
+  -- Courier) d'un SVG : quand une autre police est demandée, le texte est
+  -- converti en tracés avec la même police que la mesure. En cas d'échec,
+  -- le SVG reste tel quel (MuPDF retombe sur Times) plutôt que de perdre la
+  -- partition entière.
+  if render_opts.text_font and font.outline
+    ok, outlined = pcall font.outline, svg
+    if ok and type(outlined) == "string"
+      svg = outlined
+    else
+      deps.log.warn "gabc: texte gravé sans la police demandée : " .. tostring outlined
   M.render_time = os.clock! - started
   svg, lines, nil
 
