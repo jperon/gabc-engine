@@ -207,21 +207,21 @@ local TONES = {
         notes = "hr 'h gr g.",
         source = "jgabc 4.g ; GregoBase 18357 alt g ; LU p. 115"
       },
-      ["--alt"] = {
+      A = {
         notes = "ir h i j 'h fr f.",
-        source = "jgabc g_tones['4. alt'] (l. 161–168) ; LU p. 115, « Another position of the same tone »"
+        source = "jgabc g_tones['4. alt'].terminations['A'] (psalmtone.js l. 160–168) ; LU p. 115, « Another position of the same tone »"
       },
-      ["--alt-A*"] = {
+      ["A*"] = {
         notes = "ir h i j 'h fr fg..",
-        source = "jgabc 4.alt A* ; LU p. 115"
+        source = "jgabc g_tones['4. alt'].terminations['A*'] (psalmtone.js l. 160–168) ; LU p. 115"
       },
-      ["--alt-c"] = {
+      c = {
         notes = "ir 'i hr h.",
-        source = "jgabc 4.alt c ; LU p. 115"
+        source = "jgabc g_tones['4. alt'].terminations['c'] (psalmtone.js l. 160–168) ; LU p. 115"
       },
-      ["--alt-d"] = {
+      d = {
         notes = "ir h i j 'h ir i.",
-        source = "jgabc 4.alt d ; LU p. 115"
+        source = "jgabc g_tones['4. alt'].terminations['d'] (psalmtone.js l. 160–168) ; LU p. 115"
       }
     }
   },

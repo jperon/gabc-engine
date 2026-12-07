@@ -132,10 +132,10 @@ TONES =
         terminations:
             E: notes: "hr g h ih gr 'gf e.", source: "jgabc 4.E ; GregoBase 18357 alt e ; LU p. 115"
             g: notes: "hr 'h gr g.", source: "jgabc 4.g ; GregoBase 18357 alt g ; LU p. 115"
-            "--alt": notes: "ir h i j 'h fr f.", source: "jgabc g_tones['4. alt'] (l. 161–168) ; LU p. 115, « Another position of the same tone »"
-            "--alt-A*": notes: "ir h i j 'h fr fg..", source: "jgabc 4.alt A* ; LU p. 115"
-            "--alt-c": notes: "ir 'i hr h.", source: "jgabc 4.alt c ; LU p. 115"
-            "--alt-d": notes: "ir h i j 'h ir i.", source: "jgabc 4.alt d ; LU p. 115"
+            A: notes: "ir h i j 'h fr f.", source: "jgabc g_tones['4. alt'].terminations['A'] (psalmtone.js l. 160–168) ; LU p. 115, « Another position of the same tone »"
+            "A*": notes: "ir h i j 'h fr fg..", source: "jgabc g_tones['4. alt'].terminations['A*'] (psalmtone.js l. 160–168) ; LU p. 115"
+            c: notes: "ir 'i hr h.", source: "jgabc g_tones['4. alt'].terminations['c'] (psalmtone.js l. 160–168) ; LU p. 115"
+            d: notes: "ir h i j 'h ir i.", source: "jgabc g_tones['4. alt'].terminations['d'] (psalmtone.js l. 160–168) ; LU p. 115"
     ["5"]:
         id: 18359
         mode: 5
