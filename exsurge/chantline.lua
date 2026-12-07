@@ -955,15 +955,8 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             actualRightBoundary = math.huge
           end
         end
-        local unbreakable = i > self.notationsStartIndex and isUnbreakableBefore(ctxt, self.score, i)
-        local forceBreak = not planned and not unbreakable and not curr.isDivider and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and not (isClass(curr, TextOnly) and curr:hasLyrics() and R.test(ijStarRegex, curr.lyrics[1].text)) and lastNotationIndex - i > 1 and not prevNeume.keepWithNext and prevNeume.bounds:right() >= rightNotationBoundary
+        local forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and not (isClass(curr, TextOnly) and curr:hasLyrics() and R.test(ijStarRegex, curr.lyrics[1].text)) and lastNotationIndex - i > 1 and not prevNeume.keepWithNext and prevNeume.bounds:right() >= rightNotationBoundary
         forceBreak = forceBreak or self.plannedEnd == i or (self.extraTextOnlyIndex ~= nil and not isClass(curr, TextOnly) and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr:hasLyrics())
-        if unbreakable then
-          forceBreak = false
-        end
-        if unbreakable then
-          actualRightBoundary = math.huge
-        end
         if isClass(curr, TextOnly) and prev == prevNeume then
           lastLyricsBeforeTextOnly = { }
           local _list_0 = self.lastLyrics
@@ -1152,7 +1145,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
                 break
               end
               if cne.keepWithNext == true then
-                if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and (not self:keepsInArea(j) or self:isOverlongArea(ctxt, j, overflow)) then
+                if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and not isUnbreakableBefore(ctxt, self.score, j + 1) and (not self:keepsInArea(j) or self:isOverlongArea(ctxt, j, overflow)) then
                   self.maxNumNotationsOnLine = self.numNotationsOnLine
                 end
                 self.numNotationsOnLine = self.numNotationsOnLine - 1

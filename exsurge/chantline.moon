@@ -671,11 +671,7 @@ ChantLine = oop.extend ChantLayoutElement, {
           self.staffRight
         else
           math.huge
-      -- Extension locale : à une borne insécable (unisson, nombre de notes de
-      -- la syllabe), la notation déborde plutôt que d'être rejetée, et
-      -- forceBreak ne la sépare pas non plus.
-      unbreakable = i > self.notationsStartIndex and isUnbreakableBefore(ctxt, self.score, i)
-      forceBreak = not planned and not unbreakable and not curr.isDivider and not isClass(curr, ChantLineBreak) and
+      forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and
         not isClass(curr, Custos) and
         not (isClass(curr, TextOnly) and curr\hasLyrics! and R.test(ijStarRegex, curr.lyrics[1].text)) and
         lastNotationIndex - i > 1 and not prevNeume.keepWithNext and
@@ -683,8 +679,6 @@ ChantLine = oop.extend ChantLayoutElement, {
       forceBreak = forceBreak or self.plannedEnd == i or
         (self.extraTextOnlyIndex != nil and not isClass(curr, TextOnly) and
          not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr\hasLyrics!)
-      forceBreak = false if unbreakable
-      actualRightBoundary = math.huge if unbreakable
       if isClass(curr, TextOnly) and prev == prevNeume
         lastLyricsBeforeTextOnly = {}
         for lyric in *self.lastLyrics
@@ -806,6 +800,7 @@ ChantLine = oop.extend ChantLayoutElement, {
             continue
           if cne.keepWithNext == true
             if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and
+                not isUnbreakableBefore(ctxt, self.score, j + 1) and
                 (not self\keepsInArea(j) or self\isOverlongArea(ctxt, j, overflow))
               self.maxNumNotationsOnLine = self.numNotationsOnLine
             self.numNotationsOnLine -= 1
