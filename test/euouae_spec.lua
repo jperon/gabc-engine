@@ -1,0 +1,114 @@
+-- EUOUAE : lecture de la terminaison notée dans l'antienne, choix de la
+-- différence du ton, et placement des notes de cadence sur les rôles du
+-- pointage. Échantillons réels de gregobase-office.sqlite (GABC cité par son
+-- id GregoBase). Sources : GABC `<eu>` (euouae) ; LU pp. 112-117 ; jgabc
+-- psalmtone.js g_tones (terminaisons) et applyPsalmTone (placement).
+local tones = require "gabc_tones"
+
+local pass, total = 0, 0
+local function check(ok, label)
+    total = total + 1
+    if ok then
+        pass = pass + 1
+    else
+        io.write("FAIL " .. tostring(label) .. "\n")
+    end
+end
+
+local function tokens(gabc)
+    local t = tones.euouae_tokens(gabc)
+    return t and table.concat(t, " ") or nil
+end
+
+-- 14199, antienne du Ps. 13 du 07-12-2026 (Nocturnale Romanum 2002) :
+-- l'EUOUAE est dans <eu>, la dernière note dans le groupe de la dernière
+-- syllabe. 1896 : la note finale de « e. » suit `</eu>`. 8182 : pas de
+-- balise <eu> du tout. 3303 : un `(::)` ferme le dernier groupe, dans <eu>.
+local G14199 = [[(f3) DO(h)mi(g)nus(h) <sp>*</sp>( ) de(f) cœ(g)lo(f) pro(e)spé(g)xit(f) (,) su(f)per(e) fí(f)li(h)os(g) hó(e)mi(gh)num.(f) (::) <eu> E(h) U(h) O(h) U(g) A(ef) E.(f)  </eu> (::)]]
+local G1896 = [[(c4) MI(g)se(g')ré(h)re(gf) *() mi(gh)hi(h') Dó(g)mi(fg)ne,(g.) (;) et(h) ex(j)áu(i_[uh:l]j)di(h) o(h)ra(hg)ti(f)ó(gh)nem(h) me(g.)am.(g.) (::) <eu>E(j) u(j) o(i) u(j) a(h) e.</eu>(g.) (::)]]
+local G8182 = [[(c4)Qui(f) o(fe)pe(d)rá(f)tur(e) jus(f)tí(gh)ti(h)am,(g) <sp>*</sp>(;) re(g)qui(f)é(fe)scet(d) in(f) mon(f)te(f) sanc(fe~)to(f) tu(g)o,(d) Dó(g)mi(fe)ne.(e) (::) E(h) u(g) o(h) u(ih) a(gf) e.(e) (::)]]
+local G3303 = [[(c4) LAu(h>)da(g) Je(g)rú(f)sa(g)lem(ixh_i) Dó(g)mi(ixi)num.(h.) (::) <eu>E(h) u(h) o(ixi) u(g) a(ixi) e.(h.::)</eu>]]
+
+-- 1. Tokens : une chaîne de notes par syllabe E u o u a e, ornements retirés.
+check(tokens(G14199) == "h h h g ef f", "14199 : EUOUAE h h h g ef f")
+check(tokens(G1896) == "j j i j h g", "1896 : note finale après </eu>")
+check(tokens(G8182) == "h g h ih gf e", "8182 : EUOUAE sans balise <eu>")
+check(tokens(G3303) == "h h ii g ii h", "3303 : (::) dans le dernier groupe")
+check(tones.euouae_tokens("(c4) al(d)le(fe)lú(k.) (::)") == nil, "sans EUOUAE : nil")
+
+-- 2. Différence : la terminaison imprimée dont le contour coïncide avec la
+-- fin de l'EUOUAE (répétitions réduites, clefs indépendantes).
+check(tones.difference_of(G14199, "2") == "d", "14199 : différence d (ton II)")
+check(tones.difference_of(G1896, "8") == "G", "1896 : différence G (ton VIII)")
+check(tones.difference_of(G8182, "4") == "E", "8182 : différence E (ton IV)")
+check(tones.difference_of(G14199, "9Z") == nil, "ton inconnu : nil")
+check(tones.difference_of("(c4) al(d)le(fe)lú(k.) (::)", "2") == nil, "sans EUOUAE : nil")
+
+-- 3. Placement des notes : syllabe=notes d'un GABC gravé (balises et
+-- ponctuation retirées), pour vérifier le rôle de chaque syllabe.
+local function pairs_of(s)
+    s = s:gsub("<[^>]*>", ""):gsub("[,;:.?!]", "")
+    local out = {}
+    for text, grp in s:gmatch("([%aáéíóúýǽæœ]+)%s*%(([^)]*)%)") do
+        out[#out + 1] = text .. "=" .. grp:lower():gsub("[^a-m]", "")
+    end
+    return " " .. table.concat(out, " ") .. " "
+end
+local function has(gabc, pair)
+    return pairs_of(gabc):find(" " .. pair .. " ", 1, true) ~= nil
+end
+
+-- Le décalage signalé : Ps 14, antienne du 07-12-2026 (#8182, ton 4E).
+-- Le jeton accentué de la médiante doit tomber sur « tu » (accent) et « cu »
+-- recevoir le g de préparation, pas « ná ».
+local ps14 = assert(tones.psalm_verse(
+    "Dómine, quis habitábit in tabernáculo tuo? * aut quis requiéscet in monte sancto tuo?",
+    "4", { intone = true, difference = "E" }))
+check(has(ps14, "cu=g"), "Ps 14 : cu reçoit le g de préparation")
+check(has(ps14, "tu=i"), "Ps 14 : tu reçoit l'accent i de la médiante")
+check(has(ps14, "lo=h"), "Ps 14 : lo reçoit la préparatoire h")
+check(not has(ps14, "ná=g"), "Ps 14 : ná ne reçoit pas le g")
+check(has(ps14, "tu=gf"), "Ps 14 : tu reçoit l'accent gf de la terminaison")
+check(has(ps14, "o=e"), "Ps 14 : o reçoit la finale e")
+
+-- Trois tons, fins spondaïque (un post-tonique) et dactylique (deux).
+-- 4E spondaïque : les préparatoires te, sanc, to reçoivent g, h, ih.
+local v4s = assert(tones.psalm_verse("exáudi me, * aut quis requiéscet in monte sancto tuo?", "4", { difference = "E" }))
+check(has(v4s, "te=g") and has(v4s, "sanc=h") and has(v4s, "to=ih"),
+    "4E spondaïque : préparatoires te=g sanc=h to=ih")
+check(has(v4s, "tu=gf") and has(v4s, "o=e"), "4E spondaïque : accent tu=gf, finale o=e")
+-- 4E dactylique : « Dóminus », accent sur Dó, deux post-toniques.
+local v4d = assert(tones.psalm_verse("exáudi me, * Dóminus", "4", { difference = "E" }))
+check(has(v4d, "Dó=g") and has(v4d, "mi=gf") and has(v4d, "nus=e"),
+    "4E dactylique : Dó=g mi=gf nus=e")
+-- 8G spondaïque et dactylique.
+local v8s = assert(tones.psalm_verse("exáudi me, * sermónem", "8", { difference = "G" }))
+check(has(v8s, "mó=h") and has(v8s, "nem=g"), "8G spondaïque : mó=h nem=g")
+local v8d = assert(tones.psalm_verse("exáudi me, * Dóminus", "8", { difference = "G" }))
+check(has(v8d, "Dó=h") and has(v8d, "mi=g") and has(v8d, "nus=g"),
+    "8G dactylique : Dó=h mi=g nus=g")
+-- 1, médiante spondaïque : accent mó=g, finale nem=h.
+local v1s = assert(tones.psalm_verse("exáudi me, sermónem", "1"))
+check(has(v1s, "mó=g") and has(v1s, "nem=h"), "1 médiante spondaïque : mó=g nem=h")
+check(has(v1s, "ex=f") and has(v1s, "áu=gh"), "1 médiante : intonation ex=f áu=gh")
+
+-- 4. Fin de verset : ponctuation finale (`. ! ?` gardée, `, ; :` remplacée
+-- par `.`, point ajouté sinon) et jamais de tiret de liaison. Verset réel du
+-- Ps. 13 (office du 07-12-2026).
+local VERSE = "Dixit insípiens in corde suo: * non est Deus"
+local function ending(text)
+    local g = assert(tones.psalm_verse(text, "2", { difference = "d" }))
+    return g
+end
+check(ending(VERSE):find("us%(f%)%. %(::%)$") ~= nil, "sans ponctuation : point ajouté")
+check(ending(VERSE):find("us%([^)]*%)%-") == nil, "sans ponctuation : aucun tiret de liaison")
+check(ending(VERSE .. "."):find("us%(f%)%. %(::%)$") ~= nil, "point final conservé")
+check(ending(VERSE .. "!"):find("us%(f%)! %(::%)$") ~= nil, "point d'exclamation conservé")
+check(ending(VERSE .. "?"):find("us%(f%)%? %(::%)$") ~= nil, "interrogation conservée")
+check(ending(VERSE .. ","):find("us%(f%)%. %(::%)$") ~= nil, "virgule finale remplacée par un point")
+check(ending(VERSE .. ";"):find("us%(f%)%. %(::%)$") ~= nil, "point-virgule final remplacé par un point")
+check(ending(VERSE .. ":"):find("us%(f%)%. %(::%)$") ~= nil, "deux-points final remplacé par un point")
+check(ending(VERSE .. "-"):find("us%(f%)%. %(::%)$") ~= nil, "tiret final retiré")
+
+print(string.format("euouae_spec: %d/%d OK", pass, total))
+return assert(pass == total, tostring(total - pass) .. " échecs")

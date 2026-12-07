@@ -499,6 +499,186 @@ end
 gabc_tones.TONES = TONES
 gabc_tones.ALIASES = ALIASES
 gabc_tones.resolve = resolve
+local EUOUAE = {
+  "e",
+  "u",
+  "o",
+  "u",
+  "a",
+  "e"
+}
+local euouae_lyric
+euouae_lyric = function(s)
+  s = (tostring(s or ""):gsub("<[^>]->", ""))
+  return (s:gsub("[^%a]", "")):lower()
+end
+local euouae_group
+euouae_group = function(grp)
+  local clean = (tostring(grp or ""):gsub("%b[]", ""))
+  local letters = (clean:lower():gsub("[^a-m]", ""))
+  return letters
+end
+local euouae_tokens
+euouae_tokens = function(gabc)
+  local src = tostring(gabc or "")
+  local seq, toks, found = { }, { }, nil
+  local pos = 1
+  while true do
+    local open = src:find("(", pos, true)
+    if not (open) then
+      break
+    end
+    local close = src:find(")", open + 1, true)
+    if not (close) then
+      break
+    end
+    local lyric = euouae_lyric(src:sub(pos, open - 1))
+    if lyric ~= "" then
+      seq[#seq + 1] = lyric
+      toks[#toks + 1] = euouae_group(src:sub(open + 1, close - 1))
+      if #seq > 6 then
+        table.remove(seq, 1)
+        table.remove(toks, 1)
+      end
+      if #seq == 6 then
+        local complete = true
+        for i = 1, 6 do
+          if seq[i] ~= EUOUAE[i] then
+            complete = false
+            break
+          end
+        end
+        if complete then
+          found = { }
+          for _index_0 = 1, #toks do
+            local t = toks[_index_0]
+            found[#found + 1] = t
+          end
+        end
+      end
+    end
+    pos = close + 1
+  end
+  return found
+end
+gabc_tones.euouae_tokens = euouae_tokens
+local euouae_clef
+euouae_clef = function(gabc)
+  for clef in (tostring(gabc or "")):gmatch("%(([cf]%d)%)") do
+    return clef
+  end
+  return nil
+end
+local height_of
+height_of = function(letter, clef)
+  local kind, line = clef:match("^([cf])(%d)$")
+  if not (kind) then
+    return nil
+  end
+  local p = (letter:byte()) - (("c"):byte())
+  return ((function()
+    if kind == "f" then
+      return 3
+    else
+      return 0
+    end
+  end)()) + p - (2 * tonumber(line) - 1)
+end
+local flat_euouae
+flat_euouae = function(tokens)
+  return table.concat(tokens, "")
+end
+local squeeze
+squeeze = function(notes)
+  local out = { }
+  for c in (tostring(notes)):gmatch("[a-m]") do
+    if #out == 0 or out[#out] ~= c then
+      out[#out + 1] = c
+    end
+  end
+  return table.concat(out)
+end
+local contour
+contour = function(notes, clef)
+  local hs = { }
+  for c in (tostring(notes)):gmatch("[a-m]") do
+    hs[#hs + 1] = height_of(c, clef)
+  end
+  local out = { }
+  for i = 2, #hs do
+    if hs[i] ~= nil and hs[i - 1] ~= nil then
+      out[#out + 1] = (hs[i] - hs[i - 1]) % 7
+    end
+  end
+  return out
+end
+local difference_of
+difference_of = function(gabc, mode)
+  local tokens = euouae_tokens(gabc)
+  if not (tokens) then
+    return nil
+  end
+  local eu = flat_euouae(tokens)
+  if #eu == 0 then
+    return nil
+  end
+  local clef = euouae_clef(gabc)
+  if not (clef) then
+    return nil
+  end
+  local tone = resolve(mode)
+  if not (tone) then
+    return nil
+  end
+  local ec = squeeze(eu)
+  local eiv = contour(ec, clef)
+  local best, best_score, best_final = nil, -1, false
+  local keys
+  do
+    local _accum_0 = { }
+    local _len_0 = 1
+    for k in pairs(tone.terminations) do
+      if (k:sub(1, 2)) ~= "--" then
+        _accum_0[_len_0] = k
+        _len_0 = _len_0 + 1
+      end
+    end
+    keys = _accum_0
+  end
+  table.sort(keys)
+  for _index_0 = 1, #keys do
+    local _continue_0 = false
+    repeat
+      local key = keys[_index_0]
+      local term = tone.terminations[key]
+      local tc = squeeze(euouae_group(term.notes))
+      if #tc == 0 then
+        _continue_0 = true
+        break
+      end
+      local tiv = contour(tc, tone.clef)
+      local n = math.min(#tiv, #eiv)
+      local same = 0
+      while same < n and eiv[#eiv - same] == tiv[#tiv - same] do
+        same = same + 1
+      end
+      if not (same == #tiv) then
+        _continue_0 = true
+        break
+      end
+      local final_equal = (height_of(tc:sub(#tc), tone.clef) % 7) == (height_of(ec:sub(#ec), clef) % 7)
+      if (#tiv > best_score) or (#tiv == best_score and final_equal and not best_final) or (#tiv == best_score and final_equal == best_final and key == tone.final) then
+        best, best_score, best_final = key, #tiv, final_equal
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return best
+end
+gabc_tones.difference_of = difference_of
 local FIXED = {
   deus_festal = {
     id = 7417,
@@ -583,25 +763,77 @@ parse_verse = function(text)
 end
 gabc_tones.parse_verse = parse_verse
 local apply_cadence
-apply_cadence = function(syls, tokens, tone, first_i, last_i, drop)
-  local cad = { }
-  for i = 1, #tokens do
-    if i > (drop or 0) then
-      cad[#cad + 1] = tokens[i]
-    end
-  end
-  if #cad == 0 then
-    for i = first_i, last_i do
-      syls[i].notes = tone.tenor
-    end
-    return 
-  end
-  local best_k = math.min(#cad, last_i - first_i + 1)
+apply_cadence = function(syls, tokens, tone, first_i, last_i)
   for i = first_i, last_i do
     syls[i].notes = tone.tenor
   end
-  for j = 0, best_k - 1 do
-    syls[last_i - j].notes = cad[#cad - j].notes
+  if #tokens == 0 then
+    return 
+  end
+  local acc_tok = nil
+  for t = #tokens, 1, -1 do
+    if tokens[t].accent then
+      acc_tok = t
+      break
+    end
+  end
+  local anchor = nil
+  for i = last_i, first_i, -1 do
+    if syls[i].role == "accent" then
+      anchor = i
+      break
+    end
+  end
+  if not (acc_tok and anchor) then
+    local best_k = math.min(#tokens, last_i - first_i + 1)
+    for j = 0, best_k - 1 do
+      syls[last_i - j].notes = tokens[#tokens - j].notes
+    end
+    return 
+  end
+  syls[anchor].notes = tokens[acc_tok].notes
+  local t, i = #tokens, last_i
+  while t > acc_tok and i > anchor do
+    local tok = tokens[t]
+    syls[i].notes = tok.notes
+    if tok.open and not tok.accent then
+      while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor do
+        i = i - 1
+        syls[i].notes = tok.notes
+      end
+    end
+    i = i - 1
+    t = t - 1
+  end
+  t, i = acc_tok - 1, anchor - 1
+  if t >= 1 and tokens[t].open and not tokens[t].accent and syls[anchor].accent then
+    t = t - 1
+  end
+  while t >= 1 and i >= first_i do
+    local tok = tokens[t]
+    if tok.open and not tok.accent then
+      syls[i].notes = tok.notes
+      while (i - first_i) > (t - 1) do
+        i = i - 1
+        syls[i].notes = tok.notes
+      end
+    elseif tok.accent then
+      while i >= first_i and syls[i].role ~= "accent" do
+        i = i - 1
+      end
+      if i >= first_i then
+        syls[i].notes = tok.notes
+      end
+    else
+      while i >= first_i and syls[i].role ~= "prep" do
+        i = i - 1
+      end
+      if i >= first_i then
+        syls[i].notes = tok.notes
+      end
+    end
+    i = i - 1
+    t = t - 1
   end
 end
 local mark_roles
@@ -661,6 +893,7 @@ psalm_verse = function(text, tone_name, opts)
   if med_at == 0 then
     med_at = #syls
   end
+  mark_roles(syls, tone, med_at)
   local med_source
   if opts.solemn and tone.solemn then
     med_source = tone.solemn
@@ -693,7 +926,7 @@ psalm_verse = function(text, tone_name, opts)
   if cad_start > med_at then
     cad_start = 1
   end
-  apply_cadence(syls, med_cad, tone, cad_start, med_at, 0)
+  apply_cadence(syls, med_cad, tone, cad_start, med_at)
   local requested = (tostring(tone_name)):match("^%d+([A-Za-z0-9%*%-]+)$")
   local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
   local term = tone.terminations[diff]
@@ -701,9 +934,23 @@ psalm_verse = function(text, tone_name, opts)
     return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
   end
   if med_at < #syls then
-    apply_cadence(syls, parse_notes(term.notes), tone, med_at + 1, #syls, 0)
+    apply_cadence(syls, parse_notes(term.notes), tone, med_at + 1, #syls)
   end
-  mark_roles(syls, tone, med_at)
+  local last = syls[#syls]
+  local tail = (last.tail or ""):gsub("%-+%s*$", "")
+  local trimmed = tail:gsub("%s+$", "")
+  local final = trimmed:match("([%p]+)$")
+  if final then
+    local c = final:sub(-1)
+    if c == "," or c == ";" or c == ":" then
+      trimmed = trimmed:sub(1, #trimmed - 1) .. "."
+    elseif c ~= "." and c ~= "!" and c ~= "?" then
+      trimmed = trimmed .. "."
+    end
+  else
+    trimmed = trimmed .. "."
+  end
+  last.tail = trimmed .. " "
   local out = {
     "(" .. tostring(tone.clef) .. ")"
   }
