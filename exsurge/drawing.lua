@@ -597,6 +597,7 @@ local ChantContext = oop.extend(nil, {
     self.makeDefs = { }
     self.textStyles = { }
     self.textColor = "#000"
+    self.annotationColor = nil
     self:setFont("'Palatino Linotype', 'Book Antiqua', Palatino, serif", 16)
     self.rubricColor = "#d00"
     self.specialCharProperties = A("font-family", "'Exsurge Characters'", "fill", self.rubricColor, "class", "rubric")
@@ -776,6 +777,11 @@ local ChantContext = oop.extend(nil, {
     put(self.specialCharProperties, "fill", color)
     put(self.fontStyleDictionary.c, "fill", color)
     return self:clearTextCache()
+  end,
+  setAccentColor = function(self, color)
+    self:setRubricColor(color)
+    put(self.asteriskProperties, "fill", color)
+    self.annotationColor = color
   end,
   clearTextCache = function(self)
     self.textMetricsCache = { }
@@ -3525,6 +3531,14 @@ local Annotation = oop.extend(TextElement, {
     end
     self.padding = ctxt.staffInterval * ctxt.textStyles.annotation.padding
     self.dominantBaseline = "hanging"
+    if ctxt.annotationColor then
+      local _list_0 = self.spans
+      for _index_0 = 1, #_list_0 do
+        local span = _list_0[_index_0]
+        span.propertyArray[#span.propertyArray + 1] = A("fill", ctxt.annotationColor)
+      end
+      return ctxt:clearTextCache()
+    end
   end,
   letterBounds = function(self, ctxt)
     local strategy = ctxt.textMeasuringStrategy
