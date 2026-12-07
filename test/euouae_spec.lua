@@ -268,5 +268,37 @@ for _, key in ipairs({ "4E", "8G" }) do
     check(open_count(g) == 0, key .. " : aucune creuse sur ténor/intonation/flexe")
 end
 
+-- 8. Terminaison du psaume = terminaison de l'EUOUAE. Cas réel de l'office
+-- du 07-12-2026 (Immaculée Conception, 1res Vêpres) : antienne
+-- « Tota pulchra es María » puis Ps 109 v. 1 « Dixit Dóminus Dómino meo *
+-- Sede a dextris meis ». L'antienne est GregoBase 2922 (mode 1, clef c4,
+-- Liber Usualis 1961 p. 1320 ; même EUOUAE à l'id 9075). EUOUAE :
+-- E(h) u(h) o(g) u(f) a(g) e.(ghg). Le psaume 1g doit finir par les mêmes
+-- notes : g f g g h g (les h initiaux sont la récitation du ténor).
+local G2922 = [[(c4) TO(f')ta(f) pul(h)chra(h) es(ixi') Ma(g)rí(g)a,(f_h) *(;) et(hf~) má(g)cu(f)la(d) o(f)ri(e')gi(f)ná(gh)lis(ghg___) (,) non(fe) est(fg) in(ef~) te.(d.) (::) <eu>E(h) u(h) o(g) u(f) a(g) e.</eu>(ghg.) (::)]]
+check(tokens(G2922) == "h h g f g ghg", "2922 : EUOUAE h h g f g ghg")
+check(G2922:find("(c4)", 1, true) ~= nil, "2922 : EUOUAE en clef c4")
+check(tones.difference_of(G2922, "1") == "g", "2922 : différence g (ton I)")
+local ps109 = assert(tones.psalm_verse(
+    "Dixit Dóminus Dómino meo * Sede a dextris meis", "1",
+    { intone = true, difference = "g" }))
+check(ps109:sub(1, 4) == "(c4)", "Ps 109 : même clef c4 que l'EUOUAE")
+check(has(ps109, "dex=g") and has(ps109, "tris=f"), "Ps 109 : dex=g tris=f (préparatoires)")
+check(has(ps109, "me=ggh"), "Ps 109 : me reçoit g ouvert + gh accentué, comme l'EUOUAE")
+check(has(ps109, "is=g"), "Ps 109 : is reçoit la finale g")
+-- Note par note : la fin du verset est la fin de l'EUOUAE.
+local function notes_after(gabc, first_text)
+    local out = {}
+    local seen = false
+    for text, grp in pairs_of(gabc):gmatch("(%a+)=(%l+)") do
+        if text == first_text then seen = true end
+        if seen then out[#out + 1] = grp end
+    end
+    return table.concat(out)
+end
+local eu_flat = table.concat(tones.euouae_tokens(G2922))
+check(notes_after(ps109, "dex") == eu_flat:sub(-6),
+    "Ps 109 : fin de terminaison = fin de l'EUOUAE (" .. notes_after(ps109, "dex") .. ")")
+
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")
