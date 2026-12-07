@@ -558,13 +558,18 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     for i = first_i, last_i
         syls[i].notes = tone.tenor
     return if #tokens == 0
-    -- Une note n'est creuse (`r`) que sur une syllabe qui n'existe que par le
-    -- nombre de syllabes : répétition d'un jeton ouvert au-delà de la formule
-    -- minimale (jgabc `lastOpen`, psalmtone.js l. 821 et 941). La première
-    -- occurrence, elle, est une note obligatoire : pleine.
+    -- Une note n'est creuse (`r`) que sur une syllabe de la cadence qui
+    -- n'existe que par le nombre de syllabes : répétition d'un jeton ouvert
+    -- au-delà de la formule minimale (jgabc `lastOpen`, psalmtone.js l.
+    -- 821/941). La première occurrence et la récitation (ténor) restent
+    -- pleines.
     note_of = (tok, repeated) ->
         return tok.notes if repeated and tok.open and not tok.accent
         (tok.notes\gsub "r", "")
+    -- Syllabe de cadence : rôle marqué par mark_roles, ou après l'accent
+    -- (post-accent). Les autres sont la corde de récitation.
+    in_cadence = (i, anchor) ->
+        i > anchor or syls[i].role == "prep" or syls[i].role == "accent"
     -- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
     -- accent. jgabc cale le premier sur `lastAccentI` du second
     -- (psalmtone.js l. 792).
@@ -610,10 +615,11 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     while t >= 1 and i >= first_i
         tok = tokens[t]
         if tok.open and not tok.accent
-            syls[i].notes = note_of tok, false
-            while (i - first_i) > (t - 1)
-                i -= 1
-                syls[i].notes = note_of tok, true
+            if in_cadence i, anchor
+                syls[i].notes = note_of tok, false
+                while (i - first_i) > (t - 1) and (i - 1) >= first_i and in_cadence(i - 1, anchor)
+                    i -= 1
+                    syls[i].notes = note_of tok, true
         elseif tok.accent
             while i >= first_i and syls[i].role != "accent"
                 i -= 1

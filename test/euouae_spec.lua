@@ -226,6 +226,7 @@ local function open_count(gabc)
 end
 local function open_groups(gabc)
     local out = {}
+    gabc = gabc:gsub("<[^>]*>", "")
     for text, grp in gabc:gmatch("([%aáéíóúýǽæœ]+)%s*%(([^)]*)%)") do
         if grp:find("r") then out[#out + 1] = text .. "=" .. grp end
     end
@@ -239,25 +240,29 @@ local function raw_has(gabc, pair)
     end
     return (" " .. table.concat(out, " ") .. " "):find(" " .. pair .. " ", 1, true) ~= nil
 end
--- Spondaïque : aucune syllabe surnuméraire, aucune blanche.
+-- Spondaïque : aucune syllabe surnuméraire, aucune creuse.
 local spond = assert(tones.psalm_verse("exáudi me, * sermónem", "8", { difference = "G" }))
 check(open_count(spond) == 0, "spondaïque : aucune note creuse")
--- Dactylique (deux syllabes après l'accent) : une seule blanche, sur la
--- syllabe surnuméraire, ni sur l'accent ni sur la finale.
-local dact = assert(tones.psalm_verse("exáudi me, * dijudicábitur", "2", { difference = "d" }))
+-- Dactylique (Dóminus) : le jeton ouvert de 4g se répète sur la seule
+-- syllabe de préparation en trop, pas sur la récitation.
+local dact = assert(tones.psalm_verse("exáudi me, * et Dóminus", "4", { difference = "g" }))
 check(open_count(dact) == 1, "dactylique : une seule note creuse")
-check(open_groups(dact) == "di=hr", "dactylique : blanche sur di (surnuméraire)")
-check(raw_has(dact, "cá=e") and raw_has(dact, "tur=f"),
+check(open_groups(dact) == "et=hr", "dactylique : creuse sur et (surnuméraire)")
+check(raw_has(dact, "Dó=h") and raw_has(dact, "nus=g"),
     "dactylique : accent et finale pleins")
--- Préparation longue : le jeton ouvert se répète sur les syllabes en trop ;
--- la première occurrence (près de l'accent), la flexe et le ténor restent pleins.
-local long = assert(tones.psalm_verse(
-    "Dómine, quis habitábit in tabernáculo tuo? * aut quis requiéscet in monte sancto tuo?",
-    "4", { difference = "E" }))
-check(open_count(long) > 3, "préparation longue : plusieurs blanches")
-check(raw_has(long, "ná=h") and not raw_has(long, "ná=hr"),
-    "préparation longue : flexe obligatoire pleine")
-check(raw_has(long, "mon=h"), "préparation longue : ténor plein")
+-- Préparation longue : trois syllabes de préparation pour un seul jeton
+-- ouvert -> trois occurrences répétées, toutes creuses.
+local long = assert(tones.psalm_verse("exáudi me, * fília Dóminus", "4", { difference = "g" }))
+check(open_count(long) == 3, "préparation longue : trois creuses")
+check(open_groups(long) == "fí=hr li=hr a=hr",
+    "préparation longue : creuses sur les préparatoires")
+-- Ténor, intonation et flexe pleins : Ps 14 v. 1 en 4E et 8G n'a plus aucune
+-- creuse (les jetons ouverts y sont obligatoires ou fondus dans l'accent).
+for _, key in ipairs({ "4E", "8G" }) do
+    local g = assert(tones.psalm_verse(
+        "Dómine, quis habitábit in tabernáculo tuo? * aut quis requiéscet in monte sancto tuo?", key))
+    check(open_count(g) == 0, key .. " : aucune creuse sur ténor/intonation/flexe")
+end
 
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")
