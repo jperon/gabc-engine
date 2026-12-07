@@ -32,6 +32,9 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
   ctxt.unisonBreakBehavior = opts.unisonBreakBehavior if opts.unisonBreakBehavior != nil
+  ctxt.unbreakableSyllableNotes = opts.unbreakableSyllableNotes if opts.unbreakableSyllableNotes != nil
+  ctxt.unbreakableInitialNotes = opts.unbreakableInitialNotes if opts.unbreakableInitialNotes != nil
+  ctxt.unbreakableFinalNotes = opts.unbreakableFinalNotes if opts.unbreakableFinalNotes != nil
   -- Couleur des lignes de portée et des lignes supplémentaires uniquement :
   -- neumes, clés et texte gardent neumeLineColor / les styles de texte.
   ctxt.staffLineColor = opts.staff_line_color if opts.staff_line_color

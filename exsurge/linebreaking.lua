@@ -13,8 +13,8 @@ local S = require("exsurge.signs")
 local Custos
 Custos = S.Custos
 local CL = require("exsurge.chantline")
-local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore
-ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore
+local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts
+ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore, CL.noteCounts
 local LyricArray
 LyricArray = D.LyricArray
 local isClass
@@ -43,9 +43,6 @@ local decent = 2
 local tight = 3
 local wordStretch = 0.05 / 0.287
 local barStretch = 0.22787 / 0.287
-local unbreakableSyllableNotes = 10
-local unbreakableInitialNotes = 4
-local unbreakableFinalNotes = 4
 local lineEndSize = 8
 local endAt = 0
 local rightAt = 1
@@ -977,16 +974,6 @@ LineBreaker.isBlocked = function(self, index)
   if inArea and not self:isOverlongArea(self:areaStart(index - 1)) then
     return true
   end
-  local blocked = false
-  if not (next.isClef or prev.isDivider or next.firstOfParentheses) then
-    local counts = self:getNoteCounts()
-    local notesBefore = counts.notesBeforeInSyllable[index + 1]
-    local notes = counts.notesInSyllable[index + 1]
-    blocked = notes < unbreakableSyllableNotes or notesBefore < unbreakableInitialNotes or notes - notesBefore < unbreakableFinalNotes
-  end
-  if blocked then
-    return true
-  end
   if isUnbreakableBefore(self.ctxt, self.score, index) then
     return true
   end
@@ -1055,54 +1042,7 @@ LineBreaker.leavesTooLittleForLastLine = function(self, index)
   return counts.syllablesFrom[index + 1] < ctxt.minSyllablesLastLine and counts.notesFrom[index + 1] < ctxt.minNotesLastLine
 end
 LineBreaker.getNoteCounts = function(self)
-  if not (self.noteCounts) then
-    local notations = self.score.notations
-    local n = #notations
-    local counts = {
-      notesInSyllable = { },
-      notesBeforeInSyllable = { },
-      syllablesFrom = { },
-      notesFrom = { }
-    }
-    for k = 0, n do
-      counts.syllablesFrom[k + 1] = 0
-      counts.notesFrom[k + 1] = 0
-    end
-    local syllableStart = 0
-    local notes = 0
-    local endSyllable
-    endSyllable = function(ending)
-      for k = syllableStart, ending - 1 do
-        counts.notesInSyllable[k + 1] = notes
-      end
-    end
-    for k = 0, n - 1 do
-      local notation = notations[k + 1]
-      if notation.firstOfParentheses and k > 0 then
-        endSyllable(k)
-        syllableStart = k
-        notes = 0
-      end
-      counts.notesBeforeInSyllable[k + 1] = notes
-      if notation.isNeume and notation.notes then
-        notes = notes + #notation.notes
-      end
-    end
-    endSyllable(n)
-    for k = n - 1, 0, -1 do
-      local notation = notations[k + 1]
-      counts.syllablesFrom[k + 1] = counts.syllablesFrom[k + 2] + ((function()
-        if notation:hasLyrics() then
-          return 1
-        else
-          return 0
-        end
-      end)())
-      counts.notesFrom[k + 1] = counts.notesFrom[k + 2] + #(notation.notes or { })
-    end
-    self.noteCounts = counts
-  end
-  return self.noteCounts
+  return noteCounts(self.score)
 end
 LineBreaker.addLineEnd = function(self, ends, start, line, endIndex, shrink, reach, stretchable, penalty, ragged)
   local ctxt = self.ctxt

@@ -20,7 +20,7 @@ CL = require "exsurge.chantline"
 { :ChantLine, :allowsCustosBefore, :copyBeginningLyrics, :goesBelowLyrics
   :isClefLineBreak, :isHiddenAccidental, :isTextOnlyBeforeDivider, :resetNotation
   :startsTextOnlyLine, :startsWordWithLyrics, :breakableSpaceRegex
-  :isUnbreakableBefore } = CL
+  :isUnbreakableBefore, :noteCounts } = CL
 { :LyricArray } = D
 
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
@@ -51,9 +51,6 @@ decent = 2
 tight = 3
 wordStretch = 0.05 / 0.287
 barStretch = 0.22787 / 0.287
-unbreakableSyllableNotes = 10
-unbreakableInitialNotes = 4
-unbreakableFinalNotes = 4
 -- LineBreaking.ts:129
 lineEndSize = 8
 endAt = 0
@@ -686,14 +683,6 @@ LineBreaker.isBlocked = (self, index) ->
   inArea = self\keepsInArea index - 1
   if inArea and not self\isOverlongArea(self\areaStart index - 1)
     return true
-  blocked = false
-  unless next.isClef or prev.isDivider or next.firstOfParentheses
-    counts = self\getNoteCounts!
-    notesBefore = counts.notesBeforeInSyllable[index + 1]
-    notes = counts.notesInSyllable[index + 1]
-    blocked = notes < unbreakableSyllableNotes or notesBefore < unbreakableInitialNotes or
-      notes - notesBefore < unbreakableFinalNotes
-  return true if blocked
   return true if isUnbreakableBefore self.ctxt, self.score, index
   return "overlongArea" if inArea
   false
@@ -747,39 +736,7 @@ LineBreaker.leavesTooLittleForLastLine = (self, index) ->
     counts.notesFrom[index + 1] < ctxt.minNotesLastLine
 
 -- LineBreaking.ts:1043
-LineBreaker.getNoteCounts = (self) ->
-  unless self.noteCounts
-    notations = self.score.notations
-    n = #notations
-    counts = {
-      notesInSyllable: {}
-      notesBeforeInSyllable: {}
-      syllablesFrom: {}
-      notesFrom: {}
-    }
-    for k = 0, n
-      counts.syllablesFrom[k + 1] = 0
-      counts.notesFrom[k + 1] = 0
-    syllableStart = 0
-    notes = 0
-    endSyllable = (ending) ->
-      for k = syllableStart, ending - 1
-        counts.notesInSyllable[k + 1] = notes
-    for k = 0, n - 1
-      notation = notations[k + 1]
-      if notation.firstOfParentheses and k > 0
-        endSyllable k
-        syllableStart = k
-        notes = 0
-      counts.notesBeforeInSyllable[k + 1] = notes
-      notes += #notation.notes if notation.isNeume and notation.notes
-    endSyllable n
-    for k = n - 1, 0, -1
-      notation = notations[k + 1]
-      counts.syllablesFrom[k + 1] = counts.syllablesFrom[k + 2] + (if notation\hasLyrics! then 1 else 0)
-      counts.notesFrom[k + 1] = counts.notesFrom[k + 2] + #(notation.notes or {})
-    self.noteCounts = counts
-  self.noteCounts
+LineBreaker.getNoteCounts = (self) -> noteCounts self.score
 
 -- LineBreaking.ts:1082
 LineBreaker.addLineEnd = (self, ends, start, line, endIndex, shrink, reach, stretchable, penalty, ragged) ->

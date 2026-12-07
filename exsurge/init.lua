@@ -47,6 +47,15 @@ applyOptions = function(ctxt, opts)
   if opts.unisonBreakBehavior ~= nil then
     ctxt.unisonBreakBehavior = opts.unisonBreakBehavior
   end
+  if opts.unbreakableSyllableNotes ~= nil then
+    ctxt.unbreakableSyllableNotes = opts.unbreakableSyllableNotes
+  end
+  if opts.unbreakableInitialNotes ~= nil then
+    ctxt.unbreakableInitialNotes = opts.unbreakableInitialNotes
+  end
+  if opts.unbreakableFinalNotes ~= nil then
+    ctxt.unbreakableFinalNotes = opts.unbreakableFinalNotes
+  end
   if opts.staff_line_color then
     ctxt.staffLineColor = opts.staff_line_color
   end

@@ -62,6 +62,57 @@ isTextOnlyBeforeDivider = function(notations, index)
   return false
 end
 local breakableSpaceRegex = R.compile([==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], "")
+local noteCounts
+noteCounts = function(score)
+  if not (score.noteCounts) then
+    local notations = score.notations
+    local n = #notations
+    local counts = {
+      notesInSyllable = { },
+      notesBeforeInSyllable = { },
+      syllablesFrom = { },
+      notesFrom = { }
+    }
+    for k = 0, n do
+      counts.syllablesFrom[k + 1] = 0
+      counts.notesFrom[k + 1] = 0
+    end
+    local syllableStart = 0
+    local notes = 0
+    local endSyllable
+    endSyllable = function(ending)
+      for k = syllableStart, ending - 1 do
+        counts.notesInSyllable[k + 1] = notes
+      end
+    end
+    for k = 0, n - 1 do
+      local notation = notations[k + 1]
+      if notation.firstOfParentheses and k > 0 then
+        endSyllable(k)
+        syllableStart = k
+        notes = 0
+      end
+      counts.notesBeforeInSyllable[k + 1] = notes
+      if notation.isNeume and notation.notes then
+        notes = notes + #notation.notes
+      end
+    end
+    endSyllable(n)
+    for k = n - 1, 0, -1 do
+      local notation = notations[k + 1]
+      counts.syllablesFrom[k + 1] = counts.syllablesFrom[k + 2] + ((function()
+        if notation:hasLyrics() then
+          return 1
+        else
+          return 0
+        end
+      end)())
+      counts.notesFrom[k + 1] = counts.notesFrom[k + 2] + #(notation.notes or { })
+    end
+    score.noteCounts = counts
+  end
+  return score.noteCounts
+end
 local isUnbreakableBefore
 isUnbreakableBefore = function(ctxt, score, index)
   local notations = score.notations
@@ -69,6 +120,14 @@ isUnbreakableBefore = function(ctxt, score, index)
   local next = notations[index + 1]
   if not (prev and next) then
     return false
+  end
+  if not (next.isClef or next.isDivider or prev.isDivider or next.firstOfParentheses) then
+    local counts = noteCounts(score)
+    local notes = counts.notesInSyllable[index + 1]
+    local before = counts.notesBeforeInSyllable[index + 1]
+    if notes < ctxt.unbreakableSyllableNotes or before < ctxt.unbreakableInitialNotes or notes - before < ctxt.unbreakableFinalNotes then
+      return true
+    end
   end
   if ctxt.unisonBreakBehavior == "breakable" then
     return false
@@ -2780,5 +2839,6 @@ return {
   shrinkConnector = shrinkConnector,
   sumCondensable = sumCondensable,
   breakableSpaceRegex = breakableSpaceRegex,
-  isUnbreakableBefore = isUnbreakableBefore
+  isUnbreakableBefore = isUnbreakableBefore,
+  noteCounts = noteCounts
 }

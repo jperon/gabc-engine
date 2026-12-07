@@ -55,11 +55,62 @@ isTextOnlyBeforeDivider = (notations, index) ->
 -- Un espace explicite du GABC se termine par « / », un blanc ou « /[n] ».
 breakableSpaceRegex = R.compile [==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], ""
 
+-- Comptes de notes par syllabe (les groupes entre parenthèses du GABC) :
+-- notesInSyllable[k] = total de la syllabe de la notation k,
+-- notesBeforeInSyllable[k] = notes avant k dans cette syllabe,
+-- syllablesFrom / notesFrom = reste du score depuis k (dernière ligne).
+-- Porté de LineBreaking.ts:1043 pour être partagé par les deux découpeurs.
+noteCounts = (score) ->
+  unless score.noteCounts
+    notations = score.notations
+    n = #notations
+    counts = {
+      notesInSyllable: {}
+      notesBeforeInSyllable: {}
+      syllablesFrom: {}
+      notesFrom: {}
+    }
+    for k = 0, n
+      counts.syllablesFrom[k + 1] = 0
+      counts.notesFrom[k + 1] = 0
+    syllableStart = 0
+    notes = 0
+    endSyllable = (ending) ->
+      for k = syllableStart, ending - 1
+        counts.notesInSyllable[k + 1] = notes
+    for k = 0, n - 1
+      notation = notations[k + 1]
+      if notation.firstOfParentheses and k > 0
+        endSyllable k
+        syllableStart = k
+        notes = 0
+      counts.notesBeforeInSyllable[k + 1] = notes
+      notes += #notation.notes if notation.isNeume and notation.notes
+    endSyllable n
+    for k = n - 1, 0, -1
+      notation = notations[k + 1]
+      counts.syllablesFrom[k + 1] = counts.syllablesFrom[k + 2] + (if notation\hasLyrics! then 1 else 0)
+      counts.notesFrom[k + 1] = counts.notesFrom[k + 2] + #(notation.notes or {})
+    score.noteCounts = counts
+  score.noteCounts
+
 isUnbreakableBefore = (ctxt, score, index) ->
   notations = score.notations
   prev = notations[index]
   next = notations[index + 1]
   return false unless prev and next
+  -- \gresetunbreakablesyllablenotes : une syllabe courte reste entière et,
+  -- sinon, les N premières et N dernières notes restent ensemble. Mêmes
+  -- exclusions que le port amont (clé suivante, barre précédente, début de
+  -- la syllabe suivante) ; une barre suivante est une coupure à elle seule.
+  unless next.isClef or next.isDivider or prev.isDivider or next.firstOfParentheses
+    counts = noteCounts score
+    notes = counts.notesInSyllable[index + 1]
+    before = counts.notesBeforeInSyllable[index + 1]
+    if notes < ctxt.unbreakableSyllableNotes or
+        before < ctxt.unbreakableInitialNotes or
+        notes - before < ctxt.unbreakableFinalNotes
+      return true
   -- Unisson (pressus) : deux notes consécutives de même hauteur dans une même
   -- syllabe ne se coupent pas, sauf strophæ (distropha/tristropha) et sauf
   -- espace explicite (il prime sur \gresetunisonbreakbehavior). L'ictus ne
@@ -1765,5 +1816,5 @@ return {
   :ChantLine, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
   :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore
   :copyBeginningLyrics, :resetNotation, :hasBackspace, :shrinkConnector, :sumCondensable
-  :breakableSpaceRegex, :isUnbreakableBefore
+  :breakableSpaceRegex, :isUnbreakableBefore, :noteCounts
 }
