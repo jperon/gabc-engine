@@ -2297,12 +2297,12 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
         if secondClef then
           notation.secondClef = secondClef
         end
-        if prevNotation and js.is_callable(prevNotation.trailingSpace) and prevNotation.trailingSpace.isDefault and prevNotation.isDivider then
+        if prevNotation and js.is_callable(prevNotation.trailingSpace) and type(prevNotation.trailingSpace) == "table" and prevNotation.trailingSpace.isDefault and prevNotation.isDivider then
           prevNotation.trailingSpace = TrailingSpaceForAccidental
         end
       elseif notation.isAccidental then
         ctxt.activeClef.activeAccidental = notation
-      elseif js.is_callable(notation.trailingSpace) and notation.trailingSpace.isDefault and js.isa(notation, Signs.Custos) then
+      elseif js.is_callable(notation.trailingSpace) and type(notation.trailingSpace) == "table" and notation.trailingSpace.isDefault and js.isa(notation, Signs.Custos) then
         notation.trailingSpace = TrailingSpaceForAccidental
       elseif notation.resetsAccidentals then
         ctxt.activeClef:resetAccidentals()
@@ -3460,7 +3460,7 @@ createFusedNeumes = function(ctxt, notes, finalTrailingSpace, autoFused)
       current.trailingSpace = 0
       current.keepWithNext = true
       current.allowLineBreakBeforeNext = false
-    elseif js.is_callable(current.trailingSpace) and current.trailingSpace.isDefault then
+    elseif js.is_callable(current.trailingSpace) and type(current.trailingSpace) == "table" and current.trailingSpace.isDefault then
       current.keepWithNext = true
       if neumes[n + 1].notes[1].shape == NoteShape.Quilisma then
         current.trailingSpace = 0

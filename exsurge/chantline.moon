@@ -935,7 +935,7 @@ ChantLine.spaceNeumeBeforeSoftAccidental = (self, ctxt, index) ->
   nxt = notations[index + 3]
   if not accidental or not accidental.soft or accidental.firstOfParentheses or not nxt or
       not nxt.isNeume or nxt.firstOfParentheses or
-      not (js.is_callable(neume.trailingSpace) and neume.trailingSpace.isDefault)
+      not (js.is_callable(neume.trailingSpace) and type(neume.trailingSpace) == "table" and neume.trailingSpace.isDefault)
     return
   accidental\setHidden ctxt, not self\isSoftAccidentalVisible(index + 1)
   neume.keepWithNext = accidental.hidden
