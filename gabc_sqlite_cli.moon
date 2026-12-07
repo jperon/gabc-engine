@@ -5,6 +5,13 @@
 --
 -- L'interface est celle de ljsqlite3 : db\prepare(sql) -> stmt avec
 -- stmt\reset!, stmt\bind(...), stmt\step! (rang ou nil), stmt\close!.
+--
+-- Sortie `.mode quote` : depuis sqlite3 3.50.0, le shell échappe les
+-- caractères de contrôle en `unistr('…\u000a…')`, ce qui rend les textes
+-- faux (GABC multiligne en particulier). `-escape off` rétablit la sortie
+-- littérale ; les versions antérieures à 3.50.0 n'ont jamais échappé.
+-- Le décodage reste celui de `quote` : chaîne entre apostrophes (apostrophe
+-- doublée), nombre nu, NULL, retours à la ligne bruts dans les chaînes.
 
 shquote = (s) ->
   "'" .. (tostring s)\gsub("'", "'\\''") .. "'"
@@ -14,15 +21,30 @@ sql_quote = (value) ->
   return tostring value if type(value) == "number"
   "'" .. (tostring value)\gsub("'", "''") .. "'"
 
--- Analyse de la sortie de `.mode quote` : chaînes entre apostrophes
--- (apostrophes doublées), nombres nus et NULL. Un enregistrement peut
--- contenir des retours à la ligne (GABC) : on analyse le flux entier.
-parse_all = (out) ->
+-- `-escape` n'existe qu'à partir de 3.50.0 ; sur les versions antérieures
+-- la sortie quote est déjà littérale et l'option serait refusée.
+escape_off = nil
+
+has_escape_off = ->
+  return escape_off unless escape_off == nil
+  escape_off = false
+  pipe = io.popen "sqlite3 -escape off :memory: 'select 1' 2>/dev/null", "r"
+  if pipe
+    out = pipe\read "*a"
+    pipe\close!
+    escape_off = (out\match "^%s*1%s*$") and true or false
+  escape_off
+
+-- Analyse de `.mode quote` : chaînes entre apostrophes (apostrophes
+-- doublées), nombres nus et NULL. Un enregistrement peut contenir des
+-- retours à la ligne (GABC) : on analyse le flux entier. Une colonne NULL
+-- est un trou à sa position, sans décaler les colonnes suivantes.
+parse_quote = (out) ->
   rows = {}
   row = {}
+  column = 0
   i = 1
   n = #out
-  value = nil
   while i <= n
     c = out\sub i, i
     if c == "'"
@@ -38,30 +60,33 @@ parse_all = (out) ->
         else
           buf[#buf + 1] = out\sub i, i
           i += 1
-      value = table.concat buf
-    elseif c == "," or c == "\n" or c == "\r"
-      if value != nil
-        row[#row + 1] = value
-      value = nil
-      if c == "\n" and #row > 0
-        rows[#rows + 1] = row
-        row = {}
-      i += 1
+      column += 1
+      row[column] = table.concat buf
     else
       j = i
       while j <= n and out\sub(j, j) != "," and out\sub(j, j) != "\n" and out\sub(j, j) != "\r"
         j += 1
       token = out\sub i, j - 1
-      value = if (token\upper!) == "NULL" then nil else tonumber(token) or token
+      column += 1
+      row[column] = if (token\upper!) == "NULL" then nil else (tonumber(token) or token)
       i = j
-  if value != nil
-    row[#row + 1] = value
-  rows[#rows + 1] = row if #row > 0
+    c = out\sub i, i
+    if c == ","
+      i += 1
+    elseif c == "\n" or c == "\r"
+      i += 1
+      i += 1 if c == "\r" and out\sub(i, i) == "\n"
+      rows[#rows + 1] = row if column > 0
+      row = {}
+      column = 0
+  rows[#rows + 1] = row if column > 0
   rows
 
 open = (path) ->
+  escape = if has_escape_off! then "-escape off " else ""
   run = (sql) ->
-    cmd = "sqlite3 -readonly -noheader -cmd '.mode quote' " .. shquote(path) ..
+    cmd = "sqlite3 -readonly -noheader " .. escape ..
+      "-cmd '.mode quote' " .. shquote(path) ..
       " " .. shquote(sql)
     pipe = io.popen cmd, "r"
     return nil, "sqlite3 indisponible" unless pipe
@@ -90,7 +115,7 @@ open = (path) ->
             sql_quote args[arg_i])
           out, err = run query
           return nil, err unless out
-          rows = parse_all out
+          rows = parse_quote out
         index += 1
         rows[index]
       stmt.close = -> true

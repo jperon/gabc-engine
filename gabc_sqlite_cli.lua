@@ -12,13 +12,28 @@ sql_quote = function(value)
   end
   return "'" .. (tostring(value)):gsub("'", "''") .. "'"
 end
-local parse_all
-parse_all = function(out)
+local escape_off = nil
+local has_escape_off
+has_escape_off = function()
+  if not (escape_off == nil) then
+    return escape_off
+  end
+  escape_off = false
+  local pipe = io.popen("sqlite3 -escape off :memory: 'select 1' 2>/dev/null", "r")
+  if pipe then
+    local out = pipe:read("*a")
+    pipe:close()
+    escape_off = (out:match("^%s*1%s*$")) and true or false
+  end
+  return escape_off
+end
+local parse_quote
+parse_quote = function(out)
   local rows = { }
   local row = { }
+  local column = 0
   local i = 1
   local n = #out
-  local value = nil
   while i <= n do
     local c = out:sub(i, i)
     if c == "'" then
@@ -36,44 +51,53 @@ parse_all = function(out)
           i = i + 1
         end
       end
-      value = table.concat(buf)
-    elseif c == "," or c == "\n" or c == "\r" then
-      if value ~= nil then
-        row[#row + 1] = value
-      end
-      value = nil
-      if c == "\n" and #row > 0 then
-        rows[#rows + 1] = row
-        row = { }
-      end
-      i = i + 1
+      column = column + 1
+      row[column] = table.concat(buf)
     else
       local j = i
       while j <= n and out:sub(j, j) ~= "," and out:sub(j, j) ~= "\n" and out:sub(j, j) ~= "\r" do
         j = j + 1
       end
       local token = out:sub(i, j - 1)
+      column = column + 1
       if (token:upper()) == "NULL" then
-        value = nil
+        row[column] = nil
       else
-        value = tonumber(token) or token
+        row[column] = (tonumber(token) or token)
       end
       i = j
     end
+    c = out:sub(i, i)
+    if c == "," then
+      i = i + 1
+    elseif c == "\n" or c == "\r" then
+      i = i + 1
+      if c == "\r" and out:sub(i, i) == "\n" then
+        i = i + 1
+      end
+      if column > 0 then
+        rows[#rows + 1] = row
+      end
+      row = { }
+      column = 0
+    end
   end
-  if value ~= nil then
-    row[#row + 1] = value
-  end
-  if #row > 0 then
+  if column > 0 then
     rows[#rows + 1] = row
   end
   return rows
 end
 local open
 open = function(path)
+  local escape
+  if has_escape_off() then
+    escape = "-escape off "
+  else
+    escape = ""
+  end
   local run
   run = function(sql)
-    local cmd = "sqlite3 -readonly -noheader -cmd '.mode quote' " .. shquote(path) .. " " .. shquote(sql)
+    local cmd = "sqlite3 -readonly -noheader " .. escape .. "-cmd '.mode quote' " .. shquote(path) .. " " .. shquote(sql)
     local pipe = io.popen(cmd, "r")
     if not (pipe) then
       return nil, "sqlite3 indisponible"
@@ -111,7 +135,7 @@ open = function(path)
           if not (out) then
             return nil, err
           end
-          rows = parse_all(out)
+          rows = parse_quote(out)
         end
         index = index + 1
         return rows[index]
