@@ -137,5 +137,64 @@ for _, key in ipairs {"deus_festal", "deus_simple", "domine_labia", "adjutorium_
         "rendu gabc_engine : " .. key .. " (GregoBase " .. id .. ")")
 end
 
+-- 5. Rôles du premier verset noté : jgabc addBoldItalic émet <b>/<i> dans le
+-- GABC (psalmtone.js l. 50–52 et 1309–1331), et le texte pointé comme la
+-- gravure passent par le même calcul (gabc_tones.mark_roles).
+local styled_verse = "/:109:1:/ Dixit Dóminus Dómino meo: * Sede a dextris meis."
+local styled = assert(tones.psalm_verse(styled_verse, "8G"))
+check(styled:find("<b>me</b>(jr)o*", 1, true) ~= nil,
+    "8G : accent de la médiante en <b> (jgabc addBoldItalic)")
+check(styled:find("<i>dex</i>(j)<i>tris</i>(h)", 1, true) ~= nil,
+    "8G : préparatoires de la terminaison en <i>")
+check(styled:find("<b>me</b>(gr)is", 1, true) ~= nil,
+    "8G : accent de la terminaison en <b>")
+
+local function bare(text)
+    return (text:gsub("†", ""):gsub("[%s%p]", ""))
+end
+for _, v in ipairs(VERSES) do
+    local gabc = assert(tones.psalm_verse(v.verse, v.key))
+    local segs = assert(tones.pointed_text(v.verse, v.key))
+    local expected = {}
+    for _, seg in ipairs(segs) do
+        if seg.role then
+            expected[#expected + 1] = seg.role .. ":" .. bare(seg.text)
+        end
+    end
+    local got = {}
+    for tag, text in gabc:gmatch("<([bi])>(.-)</[bi]>") do
+        got[#got + 1] = (tag == "b" and "accent" or "prep") .. ":" .. text
+    end
+    local same = #expected == #got
+    for i = 1, math.min(#expected, #got) do
+        if expected[i] ~= got[i] then same = false end
+    end
+    check(same, v.key .. " : balises <b>/<i> aux mêmes syllabes que pointed_text")
+end
+
+local plain = styled:gsub("<b>", ""):gsub("</b>", ""):gsub("<i>", ""):gsub("</i>", "")
+local function positions(svg)
+    local out = {}
+    for x in svg:gmatch('class="ChantNotationElement [^"]*" transform="translate%(([^,]+),0%)"') do
+        out[#out + 1] = x
+    end
+    return out
+end
+local ok_p, plain_svg = pcall(engine.render, plain, 900, {})
+local ok_s, styled_svg = pcall(engine.render, styled, 900, {})
+check(ok_p and ok_s and plain_svg and styled_svg, "8G : gravure avec et sans balises")
+if ok_p and ok_s then
+    check(styled_svg:find("font%-weight:%s*bold") ~= nil,
+        "8G : <b> du GABC devient font-weight: bold dans le SVG")
+    check(styled_svg:find("font%-style:%s*italic") ~= nil,
+        "8G : <i> du GABC devient font-style: italic dans le SVG")
+    local before, after = positions(plain_svg), positions(styled_svg)
+    local same = #before == #after and #before > 0
+    for i = 1, math.min(#before, #after) do
+        if before[i] ~= after[i] then same = false end
+    end
+    check(same, "8G : les balises ne déplacent aucune note")
+end
+
 print(string.format("tones_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")

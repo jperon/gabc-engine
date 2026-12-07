@@ -367,6 +367,42 @@ apply_cadence = (syls, tokens, tone, first_i, last_i, drop) ->
     for j = 0, best_k - 1
         syls[last_i - j].notes = cad[#cad - j].notes
 
+-- Pointage des syllabes d'un verset : accents (gras) et préparatoires
+-- (italique) des deux cadences. C'est l'unique calcul des rôles, partagé par
+-- `psalm_verse` (balises <b>/<i> du GABC, comme jgabc addBoldItalic,
+-- psalmtone.js l. 1257–1352, bi_formats.gabc l. 50–52) et par `pointed_text`
+-- (segments {text, role}). jgabc applique la passe par membre de verset.
+mark_roles = (syls, tone, med_at) ->
+    med = tone.med_cad
+    term = tone.term_cad
+    first = {}
+    for i = 1, med_at
+        first[#first + 1] = syls[i]
+    second = {}
+    for i = med_at + 1, #syls
+        second[#second + 1] = syls[i]
+    -- jgabc syllabifie chaque membre séparément : la passe d'accents
+    -- implicites ne doit pas franchir la médiance. On défait celle du verset
+    -- entier avant de la refaire sur chaque tranche.
+    for s in *syls
+        if s.implicit
+            s.accent = false
+            s.implicit = false
+    latin.add_implicit_accents first
+    latin.add_implicit_accents second
+    latin.mark first, med.accents, med.prep, med.after
+    latin.mark second, term.accents, term.prep, term.after
+    syls
+
+-- Balises de style d'une syllabe, aux mêmes rôles que pointed_text :
+-- accent = gras, préparation = italique. jgabc addBoldItalic entoure le texte
+-- de la syllabe (`formatPsalmSyllable` + bi_formats.gabc, psalmtone.js
+-- l. 50–52, 1309–1331) ; la ponctuation et le signe `*` restent dehors.
+style_of = (s) ->
+    return "<b>", "</b>" if s.role == "accent"
+    return "<i>", "</i>" if s.role == "prep"
+    "", ""
+
 -- GABC d'un verset. `opts.intone` (défaut true) chante l'intonation au
 -- premier verset (LU p. 112) ; `opts.difference` choisit la terminaison ;
 -- `opts.solemn` emploie la médiation ornée des cantiques (LU p. 113).
@@ -405,9 +441,14 @@ psalm_verse = (text, tone_name, opts) ->
     if med_at < #syls
         apply_cadence syls, parse_notes(term.notes), tone, med_at + 1, #syls, 0
 
+    -- Mêmes rôles que le texte pointé : la syllabe accentuée de chaque
+    -- cadence est en gras, les préparatoires en italique, dans la parole
+    -- gravée comme dans le texte non noté.
+    mark_roles syls, tone, med_at
     out = { "(#{tone.clef})" }
     for i, s in ipairs syls
-        out[#out + 1] = "#{s.text or ""}#{s.mark or ""}(#{s.notes or tone.tenor})#{s.tail or ""}"
+        open, close = style_of s
+        out[#out + 1] = "#{open}#{s.text or ""}#{close}#{s.mark or ""}(#{s.notes or tone.tenor})#{s.tail or ""}"
         out[#out + 1] = "(,)" if s.mark == "†"
         out[#out + 1] = "(;)" if s.mark == "*"
     out[#out + 1] = if med_at < #syls then "(::)" else "(;)"
@@ -427,27 +468,7 @@ pointed_text = (text, tone_name, opts) ->
     parsed = parse_verse text
     med_at = parsed.med_at or #syls
     med_at = #syls if med_at == 0
-    med = tone.med_cad
-    term = tone.term_cad
-    -- Chaque moitié de verset porte sa propre cadence ; on marque donc
-    -- deux tranches séparées (jgabc addBoldItalic appliqué à chaque membre).
-    first = {}
-    for i = 1, med_at
-        first[#first + 1] = syls[i]
-    second = {}
-    for i = med_at + 1, #syls
-        second[#second + 1] = syls[i]
-    -- jgabc syllabifie chaque membre séparément : la passe d'accents
-    -- implicites ne doit pas franchir la médiance. On défait celle du verset
-    -- entier avant de la refaire sur chaque tranche.
-    for s in *syls
-        if s.implicit
-            s.accent = false
-            s.implicit = false
-    latin.add_implicit_accents first
-    latin.add_implicit_accents second
-    latin.mark first, med.accents, med.prep, med.after
-    latin.mark second, term.accents, term.prep, term.after
+    mark_roles syls, tone, med_at
     latin.segments syls
 
 gabc_tones.pointed_text = pointed_text

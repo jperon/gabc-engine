@@ -589,6 +589,41 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i, drop)
     syls[last_i - j].notes = cad[#cad - j].notes
   end
 end
+local mark_roles
+mark_roles = function(syls, tone, med_at)
+  local med = tone.med_cad
+  local term = tone.term_cad
+  local first = { }
+  for i = 1, med_at do
+    first[#first + 1] = syls[i]
+  end
+  local second = { }
+  for i = med_at + 1, #syls do
+    second[#second + 1] = syls[i]
+  end
+  for _index_0 = 1, #syls do
+    local s = syls[_index_0]
+    if s.implicit then
+      s.accent = false
+      s.implicit = false
+    end
+  end
+  latin.add_implicit_accents(first)
+  latin.add_implicit_accents(second)
+  latin.mark(first, med.accents, med.prep, med.after)
+  latin.mark(second, term.accents, term.prep, term.after)
+  return syls
+end
+local style_of
+style_of = function(s)
+  if s.role == "accent" then
+    return "<b>", "</b>"
+  end
+  if s.role == "prep" then
+    return "<i>", "</i>"
+  end
+  return "", ""
+end
 local psalm_verse
 psalm_verse = function(text, tone_name, opts)
   local tone, err = resolve(tone_name)
@@ -653,11 +688,13 @@ psalm_verse = function(text, tone_name, opts)
   if med_at < #syls then
     apply_cadence(syls, parse_notes(term.notes), tone, med_at + 1, #syls, 0)
   end
+  mark_roles(syls, tone, med_at)
   local out = {
     "(" .. tostring(tone.clef) .. ")"
   }
   for i, s in ipairs(syls) do
-    out[#out + 1] = tostring(s.text or "") .. tostring(s.mark or "") .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(s.tail or "")
+    local open, close = style_of(s)
+    out[#out + 1] = tostring(open) .. tostring(s.text or "") .. tostring(close) .. tostring(s.mark or "") .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(s.tail or "")
     if s.mark == "†" then
       out[#out + 1] = "(,)"
     end
@@ -688,27 +725,7 @@ pointed_text = function(text, tone_name, opts)
   if med_at == 0 then
     med_at = #syls
   end
-  local med = tone.med_cad
-  local term = tone.term_cad
-  local first = { }
-  for i = 1, med_at do
-    first[#first + 1] = syls[i]
-  end
-  local second = { }
-  for i = med_at + 1, #syls do
-    second[#second + 1] = syls[i]
-  end
-  for _index_0 = 1, #syls do
-    local s = syls[_index_0]
-    if s.implicit then
-      s.accent = false
-      s.implicit = false
-    end
-  end
-  latin.add_implicit_accents(first)
-  latin.add_implicit_accents(second)
-  latin.mark(first, med.accents, med.prep, med.after)
-  latin.mark(second, term.accents, term.prep, term.after)
+  mark_roles(syls, tone, med_at)
   return latin.segments(syls)
 end
 gabc_tones.pointed_text = pointed_text
