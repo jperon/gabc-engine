@@ -540,6 +540,23 @@ SPACES = {
 COMBINING_FIRST = "\204\128"
 COMBINING_LAST = "\213\175"
 
+-- Miroir de data-src/orthographic_equivalences.tsv : variante -> canonique DO.
+-- Les cinq lignes bracch- sont la variante GregoBase (brach-) vers le DO
+-- (bracch-) : c'est le sens des vecteurs du §5 et de la colonne `canonical`.
+ORTHO = {
+  genitrix: "genetrix"
+  exultemus: "exsultemus"
+  brachium: "bracchium"
+  brachia: "bracchia"
+  brachiis: "bracchiis"
+  brachio: "bracchio"
+  brachii: "bracchii"
+  intelligite: "intellegite"
+  intelligam: "intellegam"
+  lacryme: "lacrime"
+  adnuntiauerunt: "annuntiauerunt"
+}
+
 fold_unicode = (s) ->
   out = {}
   for ch in s\gmatch "[\1-\127\194-\244][\128-\191]*"
@@ -573,6 +590,7 @@ norm_marks = (s) ->
   words = {}
   for word in s\gmatch "%S+"
     continue if word == "que"
+    word = ORTHO[word] or word
     trimmed = word\gsub "que$", ""
     table.insert words, trimmed if trimmed ~= ""
   table.concat words, " "

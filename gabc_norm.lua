@@ -526,6 +526,19 @@ local SPACES = {
 }
 local COMBINING_FIRST = "\204\128"
 local COMBINING_LAST = "\213\175"
+local ORTHO = {
+  genitrix = "genetrix",
+  exultemus = "exsultemus",
+  brachium = "bracchium",
+  brachia = "bracchia",
+  brachiis = "bracchiis",
+  brachio = "bracchio",
+  brachii = "bracchii",
+  intelligite = "intellegite",
+  intelligam = "intellegam",
+  lacryme = "lacrime",
+  adnuntiauerunt = "annuntiauerunt"
+}
 local fold_unicode
 fold_unicode = function(s)
   local out = { }
@@ -579,6 +592,7 @@ norm_marks = function(s)
         _continue_0 = true
         break
       end
+      word = ORTHO[word] or word
       local trimmed = word:gsub("que$", "")
       if trimmed ~= "" then
         table.insert(words, trimmed)
