@@ -39,6 +39,7 @@ applyOptions = (ctxt, opts) ->
     color = opts.staff_line_color
     ctxt.staffLineColor = color if color != "#000" and color != "#000000"
     ctxt.annotationColor = color
+    ctxt\setRubricColor color
   ctxt.dropCapLines = opts.dropCapLines if opts.dropCapLines != nil
   ctxt.modeNumberSystem = opts.mode_number_system if opts.mode_number_system
   ctxt.translationCentering = opts.translationCentering if opts.translationCentering != nil

@@ -50,6 +50,7 @@ applyOptions = function(ctxt, opts)
       ctxt.staffLineColor = color
     end
     ctxt.annotationColor = color
+    ctxt:setRubricColor(color)
   end
   if opts.dropCapLines ~= nil then
     ctxt.dropCapLines = opts.dropCapLines
