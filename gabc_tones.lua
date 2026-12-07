@@ -499,6 +499,250 @@ end
 gabc_tones.TONES = TONES
 gabc_tones.ALIASES = ALIASES
 gabc_tones.resolve = resolve
+local EUOUAE = {
+  "e",
+  "u",
+  "o",
+  "u",
+  "a",
+  "e"
+}
+local euouae_lyric
+euouae_lyric = function(s)
+  s = (tostring(s or ""):gsub("<[^>]->", ""))
+  return (s:gsub("[^%a]", "")):lower()
+end
+local euouae_group
+euouae_group = function(grp)
+  local clean = (tostring(grp or ""):gsub("%b[]", ""))
+  local letters = (clean:lower():gsub("[^a-m]", ""))
+  return letters
+end
+local euouae_tokens
+euouae_tokens = function(gabc)
+  local src = tostring(gabc or "")
+  local seq, toks, found = { }, { }, nil
+  local pos = 1
+  while true do
+    local open = src:find("(", pos, true)
+    if not (open) then
+      break
+    end
+    local close = src:find(")", open + 1, true)
+    if not (close) then
+      break
+    end
+    local lyric = euouae_lyric(src:sub(pos, open - 1))
+    if lyric ~= "" then
+      seq[#seq + 1] = lyric
+      toks[#toks + 1] = euouae_group(src:sub(open + 1, close - 1))
+      if #seq > 6 then
+        table.remove(seq, 1)
+        table.remove(toks, 1)
+      end
+      if #seq == 6 then
+        local complete = true
+        for i = 1, 6 do
+          if seq[i] ~= EUOUAE[i] then
+            complete = false
+            break
+          end
+        end
+        if complete then
+          found = { }
+          for _index_0 = 1, #toks do
+            local t = toks[_index_0]
+            found[#found + 1] = t
+          end
+        end
+      end
+    end
+    pos = close + 1
+  end
+  return found
+end
+gabc_tones.euouae_tokens = euouae_tokens
+local euouae_clef
+euouae_clef = function(gabc)
+  for clef in (tostring(gabc or "")):gmatch("%(([cf]%d)%)") do
+    return clef
+  end
+  return nil
+end
+local height_of
+height_of = function(letter, clef)
+  local kind, line = clef:match("^([cf])(%d)$")
+  if not (kind) then
+    return nil
+  end
+  local p = (letter:byte()) - (("c"):byte())
+  return ((function()
+    if kind == "f" then
+      return 3
+    else
+      return 0
+    end
+  end)()) + p - (2 * tonumber(line) - 1)
+end
+local letter_of
+letter_of = function(height, clef)
+  local kind, line = clef:match("^([cf])(%d)$")
+  if not (kind) then
+    return nil
+  end
+  local p = height - ((function()
+    if kind == "f" then
+      return 3
+    else
+      return 0
+    end
+  end)()) + 2 * tonumber(line) - 1
+  while p < -2 do
+    p = p + 7
+  end
+  while p > 10 do
+    p = p - 7
+  end
+  return string.char((("c"):byte()) + p)
+end
+local flat_euouae
+flat_euouae = function(tokens)
+  return table.concat(tokens, "")
+end
+local squeeze
+squeeze = function(notes)
+  local out = { }
+  for c in (tostring(notes)):gmatch("[a-m]") do
+    if #out == 0 or out[#out] ~= c then
+      out[#out + 1] = c
+    end
+  end
+  return table.concat(out)
+end
+local contour
+contour = function(notes, clef)
+  local hs = { }
+  for c in (tostring(notes)):gmatch("[a-m]") do
+    hs[#hs + 1] = height_of(c, clef)
+  end
+  local out = { }
+  for i = 2, #hs do
+    if hs[i] ~= nil and hs[i - 1] ~= nil then
+      out[#out + 1] = (hs[i] - hs[i - 1]) % 7
+    end
+  end
+  return out
+end
+local difference_of
+difference_of = function(gabc, mode)
+  local tokens = euouae_tokens(gabc)
+  if not (tokens) then
+    return nil
+  end
+  local eu = flat_euouae(tokens)
+  if #eu == 0 then
+    return nil
+  end
+  local clef = euouae_clef(gabc)
+  if not (clef) then
+    return nil
+  end
+  local tone = resolve(mode)
+  if not (tone) then
+    return nil
+  end
+  local ec = squeeze(eu)
+  local eiv = contour(ec, clef)
+  local best, best_score, best_final = nil, -1, false
+  local keys
+  do
+    local _accum_0 = { }
+    local _len_0 = 1
+    for k in pairs(tone.terminations) do
+      if (k:sub(1, 2)) ~= "--" then
+        _accum_0[_len_0] = k
+        _len_0 = _len_0 + 1
+      end
+    end
+    keys = _accum_0
+  end
+  table.sort(keys)
+  for _index_0 = 1, #keys do
+    local _continue_0 = false
+    repeat
+      local key = keys[_index_0]
+      local term = tone.terminations[key]
+      local tc = squeeze(euouae_group(term.notes))
+      if #tc == 0 then
+        _continue_0 = true
+        break
+      end
+      local tiv = contour(tc, tone.clef)
+      local n = math.min(#tiv, #eiv)
+      local same = 0
+      while same < n and eiv[#eiv - same] == tiv[#tiv - same] do
+        same = same + 1
+      end
+      if not (same == #tiv) then
+        _continue_0 = true
+        break
+      end
+      local final_equal = (height_of(tc:sub(#tc), tone.clef) % 7) == (height_of(ec:sub(#ec), clef) % 7)
+      if (#tiv > best_score) or (#tiv == best_score and final_equal and not best_final) or (#tiv == best_score and final_equal == best_final and key == tone.final) then
+        best, best_score, best_final = key, #tiv, final_equal
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return best
+end
+gabc_tones.difference_of = difference_of
+local euouae_termination
+euouae_termination = function(gabc, mode)
+  local tokens = euouae_tokens(gabc)
+  if not (tokens) then
+    return nil
+  end
+  local diff = difference_of(gabc, mode)
+  if not (diff) then
+    return nil
+  end
+  local tone = resolve(mode)
+  local term = tone and tone.terminations[diff]
+  if not (term) then
+    return nil
+  end
+  local clef = euouae_clef(gabc)
+  if not (clef) then
+    return nil
+  end
+  local eu = flat_euouae(tokens)
+  if #eu == 0 then
+    return nil
+  end
+  local target = euouae_group(term.notes)
+  if target == "" then
+    return nil
+  end
+  local shift = height_of(target:sub(#target), tone.clef) - height_of(eu:sub(#eu), clef)
+  if shift % 7 ~= 0 then
+    return nil
+  end
+  local out = { }
+  for _index_0 = 1, #tokens do
+    local tok = tokens[_index_0]
+    local letters = { }
+    for c in tok:gmatch("[a-m]") do
+      letters[#letters + 1] = letter_of(height_of(c, clef) + shift, tone.clef)
+    end
+    out[#out + 1] = table.concat(letters)
+  end
+  return table.concat(out, " "), diff
+end
+gabc_tones.euouae_termination = euouae_termination
 local FIXED = {
   deus_festal = {
     id = 7417,
@@ -696,12 +940,26 @@ psalm_verse = function(text, tone_name, opts)
   apply_cadence(syls, med_cad, tone, cad_start, med_at, 0)
   local requested = (tostring(tone_name)):match("^%d+([A-Za-z0-9%*%-]+)$")
   local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
-  local term = tone.terminations[diff]
-  if not (term) then
-    return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
+  local term_tokens = nil
+  if opts.termination and #tostring(opts.termination) > 0 then
+    term_tokens = parse_notes(opts.termination)
+  end
+  if not (term_tokens) then
+    local term = tone.terminations[diff]
+    if not (term) then
+      return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
+    end
+    term_tokens = parse_notes(term.notes)
+  end
+  local last = syls[#syls]
+  local tail = (last.tail or ""):gsub("%-+%s*$", "")
+  local strong = tail:match("[%.%!,%?]%s*$")
+  last.tail = strong and tail or (tail .. ".")
+  if not (last.tail:match("%s$")) then
+    last.tail = last.tail .. " "
   end
   if med_at < #syls then
-    apply_cadence(syls, parse_notes(term.notes), tone, med_at + 1, #syls, 0)
+    apply_cadence(syls, term_tokens, tone, med_at + 1, #syls, 0)
   end
   mark_roles(syls, tone, med_at)
   local out = {

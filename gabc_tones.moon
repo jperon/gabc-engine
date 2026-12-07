@@ -288,6 +288,180 @@ gabc_tones.TONES = TONES
 gabc_tones.ALIASES = ALIASES
 gabc_tones.resolve = resolve
 
+-- ---------------------------------------------------------------------------
+-- EUOUAE de l'antienne : la terminaison du psaume y est notée en clair
+-- (E-u-o-u-a-e = voyelles de « sæculórum amen »). Le LU l'imprime à la fin de
+-- l'antienne et le psaume reprend la même formule (LU pp. 112–117) ; GABC la
+-- note après le premier `(::)`, avec ou sans la balise `<eu>`.
+-- Aucune règle d'Office ici : on ne lit que des notes.
+-- ---------------------------------------------------------------------------
+
+EUOUAE = { "e", "u", "o", "u", "a", "e" }
+
+-- Texte d'une syllabe : balises retirées, ponctuation ignorée, minuscules.
+euouae_lyric = (s) ->
+    s = (tostring(s or "")\gsub "<[^>]->", "")
+    (s\gsub "[^%a]", "")\lower!
+
+-- Notes d'un groupe GABC : annotations [..] retirées, seules les lettres
+-- a-m comptent (hauteurs ; ornements r, v, ~, points, chiffres et barres
+-- écartés ; une majuscule est la même hauteur sous une autre forme).
+euouae_group = (grp) ->
+    clean = (tostring(grp or "")\gsub "%b[]", "")
+    letters = (clean\lower!\gsub "[^a-m]", "")
+    letters
+
+-- Tokens de l'EUOUAE : une chaîne de notes par syllabe E u o u a e. On lit
+-- les groupes dans l'ordre du texte, indépendamment des balises (la dernière
+-- note peut suivre `</eu>`, ex. `e.</eu>(f.)`). La DERNIÈRE occurrence
+-- complète gagne : l'EUOUAE est en fin d'antienne.
+euouae_tokens = (gabc) ->
+    src = tostring gabc or ""
+    seq, toks, found = {}, {}, nil
+    pos = 1
+    while true
+        open = src\find "(", pos, true
+        break unless open
+        close = src\find ")", open + 1, true
+        break unless close
+        lyric = euouae_lyric src\sub pos, open - 1
+        if lyric != ""
+            seq[#seq + 1] = lyric
+            toks[#toks + 1] = euouae_group src\sub open + 1, close - 1
+            if #seq > 6
+                table.remove seq, 1
+                table.remove toks, 1
+            if #seq == 6
+                complete = true
+                for i = 1, 6
+                    if seq[i] != EUOUAE[i]
+                        complete = false
+                        break
+                if complete
+                    found = {}
+                    for t in *toks
+                        found[#found + 1] = t
+        pos = close + 1
+    found
+
+gabc_tones.euouae_tokens = euouae_tokens
+
+-- Clef du corps : première `(cN)`/`(fN)` du GABC.
+euouae_clef = (gabc) ->
+    for clef in (tostring gabc or "")\gmatch "%(([cf]%d)%)"
+        return clef
+    nil
+
+-- Degré diatonique absolu (Do = 0) d'une lettre dans une clef.
+height_of = (letter, clef) ->
+    kind, line = clef\match "^([cf])(%d)$"
+    return nil unless kind
+    p = (letter\byte!) - ("c"\byte!)
+    (if kind == "f" then 3 else 0) + p - (2 * tonumber(line) - 1)
+
+-- Lettre GABC d'un degré dans une clef, ramenée dans a-m à l'octave près.
+letter_of = (height, clef) ->
+    kind, line = clef\match "^([cf])(%d)$"
+    return nil unless kind
+    p = height - (if kind == "f" then 3 else 0) + 2 * tonumber(line) - 1
+    while p < -2
+        p += 7
+    while p > 10
+        p -= 7
+    string.char(("c"\byte!) + p)
+
+-- Notes de l'EUOUAE concaténées (chaque token n'a déjà que des lettres a-m).
+flat_euouae = (tokens) ->
+    table.concat tokens, ""
+
+-- Répétitions immédiates réduites : une note tenue n'est pas un degré.
+squeeze = (notes) ->
+    out = {}
+    for c in (tostring notes)\gmatch "[a-m]"
+        out[#out + 1] = c if #out == 0 or out[#out] != c
+    table.concat out
+
+-- Intervalles (mod 7) d'une suite de notes dans une clef : deux notations
+-- d'une même mélodie dans des clefs différentes donnent le même contour.
+contour = (notes, clef) ->
+    hs = {}
+    for c in (tostring notes)\gmatch "[a-m]"
+        hs[#hs + 1] = height_of c, clef
+    out = {}
+    for i = 2, #hs
+        out[#out + 1] = (hs[i] - hs[i - 1]) % 7 if hs[i] != nil and hs[i - 1] != nil
+    out
+
+-- Différence du ton dont la terminaison coïncide avec la fin de l'EUOUAE
+-- (contour, répétitions réduites), ou nil. Les variantes `--` internes ne
+-- sont jamais renvoyées : ce ne sont pas des différences imprimées.
+difference_of = (gabc, mode) ->
+    tokens = euouae_tokens gabc
+    return nil unless tokens
+    eu = flat_euouae tokens
+    return nil if #eu == 0
+    clef = euouae_clef gabc
+    return nil unless clef
+    tone = resolve mode
+    return nil unless tone
+    ec = squeeze eu
+    eiv = contour ec, clef
+    best, best_score, best_final = nil, -1, false
+    -- Ordre trié : à égalité, le résultat ne dépend pas de l'ordre de `pairs`.
+    keys = [k for k in pairs tone.terminations when (k\sub 1, 2) != "--"]
+    table.sort keys
+    for key in *keys
+        term = tone.terminations[key]
+        tc = squeeze euouae_group term.notes
+        continue if #tc == 0
+        tiv = contour tc, tone.clef
+        n = math.min #tiv, #eiv
+        same = 0
+        while same < n and eiv[#eiv - same] == tiv[#tiv - same]
+            same += 1
+        continue unless same == #tiv
+        -- Même hauteur finale (classe de hauteur : les octaves d'une
+        -- terminaison ne changent pas la différence).
+        final_equal = (height_of(tc\sub(#tc), tone.clef) % 7) == (height_of(ec\sub(#ec), clef) % 7)
+        if (#tiv > best_score) or
+            (#tiv == best_score and final_equal and not best_final) or
+            (#tiv == best_score and final_equal == best_final and key == tone.final)
+            best, best_score, best_final = key, #tiv, final_equal
+    best
+
+gabc_tones.difference_of = difference_of
+
+-- Terminaison exacte de l'EUOUAE, transposée dans la clef du ton et calée sur
+-- la terminaison de la différence trouvée (même note finale). Renvoie la
+-- chaîne de groupes GABC (« h h h g ef f ») et la différence, ou nil.
+euouae_termination = (gabc, mode) ->
+    tokens = euouae_tokens gabc
+    return nil unless tokens
+    diff = difference_of gabc, mode
+    return nil unless diff
+    tone = resolve mode
+    term = tone and tone.terminations[diff]
+    return nil unless term
+    clef = euouae_clef gabc
+    return nil unless clef
+    eu = flat_euouae tokens
+    return nil if #eu == 0
+    target = euouae_group term.notes
+    return nil if target == ""
+    shift = height_of(target\sub(#target), tone.clef) - height_of(eu\sub(#eu), clef)
+    -- La même mélodie, à l'octave : un décalage non multiple de 7 signifierait
+    -- que l'EUOUAE n'est pas la terminaison du ton, on ne transpose pas.
+    return nil if shift % 7 != 0
+    out = {}
+    for tok in *tokens
+        letters = {}
+        for c in tok\gmatch "[a-m]"
+            letters[#letters + 1] = letter_of height_of(c, clef) + shift, tone.clef
+        out[#out + 1] = table.concat letters
+    table.concat(out, " "), diff
+
+gabc_tones.euouae_termination = euouae_termination
+
 -- Formules fixes : GABC des pièces GregoBase citées avec leur page de LU.
 FIXED =
     deus_festal:
@@ -443,11 +617,29 @@ psalm_verse = (text, tone_name, opts) ->
     -- Les différences peuvent porter un suffixe numérique (g2, D2, a3).
     requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
     diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
-    term = tone.terminations[diff]
-    unless term
-        return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
+    -- `opts.termination` (groupes GABC, p. ex. l'EUOUAE exacte de l'antienne)
+    -- remplace la formule de la table ; la différence reste lue pour le nom.
+    term_tokens = nil
+    if opts.termination and #tostring(opts.termination) > 0
+        term_tokens = parse_notes opts.termination
+    unless term_tokens
+        term = tone.terminations[diff]
+        unless term
+            return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
+        term_tokens = parse_notes term.notes
+
+    -- Dernière syllabe gravée : ponctuation finale du texte, ou point si une
+    -- ponctuation forte manque (la ponctuation faible : , ; est gardée), et
+    -- jamais de tiret de liaison. Le texte DO peut arriver nettoyé de sa
+    -- ponctuation par l'appelant (psalmodia.cleanVerse).
+    last = syls[#syls]
+    tail = (last.tail or "")\gsub "%-+%s*$", ""
+    strong = tail\match "[%.%!,%?]%s*$"
+    last.tail = strong and tail or (tail .. ".")
+    last.tail ..= " " unless last.tail\match "%s$"
+
     if med_at < #syls
-        apply_cadence syls, parse_notes(term.notes), tone, med_at + 1, #syls, 0
+        apply_cadence syls, term_tokens, tone, med_at + 1, #syls, 0
 
     -- Mêmes rôles que le texte pointé : la syllabe accentuée de chaque
     -- cadence est en gras, les préparatoires en italique, dans la parole
