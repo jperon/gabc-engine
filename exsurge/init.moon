@@ -31,6 +31,9 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcAlignment = opts.nabcAlignment if opts.nabcAlignment != nil
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
+  -- Couleur des lignes de portée et des lignes supplémentaires uniquement :
+  -- neumes, clés et texte gardent neumeLineColor / les styles de texte.
+  ctxt.staffLineColor = opts.staff_line_color if opts.staff_line_color
   ctxt.dropCapLines = opts.dropCapLines if opts.dropCapLines != nil
   ctxt.modeNumberSystem = opts.mode_number_system if opts.mode_number_system
   ctxt.translationCentering = opts.translationCentering if opts.translationCentering != nil
@@ -71,6 +74,7 @@ line_extents = (score) ->
 --   mode            mode à écrire au-dessus de la lettrine si annotation est absent
 --   mode_modifier, mode_differentia  suffixes du mode (voir Gabc.modeText)
 --   mode_number_system  « arabic » pour des chiffres arabes (défaut exsurge : romain)
+--   staff_line_color  couleur CSS des lignes de portée et supplémentaires
 -- Sans opts, le rendu est exactement celui de l'oracle (police factice).
 place_annotation = (score, ctxt, opts) ->
   return unless opts

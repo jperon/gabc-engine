@@ -428,6 +428,7 @@ M = {
   note_scale: 1
   text_scale: 1
   nabc_scale: 1
+  staff_line_color: nil
   base_staff: nil
   base_text: nil
   cached_index: -1
@@ -443,6 +444,18 @@ M.set_sizes = (note, text, nabc) ->
   M.note_scale = note if note
   M.text_scale = text if text
   M.nabc_scale = nabc if nabc
+
+-- Couleur des lignes de portée (et des lignes supplémentaires) ; nil garde
+-- le noir du contexte exsurge. Les neumes, clés et textes restent noirs.
+M.set_staff_line_color = (color) ->
+  M.staff_line_color = color
+
+-- Le noir est déjà le défaut d'exsurge : ne pas le transmettre laisse le SVG
+-- identique à celui produit avant l'option.
+staff_color_opt = (color) ->
+  return nil unless color
+  return nil if color == "#000" or color == "#000000"
+  color
 
 -- Force les tailles de base (dp) au lieu de les déduire de l'écran : utilisé
 -- par test/perf.lua pour reproduire un écran donné sans charger Device.
@@ -490,6 +503,9 @@ render = (source, w, render_opts) ->
     nabc_scale: M.nabc_scale
     path: M.path
   }
+  -- L'option de rendu prime sur le réglage mémorisé par le visualiseur.
+  staff_color = staff_color_opt(render_opts.staff_line_color or M.staff_line_color)
+  opts.staff_line_color = staff_color if staff_color
   -- Lettrine : initial-style 0 la supprime, 1/2 fixent sa hauteur en lignes.
   style = initial_style source
   opts.useDropCap = style != 0

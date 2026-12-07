@@ -44,6 +44,9 @@ applyOptions = function(ctxt, opts)
   if opts.lineBreaking ~= nil then
     ctxt.lineBreaking = opts.lineBreaking
   end
+  if opts.staff_line_color then
+    ctxt.staffLineColor = opts.staff_line_color
+  end
   if opts.dropCapLines ~= nil then
     ctxt.dropCapLines = opts.dropCapLines
   end
