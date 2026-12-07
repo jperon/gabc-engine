@@ -515,27 +515,47 @@ euouae_termination = (gabc, mode) ->
         for c in tok\gmatch "[a-m]"
             eu[#eu + 1] = letter_of height_of(c, clef), tone.clef
     formula = parse_notes term.notes
+    -- Réductions des deux côtés en gardant qui porte chaque note : un jeton de
+    -- la formule peut partager une note avec son voisin (j j successifs), et
+    -- une note de l'EUOUAE peut couvrir plusieurs positions (h h tenus).
+    fnotes, owners = {}, {}
+    for t, tok in ipairs formula
+        for c in euouae_group(tok.notes)\gmatch "[a-m]"
+            if #fnotes == 0 or fnotes[#fnotes] != c
+                fnotes[#fnotes + 1] = c
+                owners[#owners + 1] = { t }
+            else
+                table.insert owners[#owners], t
+    enotes, runs = {}, {}
+    for i, c in ipairs eu
+        if #enotes == 0 or enotes[#enotes] != c
+            enotes[#enotes + 1] = c
+            runs[#runs + 1] = { i }
+        else
+            table.insert runs[#runs], i
+    -- La formule est un suffixe de l'EUOUAE (difference_of a déjà comparé les
+    -- contours) : le préfixe restant est la récitation du début.
+    offset = #enotes - #fnotes
+    return nil if offset < 0
+    for k = 1, #fnotes
+        return nil if enotes[offset + k] != fnotes[k]
     assigned = {}
-    pos = #eu
-    for t = #formula, 1, -1
-        tok = formula[t]
-        seq = squeeze euouae_group tok.notes
+    for k = 1, #fnotes
+        owner = owners[k][1]
+        for t in *owners[k]
+            owner = t if formula[t].accent
+        unless formula[owner].accent
+            for t in *owners[k]
+                owner = t unless formula[t].open
         notes = {}
-        ok = true
-        for k = #seq, 1, -1
-            need = seq\sub k, k
-            unless pos >= 1 and eu[pos] == need
-                ok = false
-                break
-            table.insert notes, 1, eu[pos]
-            pos -= 1
-            if tok.open
-                break
-            while pos >= 1 and eu[pos] == need
-                table.insert notes, 1, eu[pos]
-                pos -= 1
-        assigned[t] = notes if ok
-        return nil if not ok and tok.accent
+        for i in *runs[offset + k]
+            notes[#notes + 1] = eu[i]
+        -- Un jeton ouvert ne prend qu'une note : ses répétitions viennent de
+        -- sa propre répétition sur les syllabes surnuméraires.
+        notes = { notes[#notes] } if formula[owner].open and #notes > 1
+        assigned[owner] or= {}
+        for c in *notes
+            assigned[owner][#assigned[owner] + 1] = c
     parts = {}
     for t = 1, #formula
         tok, notes = formula[t], assigned[t]

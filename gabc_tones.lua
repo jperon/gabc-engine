@@ -812,34 +812,74 @@ euouae_termination = function(gabc, mode)
     end
   end
   local formula = parse_notes(term.notes)
-  local assigned = { }
-  local pos = #eu
-  for t = #formula, 1, -1 do
-    local tok = formula[t]
-    local seq = squeeze(euouae_group(tok.notes))
-    local notes = { }
-    local ok = true
-    for k = #seq, 1, -1 do
-      local need = seq:sub(k, k)
-      if not (pos >= 1 and eu[pos] == need) then
-        ok = false
-        break
-      end
-      table.insert(notes, 1, eu[pos])
-      pos = pos - 1
-      if tok.open then
-        break
-      end
-      while pos >= 1 and eu[pos] == need do
-        table.insert(notes, 1, eu[pos])
-        pos = pos - 1
+  local fnotes, owners = { }, { }
+  for t, tok in ipairs(formula) do
+    for c in euouae_group(tok.notes):gmatch("[a-m]") do
+      if #fnotes == 0 or fnotes[#fnotes] ~= c then
+        fnotes[#fnotes + 1] = c
+        owners[#owners + 1] = {
+          t
+        }
+      else
+        table.insert(owners[#owners], t)
       end
     end
-    if ok then
-      assigned[t] = notes
+  end
+  local enotes, runs = { }, { }
+  for i, c in ipairs(eu) do
+    if #enotes == 0 or enotes[#enotes] ~= c then
+      enotes[#enotes + 1] = c
+      runs[#runs + 1] = {
+        i
+      }
+    else
+      table.insert(runs[#runs], i)
     end
-    if not ok and tok.accent then
+  end
+  local offset = #enotes - #fnotes
+  if offset < 0 then
+    return nil
+  end
+  for k = 1, #fnotes do
+    if enotes[offset + k] ~= fnotes[k] then
       return nil
+    end
+  end
+  local assigned = { }
+  for k = 1, #fnotes do
+    local owner = owners[k][1]
+    local _list_1 = owners[k]
+    for _index_0 = 1, #_list_1 do
+      local t = _list_1[_index_0]
+      if formula[t].accent then
+        owner = t
+      end
+    end
+    if not (formula[owner].accent) then
+      local _list_2 = owners[k]
+      for _index_0 = 1, #_list_2 do
+        local t = _list_2[_index_0]
+        if not (formula[t].open) then
+          owner = t
+        end
+      end
+    end
+    local notes = { }
+    local _list_2 = runs[offset + k]
+    for _index_0 = 1, #_list_2 do
+      local i = _list_2[_index_0]
+      notes[#notes + 1] = eu[i]
+    end
+    if formula[owner].open and #notes > 1 then
+      notes = {
+        notes[#notes]
+      }
+    end
+    local _update_0 = owner
+    assigned[_update_0] = assigned[_update_0] or { }
+    for _index_0 = 1, #notes do
+      local c = notes[_index_0]
+      assigned[owner][#assigned[owner] + 1] = c
     end
   end
   local parts = { }
