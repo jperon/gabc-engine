@@ -61,6 +61,35 @@ isTextOnlyBeforeDivider = function(notations, index)
   end
   return false
 end
+local breakableSpaceRegex = R.compile([==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], "")
+local isUnbreakableBefore
+isUnbreakableBefore = function(ctxt, score, index)
+  local notations = score.notations
+  local prev = notations[index]
+  local next = notations[index + 1]
+  if not (prev and next) then
+    return false
+  end
+  if ctxt.unisonBreakBehavior == "breakable" then
+    return false
+  end
+  local lastNote = prev.notes and prev.notes[#prev.notes]
+  local firstNote = next.notes and next.notes[1]
+  if not (lastNote and firstNote) then
+    return false
+  end
+  if not (prev.mapping and prev.mapping == next.mapping) then
+    return false
+  end
+  if not (lastNote.staffPosition == firstNote.staffPosition) then
+    return false
+  end
+  if lastNote.shape == NoteShape.Stropha or firstNote.shape == NoteShape.Stropha then
+    return false
+  end
+  local explicitSpace = R.test(breakableSpaceRegex, lastNote.sourceGabc or "") and prev.allowLineBreakBeforeNext ~= false
+  return not explicitSpace
+end
 local goesBelowLyrics
 goesBelowLyrics = function(ctxt, notations, index, startIndex)
   local lyrics = notations[index + 1].lyrics
@@ -850,8 +879,15 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             actualRightBoundary = math.huge
           end
         end
-        local forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and not (isClass(curr, TextOnly) and curr:hasLyrics() and R.test(ijStarRegex, curr.lyrics[1].text)) and lastNotationIndex - i > 1 and not prevNeume.keepWithNext and prevNeume.bounds:right() >= rightNotationBoundary
+        local unbreakable = i > self.notationsStartIndex and isUnbreakableBefore(ctxt, self.score, i)
+        local forceBreak = not planned and not unbreakable and not curr.isDivider and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and not (isClass(curr, TextOnly) and curr:hasLyrics() and R.test(ijStarRegex, curr.lyrics[1].text)) and lastNotationIndex - i > 1 and not prevNeume.keepWithNext and prevNeume.bounds:right() >= rightNotationBoundary
         forceBreak = forceBreak or self.plannedEnd == i or (self.extraTextOnlyIndex ~= nil and not isClass(curr, TextOnly) and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr:hasLyrics())
+        if unbreakable then
+          forceBreak = false
+        end
+        if unbreakable then
+          actualRightBoundary = math.huge
+        end
         if isClass(curr, TextOnly) and prev == prevNeume then
           lastLyricsBeforeTextOnly = { }
           local _list_0 = self.lastLyrics
@@ -968,7 +1004,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             end
             overflow.right = self:reachOf(curr)
           end
-          while self.plannedEnd ~= i and self.numNotationsOnLine > 1 and (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i)) do
+          while self.plannedEnd ~= i and self.numNotationsOnLine > 1 and (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i)) and not isUnbreakableBefore(ctxt, self.score, i - 1) do
             i = i - 1
             curr = notations[i + 1]
             self.numNotationsOnLine = self.numNotationsOnLine - 1
@@ -1043,6 +1079,8 @@ local ChantLine = oop.extend(ChantLayoutElement, {
                 if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and (not self:keepsInArea(j) or self:isOverlongArea(ctxt, j, overflow)) then
                   self.maxNumNotationsOnLine = self.numNotationsOnLine
                 end
+                self.numNotationsOnLine = self.numNotationsOnLine - 1
+              elseif isUnbreakableBefore(ctxt, self.score, j + 1) then
                 self.numNotationsOnLine = self.numNotationsOnLine - 1
               elseif self:keepsInArea(j) then
                 if breakInArea == nil then
@@ -2740,5 +2778,7 @@ return {
   resetNotation = resetNotation,
   hasBackspace = hasBackspace,
   shrinkConnector = shrinkConnector,
-  sumCondensable = sumCondensable
+  sumCondensable = sumCondensable,
+  breakableSpaceRegex = breakableSpaceRegex,
+  isUnbreakableBefore = isUnbreakableBefore
 }

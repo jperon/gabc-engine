@@ -699,6 +699,7 @@ local ChantContext = oop.extend(nil, {
     self.condensingTolerance = 0.3
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
+    self.unisonBreakBehavior = "unbreakable"
     self.finalHyphenDemerits = 0
     self.autoColor = true
     self.useExtraTextOnly = true

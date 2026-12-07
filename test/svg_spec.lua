@@ -38,12 +38,26 @@ check = function(name, source, expected, width, opts)
 end
 local identical = 0
 local total = 0
+local oracle_options
+oracle_options = function(opts)
+  local pinned = { }
+  for key, value in pairs(opts) do
+    pinned[key] = value
+  end
+  pinned.unisonBreakBehavior = "breakable"
+  if not (pinned.lineBreaking == "optimal") then
+    pinned.unbreakableSyllableNotes = 0
+    pinned.unbreakableInitialNotes = 0
+    pinned.unbreakableFinalNotes = 0
+  end
+  return pinned
+end
 for _index_0 = 1, #names do
   local name = names[_index_0]
   total = total + 1
   local source = read("test/corpus/" .. tostring(name) .. ".gabc")
   local expected = read("test/reference/" .. tostring(name) .. ".svg")
-  local opts = options[name] or { }
+  local opts = oracle_options(options[name] or { })
   local width = opts.width or 400
   if check(name, source, expected, width, opts) then
     identical = identical + 1
@@ -68,7 +82,7 @@ for _index_0 = 1, #_list_0 do
   local name = tostring(standalone) .. tostring(entry.suffix)
   total = total + 1
   local expected = read("test/reference/" .. tostring(name) .. ".svg")
-  if check(name, standalone_source, expected, 400, entry.opts) then
+  if check(name, standalone_source, expected, 400, oracle_options(entry.opts)) then
     identical = identical + 1
   end
 end

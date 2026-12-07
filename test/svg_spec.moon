@@ -37,11 +37,25 @@ check = (name, source, expected, width, opts) ->
 
 identical = 0
 total = 0
+-- The corpus is the oracle of exsurge 40a2f01: pin the behaviours that this
+-- port extends beyond upstream (line breaking inside a syllable), so the
+-- corpus keeps checking the port against the original SVG byte for byte.
+-- The new defaults are covered by test/line_break_spec.
+oracle_options = (opts) ->
+  pinned = {}
+  for key, value in pairs opts
+    pinned[key] = value
+  pinned.unisonBreakBehavior = "breakable"
+  unless pinned.lineBreaking == "optimal"
+    pinned.unbreakableSyllableNotes = 0
+    pinned.unbreakableInitialNotes = 0
+    pinned.unbreakableFinalNotes = 0
+  pinned
 for name in *names
   total += 1
   source = read "test/corpus/#{name}.gabc"
   expected = read "test/reference/#{name}.svg"
-  opts = options[name] or {}
+  opts = oracle_options(options[name] or {})
   width = opts.width or 400
   identical += 1 if check name, source, expected, width, opts
 
@@ -56,7 +70,7 @@ for entry in *{
   name = "#{standalone}#{entry.suffix}"
   total += 1
   expected = read "test/reference/#{name}.svg"
-  identical += 1 if check name, standalone_source, expected, 400, entry.opts
+  identical += 1 if check name, standalone_source, expected, 400, oracle_options(entry.opts)
 
 print "svg_spec: #{identical}/#{total} identical"
 assert identical == total, "#{total - identical} corpus cases differ"

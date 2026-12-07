@@ -13,8 +13,8 @@ local S = require("exsurge.signs")
 local Custos
 Custos = S.Custos
 local CL = require("exsurge.chantline")
-local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics
-ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics
+local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore
+ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore
 local LyricArray
 LyricArray = D.LyricArray
 local isClass
@@ -46,7 +46,6 @@ local barStretch = 0.22787 / 0.287
 local unbreakableSyllableNotes = 10
 local unbreakableInitialNotes = 4
 local unbreakableFinalNotes = 4
-local breakableSpaceRegex = R.compile([==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], "")
 local lineEndSize = 8
 local endAt = 0
 local rightAt = 1
@@ -986,6 +985,9 @@ LineBreaker.isBlocked = function(self, index)
     blocked = notes < unbreakableSyllableNotes or notesBefore < unbreakableInitialNotes or notes - notesBefore < unbreakableFinalNotes
   end
   if blocked then
+    return true
+  end
+  if isUnbreakableBefore(self.ctxt, self.score, index) then
     return true
   end
   if inArea then

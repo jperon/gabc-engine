@@ -19,7 +19,8 @@ S = require "exsurge.signs"
 CL = require "exsurge.chantline"
 { :ChantLine, :allowsCustosBefore, :copyBeginningLyrics, :goesBelowLyrics
   :isClefLineBreak, :isHiddenAccidental, :isTextOnlyBeforeDivider, :resetNotation
-  :startsTextOnlyLine, :startsWordWithLyrics } = CL
+  :startsTextOnlyLine, :startsWordWithLyrics, :breakableSpaceRegex
+  :isUnbreakableBefore } = CL
 { :LyricArray } = D
 
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
@@ -53,9 +54,6 @@ barStretch = 0.22787 / 0.287
 unbreakableSyllableNotes = 10
 unbreakableInitialNotes = 4
 unbreakableFinalNotes = 4
--- LineBreaking.ts:120
-breakableSpaceRegex = R.compile [==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], ""
-
 -- LineBreaking.ts:129
 lineEndSize = 8
 endAt = 0
@@ -696,6 +694,7 @@ LineBreaker.isBlocked = (self, index) ->
     blocked = notes < unbreakableSyllableNotes or notesBefore < unbreakableInitialNotes or
       notes - notesBefore < unbreakableFinalNotes
   return true if blocked
+  return true if isUnbreakableBefore self.ctxt, self.score, index
   return "overlongArea" if inArea
   false
 

@@ -50,6 +50,31 @@ isTextOnlyBeforeDivider = (notations, index) ->
     k += 1
   false
 
+-- Extension locale (hors exsurge amont, gregorio#1504) : une coupure de ligne
+-- est-elle interdite entre notations[index] et notations[index + 1] ?
+-- Un espace explicite du GABC se termine par « / », un blanc ou « /[n] ».
+breakableSpaceRegex = R.compile [==[(?:\/|\s|\/\[-?(?:\d+\.?\d*|\.\d+)\])$]==], ""
+
+isUnbreakableBefore = (ctxt, score, index) ->
+  notations = score.notations
+  prev = notations[index]
+  next = notations[index + 1]
+  return false unless prev and next
+  -- Unisson (pressus) : deux notes consécutives de même hauteur dans une même
+  -- syllabe ne se coupent pas, sauf strophæ (distropha/tristropha) et sauf
+  -- espace explicite (il prime sur \gresetunisonbreakbehavior). L'ictus ne
+  -- change pas la hauteur : hgg'f reste insécable.
+  return false if ctxt.unisonBreakBehavior == "breakable"
+  lastNote = prev.notes and prev.notes[#prev.notes]
+  firstNote = next.notes and next.notes[1]
+  return false unless lastNote and firstNote
+  return false unless prev.mapping and prev.mapping == next.mapping
+  return false unless lastNote.staffPosition == firstNote.staffPosition
+  return false if lastNote.shape == NoteShape.Stropha or firstNote.shape == NoteShape.Stropha
+  explicitSpace = R.test(breakableSpaceRegex, lastNote.sourceGabc or "") and
+    prev.allowLineBreakBeforeNext != false
+  not explicitSpace
+
 -- ChantLine.ts:106
 goesBelowLyrics = (ctxt, notations, index, startIndex) ->
   lyrics = notations[index + 1].lyrics
@@ -578,7 +603,11 @@ ChantLine = oop.extend ChantLayoutElement, {
           self.staffRight
         else
           math.huge
-      forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and
+      -- Extension locale : à une borne insécable (unisson, nombre de notes de
+      -- la syllabe), la notation déborde plutôt que d'être rejetée, et
+      -- forceBreak ne la sépare pas non plus.
+      unbreakable = i > self.notationsStartIndex and isUnbreakableBefore(ctxt, self.score, i)
+      forceBreak = not planned and not unbreakable and not curr.isDivider and not isClass(curr, ChantLineBreak) and
         not isClass(curr, Custos) and
         not (isClass(curr, TextOnly) and curr\hasLyrics! and R.test(ijStarRegex, curr.lyrics[1].text)) and
         lastNotationIndex - i > 1 and not prevNeume.keepWithNext and
@@ -586,6 +615,8 @@ ChantLine = oop.extend ChantLayoutElement, {
       forceBreak = forceBreak or self.plannedEnd == i or
         (self.extraTextOnlyIndex != nil and not isClass(curr, TextOnly) and
          not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr\hasLyrics!)
+      forceBreak = false if unbreakable
+      actualRightBoundary = math.huge if unbreakable
       if isClass(curr, TextOnly) and prev == prevNeume
         lastLyricsBeforeTextOnly = {}
         for lyric in *self.lastLyrics
@@ -663,7 +694,8 @@ ChantLine = oop.extend ChantLayoutElement, {
           LyricArray.mergeIn overflow.lyrics, curr.lyrics if curr\hasLyrics!
           overflow.right = self\reachOf curr
         while self.plannedEnd != i and self.numNotationsOnLine > 1 and
-            (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i))
+            (curr.isDivider or isClass(curr, Custos) or isTextOnlyBeforeDivider(notations, i)) and
+            not isUnbreakableBefore(ctxt, self.score, i - 1)
           i -= 1
           curr = notations[i + 1]
           self.numNotationsOnLine -= 1
@@ -708,6 +740,8 @@ ChantLine = oop.extend ChantLayoutElement, {
             if cne.allowLineBreakBeforeNext and not self.maxNumNotationsOnLine and
                 (not self\keepsInArea(j) or self\isOverlongArea(ctxt, j, overflow))
               self.maxNumNotationsOnLine = self.numNotationsOnLine
+            self.numNotationsOnLine -= 1
+          elseif isUnbreakableBefore ctxt, self.score, j + 1
             self.numNotationsOnLine -= 1
           elseif self\keepsInArea j
             breakInArea = self.numNotationsOnLine if breakInArea == nil
@@ -1731,4 +1765,5 @@ return {
   :ChantLine, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
   :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore
   :copyBeginningLyrics, :resetNotation, :hasBackspace, :shrinkConnector, :sumCondensable
+  :breakableSpaceRegex, :isUnbreakableBefore
 }
