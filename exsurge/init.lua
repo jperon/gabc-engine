@@ -45,7 +45,11 @@ applyOptions = function(ctxt, opts)
     ctxt.lineBreaking = opts.lineBreaking
   end
   if opts.staff_line_color then
-    ctxt.staffLineColor = opts.staff_line_color
+    local color = opts.staff_line_color
+    if color ~= "#000" and color ~= "#000000" then
+      ctxt.staffLineColor = color
+    end
+    ctxt.annotationColor = color
   end
   if opts.dropCapLines ~= nil then
     ctxt.dropCapLines = opts.dropCapLines

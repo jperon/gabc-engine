@@ -31,9 +31,14 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcAlignment = opts.nabcAlignment if opts.nabcAlignment != nil
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
-  -- Couleur des lignes de portée et des lignes supplémentaires uniquement :
-  -- neumes, clés et texte gardent neumeLineColor / les styles de texte.
-  ctxt.staffLineColor = opts.staff_line_color if opts.staff_line_color
+  -- Couleur des lignes de portée et des lignes supplémentaires ; elle est la
+  -- source de l'annotation du mode. Le noir, défaut du contexte, n'est pas
+  -- réécrit sur les lignes mais aligne l'annotation ; sans option, rien ne
+  -- change.
+  if opts.staff_line_color
+    color = opts.staff_line_color
+    ctxt.staffLineColor = color if color != "#000" and color != "#000000"
+    ctxt.annotationColor = color
   ctxt.dropCapLines = opts.dropCapLines if opts.dropCapLines != nil
   ctxt.modeNumberSystem = opts.mode_number_system if opts.mode_number_system
   ctxt.translationCentering = opts.translationCentering if opts.translationCentering != nil

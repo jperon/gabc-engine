@@ -370,6 +370,9 @@ ChantContext = oop.extend nil, {
 
     self.textStyles = {}
     self.textColor = "#000"
+    -- Couleur de l'annotation au-dessus de la lettrine quand elle suit les
+    -- lignes de portée ; nil garde le noir du style de texte.
+    self.annotationColor = nil
     self\setFont "'Palatino Linotype', 'Book Antiqua', Palatino, serif", 16
 
     self.rubricColor = "#d00"
@@ -2491,6 +2494,14 @@ Annotation = oop.extend TextElement, {
     self.elementIndex = elementIndex if type(elementIndex) == "number"
     self.padding = ctxt.staffInterval * ctxt.textStyles.annotation.padding
     self.dominantBaseline = "hanging"
+  -- L'annotation du mode suit la couleur des lignes de portée quand elle est
+  -- imposée ; sans couleur, le style reste celui de l'oracle (aucune propriété).
+  getExtraStyleProperties: (self, ctxt) ->
+    props = TextElement.getExtraStyleProperties self, ctxt
+    return props unless ctxt.annotationColor
+    out = copy_props props
+    put out, "fill", ctxt.annotationColor
+    out
   letterBounds: (self, ctxt) ->
     strategy = ctxt.textMeasuringStrategy
     if strategy == TextMeasuringStrategy.OpenTypeJS
