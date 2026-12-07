@@ -214,5 +214,50 @@ check(#outside2 == 0,
 local ord2 = assert(tones.psalm_verse(TEXT, "2", { intone = true, difference = "d" }))
 check(count(alt2, "i") > count(ord2, "i"), "2* : tenue i (et non h)")
 
+-- 7. Notes creuses : `r` seulement sur les notes conditionnées par le nombre
+-- de syllabes (jgabc `lastOpen` répété, psalmtone.js l. 821/941) ;
+-- intonation, ténor, flexe et notes obligatoires de la cadence sont pleines.
+local function open_count(gabc)
+    local n = 0
+    for grp in gabc:gmatch("%(([^)]*)%)") do
+        if grp:find("r") then n = n + 1 end
+    end
+    return n
+end
+local function open_groups(gabc)
+    local out = {}
+    for text, grp in gabc:gmatch("([%aáéíóúýǽæœ]+)%s*%(([^)]*)%)") do
+        if grp:find("r") then out[#out + 1] = text .. "=" .. grp end
+    end
+    return table.concat(out, " ")
+end
+local function raw_has(gabc, pair)
+    local s = gabc:gsub("<[^>]*>", ""):gsub("[,;:.?!]", "")
+    local out = {}
+    for text, grp in s:gmatch("([%aáéíóúýǽæœ]+)%s*%(([^)]*)%)") do
+        out[#out + 1] = text .. "=" .. grp:lower()
+    end
+    return (" " .. table.concat(out, " ") .. " "):find(" " .. pair .. " ", 1, true) ~= nil
+end
+-- Spondaïque : aucune syllabe surnuméraire, aucune blanche.
+local spond = assert(tones.psalm_verse("exáudi me, * sermónem", "8", { difference = "G" }))
+check(open_count(spond) == 0, "spondaïque : aucune note creuse")
+-- Dactylique (deux syllabes après l'accent) : une seule blanche, sur la
+-- syllabe surnuméraire, ni sur l'accent ni sur la finale.
+local dact = assert(tones.psalm_verse("exáudi me, * dijudicábitur", "2", { difference = "d" }))
+check(open_count(dact) == 1, "dactylique : une seule note creuse")
+check(open_groups(dact) == "di=hr", "dactylique : blanche sur di (surnuméraire)")
+check(raw_has(dact, "cá=e") and raw_has(dact, "tur=f"),
+    "dactylique : accent et finale pleins")
+-- Préparation longue : le jeton ouvert se répète sur les syllabes en trop ;
+-- la première occurrence (près de l'accent), la flexe et le ténor restent pleins.
+local long = assert(tones.psalm_verse(
+    "Dómine, quis habitábit in tabernáculo tuo? * aut quis requiéscet in monte sancto tuo?",
+    "4", { difference = "E" }))
+check(open_count(long) > 3, "préparation longue : plusieurs blanches")
+check(raw_has(long, "ná=h") and not raw_has(long, "ná=hr"),
+    "préparation longue : flexe obligatoire pleine")
+check(raw_has(long, "mon=h"), "préparation longue : ténor plein")
+
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")

@@ -855,6 +855,13 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   if #tokens == 0 then
     return 
   end
+  local note_of
+  note_of = function(tok, repeated)
+    if repeated and tok.open and not tok.accent then
+      return tok.notes
+    end
+    return (tok.notes:gsub("r", ""))
+  end
   local acc_tok = nil
   for t = #tokens, 1, -1 do
     if tokens[t].accent then
@@ -872,19 +879,19 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   if not (acc_tok and anchor) then
     local best_k = math.min(#tokens, last_i - first_i + 1)
     for j = 0, best_k - 1 do
-      syls[last_i - j].notes = tokens[#tokens - j].notes
+      syls[last_i - j].notes = note_of(tokens[#tokens - j], false)
     end
     return 
   end
-  syls[anchor].notes = tokens[acc_tok].notes
+  syls[anchor].notes = note_of(tokens[acc_tok], false)
   local t, i = #tokens, last_i
   while t > acc_tok and i > anchor do
     local tok = tokens[t]
-    syls[i].notes = tok.notes
+    syls[i].notes = note_of(tok, false)
     if tok.open and not tok.accent then
       while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor do
         i = i - 1
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of(tok, true)
       end
     end
     i = i - 1
@@ -897,24 +904,24 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   while t >= 1 and i >= first_i do
     local tok = tokens[t]
     if tok.open and not tok.accent then
-      syls[i].notes = tok.notes
+      syls[i].notes = note_of(tok, false)
       while (i - first_i) > (t - 1) do
         i = i - 1
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of(tok, true)
       end
     elseif tok.accent then
       while i >= first_i and syls[i].role ~= "accent" do
         i = i - 1
       end
       if i >= first_i then
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of(tok, false)
       end
     else
       while i >= first_i and syls[i].role ~= "prep" do
         i = i - 1
       end
       if i >= first_i then
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of(tok, false)
       end
     end
     i = i - 1
@@ -1004,7 +1011,7 @@ psalm_verse = function(text, tone_name, opts)
       if i > med_at then
         break
       end
-      syls[i].notes = tk.notes
+      syls[i].notes = (tk.notes:gsub("r", ""))
     end
   end
   local cad_start

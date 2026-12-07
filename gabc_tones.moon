@@ -558,6 +558,13 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     for i = first_i, last_i
         syls[i].notes = tone.tenor
     return if #tokens == 0
+    -- Une note n'est creuse (`r`) que sur une syllabe qui n'existe que par le
+    -- nombre de syllabes : répétition d'un jeton ouvert au-delà de la formule
+    -- minimale (jgabc `lastOpen`, psalmtone.js l. 821 et 941). La première
+    -- occurrence, elle, est une note obligatoire : pleine.
+    note_of = (tok, repeated) ->
+        return tok.notes if repeated and tok.open and not tok.accent
+        (tok.notes\gsub "r", "")
     -- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
     -- accent. jgabc cale le premier sur `lastAccentI` du second
     -- (psalmtone.js l. 792).
@@ -576,19 +583,19 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         -- N derniers jetons sur les N dernières syllabes.
         best_k = math.min #tokens, last_i - first_i + 1
         for j = 0, best_k - 1
-            syls[last_i - j].notes = tokens[#tokens - j].notes
+            syls[last_i - j].notes = note_of tokens[#tokens - j], false
         return
-    syls[anchor].notes = tokens[acc_tok].notes
+    syls[anchor].notes = note_of tokens[acc_tok], false
     -- Après l'accent : du dernier jeton vers la fin ; syllabes post-toniques
     -- surnuméraires (dactyle) remplies par le jeton ouvert le plus proche.
     t, i = #tokens, last_i
     while t > acc_tok and i > anchor
         tok = tokens[t]
-        syls[i].notes = tok.notes
+        syls[i].notes = note_of tok, false
         if tok.open and not tok.accent
             while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor
                 i -= 1
-                syls[i].notes = tok.notes
+                syls[i].notes = note_of tok, true
         i -= 1
         t -= 1
     -- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
@@ -603,18 +610,18 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     while t >= 1 and i >= first_i
         tok = tokens[t]
         if tok.open and not tok.accent
-            syls[i].notes = tok.notes
+            syls[i].notes = note_of tok, false
             while (i - first_i) > (t - 1)
                 i -= 1
-                syls[i].notes = tok.notes
+                syls[i].notes = note_of tok, true
         elseif tok.accent
             while i >= first_i and syls[i].role != "accent"
                 i -= 1
-            syls[i].notes = tok.notes if i >= first_i
+            syls[i].notes = note_of(tok, false) if i >= first_i
         else
             while i >= first_i and syls[i].role != "prep"
                 i -= 1
-            syls[i].notes = tok.notes if i >= first_i
+            syls[i].notes = note_of(tok, false) if i >= first_i
         i -= 1
         t -= 1
 
@@ -692,7 +699,8 @@ psalm_verse = (text, tone_name, opts) ->
     if intone
         for i, tk in ipairs parse_notes(tone.intonation)
             break if i > med_at
-            syls[i].notes = tk.notes
+            -- L'intonation est obligatoire : jamais de note creuse.
+            syls[i].notes = (tk.notes\gsub "r", "")
     cad_start = if intone then intro + 1 else 1
     cad_start = 1 if cad_start > med_at
     apply_cadence syls, med_cad, tone, cad_start, med_at
