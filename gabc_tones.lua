@@ -584,27 +584,6 @@ height_of = function(letter, clef)
     end
   end)()) + p - (2 * tonumber(line) - 1)
 end
-local letter_of
-letter_of = function(height, clef)
-  local kind, line = clef:match("^([cf])(%d)$")
-  if not (kind) then
-    return nil
-  end
-  local p = height - ((function()
-    if kind == "f" then
-      return 3
-    else
-      return 0
-    end
-  end)()) + 2 * tonumber(line) - 1
-  while p < -2 do
-    p = p + 7
-  end
-  while p > 10 do
-    p = p - 7
-  end
-  return string.char((("c"):byte()) + p)
-end
 local flat_euouae
 flat_euouae = function(tokens)
   return table.concat(tokens, "")
@@ -700,49 +679,6 @@ difference_of = function(gabc, mode)
   return best
 end
 gabc_tones.difference_of = difference_of
-local euouae_termination
-euouae_termination = function(gabc, mode)
-  local tokens = euouae_tokens(gabc)
-  if not (tokens) then
-    return nil
-  end
-  local diff = difference_of(gabc, mode)
-  if not (diff) then
-    return nil
-  end
-  local tone = resolve(mode)
-  local term = tone and tone.terminations[diff]
-  if not (term) then
-    return nil
-  end
-  local clef = euouae_clef(gabc)
-  if not (clef) then
-    return nil
-  end
-  local eu = flat_euouae(tokens)
-  if #eu == 0 then
-    return nil
-  end
-  local target = euouae_group(term.notes)
-  if target == "" then
-    return nil
-  end
-  local shift = height_of(target:sub(#target), tone.clef) - height_of(eu:sub(#eu), clef)
-  if shift % 7 ~= 0 then
-    return nil
-  end
-  local out = { }
-  for _index_0 = 1, #tokens do
-    local tok = tokens[_index_0]
-    local letters = { }
-    for c in tok:gmatch("[a-m]") do
-      letters[#letters + 1] = letter_of(height_of(c, clef) + shift, tone.clef)
-    end
-    out[#out + 1] = table.concat(letters)
-  end
-  return table.concat(out, " "), diff
-end
-gabc_tones.euouae_termination = euouae_termination
 local FIXED = {
   deus_festal = {
     id = 7417,
@@ -827,25 +763,77 @@ parse_verse = function(text)
 end
 gabc_tones.parse_verse = parse_verse
 local apply_cadence
-apply_cadence = function(syls, tokens, tone, first_i, last_i, drop)
-  local cad = { }
-  for i = 1, #tokens do
-    if i > (drop or 0) then
-      cad[#cad + 1] = tokens[i]
-    end
-  end
-  if #cad == 0 then
-    for i = first_i, last_i do
-      syls[i].notes = tone.tenor
-    end
-    return 
-  end
-  local best_k = math.min(#cad, last_i - first_i + 1)
+apply_cadence = function(syls, tokens, tone, first_i, last_i)
   for i = first_i, last_i do
     syls[i].notes = tone.tenor
   end
-  for j = 0, best_k - 1 do
-    syls[last_i - j].notes = cad[#cad - j].notes
+  if #tokens == 0 then
+    return 
+  end
+  local acc_tok = nil
+  for t = #tokens, 1, -1 do
+    if tokens[t].accent then
+      acc_tok = t
+      break
+    end
+  end
+  local anchor = nil
+  for i = last_i, first_i, -1 do
+    if syls[i].role == "accent" then
+      anchor = i
+      break
+    end
+  end
+  if not (acc_tok and anchor) then
+    local best_k = math.min(#tokens, last_i - first_i + 1)
+    for j = 0, best_k - 1 do
+      syls[last_i - j].notes = tokens[#tokens - j].notes
+    end
+    return 
+  end
+  syls[anchor].notes = tokens[acc_tok].notes
+  local t, i = #tokens, last_i
+  while t > acc_tok and i > anchor do
+    local tok = tokens[t]
+    syls[i].notes = tok.notes
+    if tok.open and not tok.accent then
+      while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor do
+        i = i - 1
+        syls[i].notes = tok.notes
+      end
+    end
+    i = i - 1
+    t = t - 1
+  end
+  t, i = acc_tok - 1, anchor - 1
+  if t >= 1 and tokens[t].open and not tokens[t].accent and syls[anchor].accent then
+    t = t - 1
+  end
+  while t >= 1 and i >= first_i do
+    local tok = tokens[t]
+    if tok.open and not tok.accent then
+      syls[i].notes = tok.notes
+      while (i - first_i) > (t - 1) do
+        i = i - 1
+        syls[i].notes = tok.notes
+      end
+    elseif tok.accent then
+      while i >= first_i and syls[i].role ~= "accent" do
+        i = i - 1
+      end
+      if i >= first_i then
+        syls[i].notes = tok.notes
+      end
+    else
+      while i >= first_i and syls[i].role ~= "prep" do
+        i = i - 1
+      end
+      if i >= first_i then
+        syls[i].notes = tok.notes
+      end
+    end
+    i = i - 1
+    t = t - 1
   end
 end
 local mark_roles
@@ -905,6 +893,7 @@ psalm_verse = function(text, tone_name, opts)
   if med_at == 0 then
     med_at = #syls
   end
+  mark_roles(syls, tone, med_at)
   local med_source
   if opts.solemn and tone.solemn then
     med_source = tone.solemn
@@ -937,31 +926,31 @@ psalm_verse = function(text, tone_name, opts)
   if cad_start > med_at then
     cad_start = 1
   end
-  apply_cadence(syls, med_cad, tone, cad_start, med_at, 0)
+  apply_cadence(syls, med_cad, tone, cad_start, med_at)
   local requested = (tostring(tone_name)):match("^%d+([A-Za-z0-9%*%-]+)$")
   local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
-  local term_tokens = nil
-  if opts.termination and #tostring(opts.termination) > 0 then
-    term_tokens = parse_notes(opts.termination)
+  local term = tone.terminations[diff]
+  if not (term) then
+    return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
   end
-  if not (term_tokens) then
-    local term = tone.terminations[diff]
-    if not (term) then
-      return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
-    end
-    term_tokens = parse_notes(term.notes)
+  if med_at < #syls then
+    apply_cadence(syls, parse_notes(term.notes), tone, med_at + 1, #syls)
   end
   local last = syls[#syls]
   local tail = (last.tail or ""):gsub("%-+%s*$", "")
-  local strong = tail:match("[%.%!,%?]%s*$")
-  last.tail = strong and tail or (tail .. ".")
-  if not (last.tail:match("%s$")) then
-    last.tail = last.tail .. " "
+  local trimmed = tail:gsub("%s+$", "")
+  local final = trimmed:match("([%p]+)$")
+  if final then
+    local c = final:sub(-1)
+    if c == "," or c == ";" or c == ":" then
+      trimmed = trimmed:sub(1, #trimmed - 1) .. "."
+    elseif c ~= "." and c ~= "!" and c ~= "?" then
+      trimmed = trimmed .. "."
+    end
+  else
+    trimmed = trimmed .. "."
   end
-  if med_at < #syls then
-    apply_cadence(syls, term_tokens, tone, med_at + 1, #syls, 0)
-  end
-  mark_roles(syls, tone, med_at)
+  last.tail = trimmed .. " "
   local out = {
     "(" .. tostring(tone.clef) .. ")"
   }

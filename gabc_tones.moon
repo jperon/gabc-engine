@@ -359,17 +359,6 @@ height_of = (letter, clef) ->
     p = (letter\byte!) - ("c"\byte!)
     (if kind == "f" then 3 else 0) + p - (2 * tonumber(line) - 1)
 
--- Lettre GABC d'un degré dans une clef, ramenée dans a-m à l'octave près.
-letter_of = (height, clef) ->
-    kind, line = clef\match "^([cf])(%d)$"
-    return nil unless kind
-    p = height - (if kind == "f" then 3 else 0) + 2 * tonumber(line) - 1
-    while p < -2
-        p += 7
-    while p > 10
-        p -= 7
-    string.char(("c"\byte!) + p)
-
 -- Notes de l'EUOUAE concaténées (chaque token n'a déjà que des lettres a-m).
 flat_euouae = (tokens) ->
     table.concat tokens, ""
@@ -430,37 +419,6 @@ difference_of = (gabc, mode) ->
     best
 
 gabc_tones.difference_of = difference_of
-
--- Terminaison exacte de l'EUOUAE, transposée dans la clef du ton et calée sur
--- la terminaison de la différence trouvée (même note finale). Renvoie la
--- chaîne de groupes GABC (« h h h g ef f ») et la différence, ou nil.
-euouae_termination = (gabc, mode) ->
-    tokens = euouae_tokens gabc
-    return nil unless tokens
-    diff = difference_of gabc, mode
-    return nil unless diff
-    tone = resolve mode
-    term = tone and tone.terminations[diff]
-    return nil unless term
-    clef = euouae_clef gabc
-    return nil unless clef
-    eu = flat_euouae tokens
-    return nil if #eu == 0
-    target = euouae_group term.notes
-    return nil if target == ""
-    shift = height_of(target\sub(#target), tone.clef) - height_of(eu\sub(#eu), clef)
-    -- La même mélodie, à l'octave : un décalage non multiple de 7 signifierait
-    -- que l'EUOUAE n'est pas la terminaison du ton, on ne transpose pas.
-    return nil if shift % 7 != 0
-    out = {}
-    for tok in *tokens
-        letters = {}
-        for c in tok\gmatch "[a-m]"
-            letters[#letters + 1] = letter_of height_of(c, clef) + shift, tone.clef
-        out[#out + 1] = table.concat letters
-    table.concat(out, " "), diff
-
-gabc_tones.euouae_termination = euouae_termination
 
 -- Formules fixes : GABC des pièces GregoBase citées avec leur page de LU.
 FIXED =
@@ -528,25 +486,77 @@ parse_verse = (text) ->
 
 gabc_tones.parse_verse = parse_verse
 
--- Place les notes d'une cadence sur les syllabes d'une moitié de verset.
--- jgabc aligne la formule sur les accents (psalmtone.js applyPsalmTone) :
--- on choisit la fenêtre de jetons qui fait coïncider le plus d'accents.
-apply_cadence = (syls, tokens, tone, first_i, last_i, drop) ->
-    cad = {}
-    for i = 1, #tokens
-        cad[#cad + 1] = tokens[i] if i > (drop or 0)
-    if #cad == 0
-        for i = first_i, last_i
-            syls[i].notes = tone.tenor
-        return
-    -- La cadence se chante sur les dernières syllabes du membre ; on ne
-    -- retranche que les jetons qui ne tiennent pas (formule courte), jamais
-    -- sa terminaison, comme le fait jgabc applyPsalmTone avec gabcShort.
-    best_k = math.min #cad, last_i - first_i + 1
+-- Place les notes d'une cadence sur les syllabes d'une moitié de verset en
+-- suivant les rôles calculés par `mark_roles` (unique calcul des positions) :
+-- le jeton accentué tombe sur la dernière syllabe de rôle accent, les jetons
+-- suivants s'alignent depuis la fin, et un jeton ouvert (`r`, non accentué)
+-- se répète sur les syllabes surnuméraires. C'est la marche arrière de jgabc
+-- applyPsalmTone (psalmtone.js l. 753–1080) : `lastOpen` n'est pas consommé
+-- et remplit tant qu'il reste plus de syllabes que de jetons
+-- (`while(si > ti && s)` l. 941, `while(!s.accent && count < 2)` l. 821).
+apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     for i = first_i, last_i
         syls[i].notes = tone.tenor
-    for j = 0, best_k - 1
-        syls[last_i - j].notes = cad[#cad - j].notes
+    return if #tokens == 0
+    -- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
+    -- accent. jgabc cale le premier sur `lastAccentI` du second
+    -- (psalmtone.js l. 792).
+    acc_tok = nil
+    for t = #tokens, 1, -1
+        if tokens[t].accent
+            acc_tok = t
+            break
+    anchor = nil
+    for i = last_i, first_i, -1
+        if syls[i].role == "accent"
+            anchor = i
+            break
+    unless acc_tok and anchor
+        -- Formule sans accent ou syllabes sans rôle : ancien alignement, les
+        -- N derniers jetons sur les N dernières syllabes.
+        best_k = math.min #tokens, last_i - first_i + 1
+        for j = 0, best_k - 1
+            syls[last_i - j].notes = tokens[#tokens - j].notes
+        return
+    syls[anchor].notes = tokens[acc_tok].notes
+    -- Après l'accent : du dernier jeton vers la fin ; syllabes post-toniques
+    -- surnuméraires (dactyle) remplies par le jeton ouvert le plus proche.
+    t, i = #tokens, last_i
+    while t > acc_tok and i > anchor
+        tok = tokens[t]
+        syls[i].notes = tok.notes
+        if tok.open and not tok.accent
+            while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor
+                i -= 1
+                syls[i].notes = tok.notes
+        i -= 1
+        t -= 1
+    -- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
+    -- (accent -> syllabe accentuée, autre -> préparatoire), et un jeton ouvert
+    -- se répète sur les syllabes restantes tant qu'il en reste plus que de
+    -- jetons. Un jeton ouvert immédiatement avant l'accent prolonge sa neume :
+    -- jgabc le fond dans l'accent quand la syllabe porte un accent réel
+    -- (psalmtone.js l. 864, `openNoteBeforeAccent`).
+    t, i = acc_tok - 1, anchor - 1
+    if t >= 1 and tokens[t].open and not tokens[t].accent and syls[anchor].accent
+        t -= 1
+    while t >= 1 and i >= first_i
+        tok = tokens[t]
+        if tok.open and not tok.accent
+            syls[i].notes = tok.notes
+            while (i - first_i) > (t - 1)
+                i -= 1
+                syls[i].notes = tok.notes
+        elseif tok.accent
+            while i >= first_i and syls[i].role != "accent"
+                i -= 1
+            syls[i].notes = tok.notes if i >= first_i
+        else
+            while i >= first_i and syls[i].role != "prep"
+                i -= 1
+            syls[i].notes = tok.notes if i >= first_i
+        i -= 1
+        t -= 1
 
 -- Pointage des syllabes d'un verset : accents (gras) et préparatoires
 -- (italique) des deux cadences. C'est l'unique calcul des rôles, partagé par
@@ -599,6 +609,13 @@ psalm_verse = (text, tone_name, opts) ->
     med_at = parsed.med_at or #syls
     med_at = #syls if med_at == 0
 
+    -- Rôles d'abord : mark_roles est l'unique calcul des positions d'accent
+    -- et de préparation, et apply_cadence s'y conforme. Mêmes rôles que le
+    -- texte pointé : la syllabe accentuée de chaque cadence est en gras, les
+    -- préparatoires en italique, dans la parole gravée comme dans le texte
+    -- non noté.
+    mark_roles syls, tone, med_at
+
     med_source = if opts.solemn and tone.solemn then tone.solemn else tone.mediant
     med_source = tone.mediant_alt if opts.mediant_alt and tone.mediant_alt
     med_notes = parse_notes med_source
@@ -612,39 +629,34 @@ psalm_verse = (text, tone_name, opts) ->
             syls[i].notes = tk.notes
     cad_start = if intone then intro + 1 else 1
     cad_start = 1 if cad_start > med_at
-    apply_cadence syls, med_cad, tone, cad_start, med_at, 0
+    apply_cadence syls, med_cad, tone, cad_start, med_at
 
     -- Les différences peuvent porter un suffixe numérique (g2, D2, a3).
     requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
     diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
-    -- `opts.termination` (groupes GABC, p. ex. l'EUOUAE exacte de l'antienne)
-    -- remplace la formule de la table ; la différence reste lue pour le nom.
-    term_tokens = nil
-    if opts.termination and #tostring(opts.termination) > 0
-        term_tokens = parse_notes opts.termination
-    unless term_tokens
-        term = tone.terminations[diff]
-        unless term
-            return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
-        term_tokens = parse_notes term.notes
+    term = tone.terminations[diff]
+    unless term
+        return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
+    if med_at < #syls
+        apply_cadence syls, parse_notes(term.notes), tone, med_at + 1, #syls
 
-    -- Dernière syllabe gravée : ponctuation finale du texte, ou point si une
-    -- ponctuation forte manque (la ponctuation faible : , ; est gardée), et
-    -- jamais de tiret de liaison. Le texte DO peut arriver nettoyé de sa
-    -- ponctuation par l'appelant (psalmodia.cleanVerse).
+    -- Dernière syllabe gravée : ponctuation finale `. ! ?` gardée, `, ; :`
+    -- remplacée par `.`, point ajouté s'il manque, et jamais de tiret de
+    -- liaison. Le texte DO peut arriver nettoyé de sa ponctuation par
+    -- l'appelant (psalmodia.cleanVerse).
     last = syls[#syls]
     tail = (last.tail or "")\gsub "%-+%s*$", ""
-    strong = tail\match "[%.%!,%?]%s*$"
-    last.tail = strong and tail or (tail .. ".")
-    last.tail ..= " " unless last.tail\match "%s$"
-
-    if med_at < #syls
-        apply_cadence syls, term_tokens, tone, med_at + 1, #syls, 0
-
-    -- Mêmes rôles que le texte pointé : la syllabe accentuée de chaque
-    -- cadence est en gras, les préparatoires en italique, dans la parole
-    -- gravée comme dans le texte non noté.
-    mark_roles syls, tone, med_at
+    trimmed = tail\gsub "%s+$", ""
+    final = trimmed\match "([%p]+)$"
+    if final
+        c = final\sub -1
+        if c == "," or c == ";" or c == ":"
+            trimmed = trimmed\sub(1, #trimmed - 1) .. "."
+        elseif c != "." and c != "!" and c != "?"
+            trimmed ..= "."
+    else
+        trimmed ..= "."
+    last.tail = trimmed .. " "
     out = { "(#{tone.clef})" }
     for i, s in ipairs syls
         open, close = style_of s

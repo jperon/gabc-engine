@@ -142,11 +142,14 @@ end
 -- gravure passent par le même calcul (gabc_tones.mark_roles).
 local styled_verse = "/:109:1:/ Dixit Dóminus Dómino meo: * Sede a dextris meis."
 local styled = assert(tones.psalm_verse(styled_verse, "8G"))
-check(styled:find("<b>me</b>(jr)o*", 1, true) ~= nil,
+-- Positions comparées au rendu jgabc applyPsalmTone (psalmtone.node.js) :
+-- l'accent de la médiante est sur « me », les préparatoires de la terminaison
+-- sur « dex » et « tris », l'accent de la terminaison sur « me ».
+check(styled:find("<b>me</b>(k)o", 1, true) ~= nil,
     "8G : accent de la médiante en <b> (jgabc addBoldItalic)")
-check(styled:find("<i>dex</i>(j)<i>tris</i>(h)", 1, true) ~= nil,
+check(styled:find("<i>dex</i>(i)<i>tris</i>(j)", 1, true) ~= nil,
     "8G : préparatoires de la terminaison en <i>")
-check(styled:find("<b>me</b>(gr)is", 1, true) ~= nil,
+check(styled:find("<b>me</b>(h)is", 1, true) ~= nil,
     "8G : accent de la terminaison en <b>")
 
 local function bare(text)
