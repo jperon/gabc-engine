@@ -180,6 +180,10 @@ check(okd and svgd and #svgd > 0, "rendu gabc_engine du tonus in directum")
 check(tones.psalm_verse(VERSES[1].verse, "9Z") == nil, "ton inconnu refusé sans erreur")
 
 -- 4. Formules fixes inchangées (J2), toutes gravées.
+check(tones.FIXED.deus_festal.gabc:find("gló(h')ri(h)ae.(g.)", 1, true) ~= nil,
+    "deus_festal : glóri(h)ae, comme GregoBase 7417 (LU p. 250)")
+check(tones.FIXED.deus_festal.gabc:find("ri(g)ae", 1, true) == nil,
+    "deus_festal : plus de ri(g)ae")
 for _, key in ipairs {"deus_festal", "deus_simple", "domine_labia", "adjutorium_nostrum",
         "benedicamus_advent", "benedicamus_minor", "gloria_patri_8", "versus_minor"} do
     local gabc, id = assert(tones.fixed(key))
