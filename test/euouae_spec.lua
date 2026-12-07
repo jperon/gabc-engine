@@ -28,6 +28,12 @@ local G14199 = [[(f3) DO(h)mi(g)nus(h) <sp>*</sp>( ) de(f) cœ(g)lo(f) pro(e)sp�
 local G1896 = [[(c4) MI(g)se(g')ré(h)re(gf) *() mi(gh)hi(h') Dó(g)mi(fg)ne,(g.) (;) et(h) ex(j)áu(i_[uh:l]j)di(h) o(h)ra(hg)ti(f)ó(gh)nem(h) me(g.)am.(g.) (::) <eu>E(j) u(j) o(i) u(j) a(h) e.</eu>(g.) (::)]]
 local G8182 = [[(c4)Qui(f) o(fe)pe(d)rá(f)tur(e) jus(f)tí(gh)ti(h)am,(g) <sp>*</sp>(;) re(g)qui(f)é(fe)scet(d) in(f) mon(f)te(f) sanc(fe~)to(f) tu(g)o,(d) Dó(g)mi(fe)ne.(e) (::) E(h) u(g) o(h) u(ih) a(gf) e.(e) (::)]]
 local G3303 = [[(c4) LAu(h>)da(g) Je(g)rú(f)sa(g)lem(ixh_i) Dó(g)mi(ixi)num.(h.) (::) <eu>E(h) u(h) o(ixi) u(g) a(ixi) e.(h.::)</eu>]]
+-- 7580 (Cantus varii romano-seraphici 1902, c3) et 8074 (Nocturnale
+-- Romanum 2002, c4) : leur EUOUAE est la différence « A » du 4e ton,
+-- « Another position of the same tone » (LU p. 115 ; jgabc 4.alt.A,
+-- psalmtone.js l. 160-168), restée cachée sous `--alt` dans la table.
+local G7580 = [[(c3)Ec(e)ce(f) vé(h)ni(hi)et(i) (::) Rex(hi) Dó(j)mi(i)nus(h) ter(i)ræ,(i) (:) et(i) i(f)pse(i) áu(g)fe(h)ret(f) ju(fe)gum(f) cap(e)ti(d)vi(e)tá(f)tis(h) no(f)stræ.(f) (::) E(i) u(h) o(i) u(j) a(h) e.(f) (::)]]
+local G8074 = [[(c4)Re(e)trí(g)bu(f)et(e) mi(f)hi(dc) Dó(d)mi(f)nus(e) <sp>*</sp>(,) se(e)cun(g)dum(gh) jus(h)tí(gf)ti(g)am(gf~) me(e)am.(e) (::) E(h) u(g) o(h) u(i) a(g) e.(e) (::)]]
 
 -- 1. Tokens : une chaîne de notes par syllabe E u o u a e, ornements retirés.
 check(tokens(G14199) == "h h h g ef f", "14199 : EUOUAE h h h g ef f")
@@ -41,6 +47,14 @@ check(tones.euouae_tokens("(c4) al(d)le(fe)lú(k.) (::)") == nil, "sans EUOUAE :
 check(tones.difference_of(G14199, "2") == "d", "14199 : différence d (ton II)")
 check(tones.difference_of(G1896, "8") == "G", "1896 : différence G (ton VIII)")
 check(tones.difference_of(G8182, "4") == "E", "8182 : différence E (ton IV)")
+-- 7580 et 8074 : EUOUAE de la différence A du 4e ton (autre position),
+-- publiée dans TONES[4] avec sa source (LU p. 115 ; jgabc 4.alt.A).
+check(tokens(G7580) == "i h i j h f", "7580 : EUOUAE i h i j h f")
+check(tokens(G8074) == "h g h i g e", "8074 : EUOUAE h g h i g e")
+check(tones.TONES["4"].terminations.A ~= nil, "4A publiée dans TONES[4]")
+check(tones.TONES["4"].terminations.A.source:find("LU p%. 115") ~= nil, "4A citée avec LU p. 115")
+check(tones.difference_of(G7580, "4") == "A", "7580 : différence A (ton IV, autre position)")
+check(tones.difference_of(G8074, "4") == "A", "8074 : différence A (ton IV, autre position)")
 check(tones.difference_of(G14199, "9Z") == nil, "ton inconnu : nil")
 check(tones.difference_of("(c4) al(d)le(fe)lú(k.) (::)", "2") == nil, "sans EUOUAE : nil")
 
