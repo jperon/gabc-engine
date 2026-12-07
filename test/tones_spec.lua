@@ -80,6 +80,8 @@ check(tones.TONES["6"].mediant_alt:find("'ixi", 1, true) ~= nil,
     "ton 6 : variante à 2 accents gardée dans mediant_alt")
 check(tones.TONES["5"].term_cad.accents == 2 and tones.TONES["7"].term_cad.accents == 2,
     "cadences à deux accents (tons 5 et 7, LU pp. 115–116)")
+check(note_letters(tones.TONES["7"].mediant):sub(-6) == "kjjijj",
+    "ton 7 : médiante 18361 k j j i j j")
 check(tones.TONES["1"].med_cad.accents == 2 and tones.TONES["4"].med_cad.prep == 2,
     "médiation à deux accents (ton 1) et à deux préparatoires (ton 4)")
 for _, key in ipairs {"1", "2", "3", "4", "5", "6", "7", "8"} do

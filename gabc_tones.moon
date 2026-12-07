@@ -251,7 +251,7 @@ TONES =
         tenor: "i"
         flex: "hr"
         intonation: "hg hi"
-        mediant: "hg hi ir 'k jr 'i jr j."
+        mediant: "hg hi ir 'k jr j 'i jr j."
         mediant_short: "hg hi ir i."
         solemn: "ehg hi ir 'ik jr jr 'ji ij.."
         med_cad: { accents: 2, prep: 0, after: 0 }
