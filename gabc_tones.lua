@@ -1178,17 +1178,47 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
   end
   t, i = acc_tok - 1, anchor - 1
   if t >= 1 and tokens[t].open and not tokens[t].accent and syls[anchor].accent then
-    t = t - 1
+    local has_prev_accent = false
+    for x = 1, t - 1 do
+      if tokens[x].accent then
+        has_prev_accent = true
+      end
+    end
+    if not (has_prev_accent) then
+      t = t - 1
+    end
   end
   while t >= 1 and i >= first_i do
     local tok = tokens[t]
+    local floor = first_i - 1
+    for x = i - 1, first_i, -1 do
+      if syls[x].role == "accent" then
+        floor = x
+        break
+      end
+    end
+    local consumed = true
     if tok.open and not tok.accent then
-      if in_cadence(i, anchor) then
+      if floor >= first_i then
+        local seg_tok = t - 1
+        while seg_tok >= 1 and not tokens[seg_tok].accent do
+          seg_tok = seg_tok - 1
+        end
+        local closed = tok.notes:gsub("r", "")
+        syls[i].notes = closed
+        while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor do
+          i = i - 1
+          syls[i].notes = closed
+        end
+        syls[i].notes = tok.notes
+      elseif syls[i].role == "prep" or (i == anchor - 1 and syls[i].role == "accent") then
         syls[i].notes = note_of(tok, i, anchor)
-        while (i - first_i) > (t - 1) and (i - 1) >= first_i and in_cadence(i - 1, anchor) do
+        while (i - first_i) > (t - 1) and (i - 1) >= first_i and syls[i - 1].role == "prep" do
           i = i - 1
           syls[i].notes = note_of(tok, i, anchor)
         end
+      else
+        consumed = false
       end
     elseif tok.accent then
       while i >= first_i and syls[i].role ~= "accent" do
@@ -1198,14 +1228,20 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
         syls[i].notes = note_of(tok, i, anchor)
       end
     else
-      while i >= first_i and syls[i].role ~= "prep" do
-        i = i - 1
+      local j = i
+      while j > floor and syls[j].role ~= "prep" do
+        j = j - 1
       end
-      if i >= first_i then
+      if j > floor and syls[j].role == "prep" then
+        syls[j].notes = note_of(tok, j, anchor)
+        i = j
+      else
         syls[i].notes = note_of(tok, i, anchor)
       end
     end
-    i = i - 1
+    if consumed then
+      i = i - 1
+    end
     t = t - 1
   end
 end

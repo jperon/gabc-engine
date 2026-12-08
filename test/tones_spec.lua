@@ -258,5 +258,24 @@ if ok_p and ok_s then
     check(same, "8G : les balises ne déplacent aucune note")
 end
 
+-- 6. Cadences à deux accents : les jetons intermédiaires de la formule sont
+-- chantés. Médiante du ton 7 (Ps 109 du 2027-01-18, 7c) : la formule
+-- hg hi ir 'k jr j 'i jr j donne le 1er accent 'k sur « Dó » de Dómino, les
+-- post-toniques jr puis j, le 2e accent 'i sur « me » et j sur « o ».
+local ps109_7 = assert(tones.psalm_verse(
+    "Dixit Dóminus Dómino meo: * Sede a dextris meis.", "7c"))
+check(ps109_7:find("<b>Dó</b>(k)mi(jr)no(j) <b>me</b>(i)o*:(j)", 1, true) ~= nil,
+    "7c Ps 109 : médiante à deux accents Dó(k) mi(jr) no(j) me(i) o(j)")
+-- Terminaison 5a (Ps 45, antienne 11370 « Adjuvit eam », EUOUAE h h i g h f) :
+-- la formule hr 'i gr 'h fr f place gr sur les deux syllabes post-toniques
+-- du premier accent, creuse sur la voisine de l'accent (runt), pleine ensuite
+-- (nos), au lieu de les laisser en récitation h.
+local G11370_EU = "(c3) E(h) u(h) o(i) u(g) a(h) e.(f) (::)"
+local ps45_5 = assert(tones.psalm_verse(
+    "Adjútor in tribulatiónibus, * quæ invenérunt nos nimis.", "5a",
+    { euouae = G11370_EU }))
+check(ps45_5:find("<b>né</b>(i)runt(gr) nos(g) <b>ni</b>(h)mis.(f)", 1, true) ~= nil,
+    "5a Ps 45 : terminaison né(i) runt(gr) nos(g) ni(h) mis(f)")
+
 print(string.format("tones_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")

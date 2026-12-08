@@ -791,29 +791,77 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     -- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
     -- (accent -> syllabe accentuée, autre -> préparatoire), et un jeton ouvert
     -- se répète sur les syllabes restantes tant qu'il en reste plus que de
-    -- jetons. Un jeton ouvert immédiatement avant l'accent prolonge sa neume :
-    -- jgabc le fond dans l'accent quand la syllabe porte un accent réel
-    -- (psalmtone.js l. 864, `openNoteBeforeAccent`).
+    -- jetons. Entre deux accents d'une cadence à deux accents (médiante du
+    -- ton 7, terminaison du ton 5), les jetons intermédiaires se répartissent
+    -- sur les syllabes intermédiaires, bornées par l'accent précédent : un
+    -- jeton ouvert y absorbe les syllabes surnuméraires comme après le
+    -- dernier accent, au lieu de déborder sur la syllabe de l'accent.
     t, i = acc_tok - 1, anchor - 1
+    -- Jeton ouvert immédiatement avant l'accent : jgabc le fond dans l'accent
+    -- quand la syllabe porte un accent réel (psalmtone.js l. 864,
+    -- `openNoteBeforeAccent`). Seulement quand cet accent est le premier de
+    -- la cadence : entre deux accents, le jeton ouvert est une post-tonique
+    -- du premier et se répartit sur les syllabes intermédiaires.
     if t >= 1 and tokens[t].open and not tokens[t].accent and syls[anchor].accent
-        t -= 1
+        has_prev_accent = false
+        for x = 1, t - 1
+            has_prev_accent = true if tokens[x].accent
+        t -= 1 unless has_prev_accent
     while t >= 1 and i >= first_i
         tok = tokens[t]
+        -- Borne basse du segment courant : l'accent le plus proche à gauche.
+        floor = first_i - 1
+        for x = i - 1, first_i, -1
+            if syls[x].role == "accent"
+                floor = x
+                break
+        consumed = true
         if tok.open and not tok.accent
-            if in_cadence i, anchor
+            if floor >= first_i
+                -- Segment entre deux accents : répétition du jeton ouvert
+                -- tant qu'il reste plus de syllabes que de jetons du segment.
+                seg_tok = t - 1
+                while seg_tok >= 1 and not tokens[seg_tok].accent
+                    seg_tok -= 1
+                -- Seule la syllabe la plus proche de l'accent précédent
+                -- porte la note creuse ; les répétitions sont pleines
+                -- (convention des livres de Solesmes, jgabc psalmtone.js
+                -- l. 552–575 : `gabcClosed` pour les répétitions).
+                closed = tok.notes\gsub "r", ""
+                syls[i].notes = closed
+                while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor
+                    i -= 1
+                    syls[i].notes = closed
+                syls[i].notes = tok.notes
+            elseif syls[i].role == "prep" or (i == anchor - 1 and syls[i].role == "accent")
+                -- Préparation fixe (ou voisine immédiate de l'accent pour la
+                -- note creuse d'un proparoxyton) : le jeton ouvert s'y pose et
+                -- se répète sur les préparations.
                 syls[i].notes = note_of tok, i, anchor
-                while (i - first_i) > (t - 1) and (i - 1) >= first_i and in_cadence(i - 1, anchor)
+                while (i - first_i) > (t - 1) and (i - 1) >= first_i and syls[i - 1].role == "prep"
                     i -= 1
                     syls[i].notes = note_of tok, i, anchor
+            else
+                -- Jeton ouvert sans place : il ne consomme pas de syllabe
+                -- (jgabc le laisse en attente, psalmtone.js l. 857 `++si`).
+                consumed = false
         elseif tok.accent
             while i >= first_i and syls[i].role != "accent"
                 i -= 1
             syls[i].notes = note_of(tok, i, anchor) if i >= first_i
         else
-            while i >= first_i and syls[i].role != "prep"
-                i -= 1
-            syls[i].notes = note_of(tok, i, anchor) if i >= first_i
-        i -= 1
+            j = i
+            while j > floor and syls[j].role != "prep"
+                j -= 1
+            if j > floor and syls[j].role == "prep"
+                -- Préparation fixe de la formule : le jeton s'y pose.
+                syls[j].notes = note_of tok, j, anchor
+                i = j
+            else
+                -- Plus de préparation à sa portée : le jeton consomme la
+                -- syllabe courante au lieu de traverser la cadence.
+                syls[i].notes = note_of tok, i, anchor
+        i -= 1 if consumed
         t -= 1
 
 -- Pointage des syllabes d'un verset : accents (gras) et préparatoires
