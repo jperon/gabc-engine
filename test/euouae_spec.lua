@@ -265,6 +265,27 @@ local compline = assert(tones.psalm_verse(
     { intone = true, difference = "G", euouae = G1896 }))
 check(raw_has(compline, "mi=gr") and raw_has(compline, "ni=g"),
     "Dómini 8G + EUOUAE : mi(gr) creuse, ni(g) finale")
+-- Terminaison entière du verset réel, syllabe par syllabe : les deux
+-- préparatoires ser/vi restent pleines, la post-tonique mi est la seule creuse.
+check(compline:find("<i>ser</i>(i)<i>vi</i>(j) <b>Dó</b>(h)mi(gr)ni.(g)", 1, true) ~= nil,
+    "Ps 133 v. 1 : terminaison exacte i j h gr g")
+-- Ps 90 v. 1 « Qui hábitat… » du même office : même antienne et même
+-- terminaison, sur « commorábitur » (com-mo-rá-bi-tur) ; la queue chantée
+-- après la récitation est la même (i j h gr g), le gr ouvert allant à bi.
+local ps90 = assert(tones.psalm_verse(
+    "Qui hábitat in adiutório Altíssimi, * in protectióne Dei cæli commorábitur.",
+    "8", { intone = true, difference = "G", euouae = G1896 }))
+check(raw_has(ps90, "bi=gr") and raw_has(ps90, "tur=g"),
+    "Ps 90 v. 1 8G + EUOUAE : bi(gr) creuse, tur(g) finale")
+check(ps90:find("<i>com</i>(i)<i>mo</i>(j)<b>rá</b>(h)bi(gr)tur.(g)", 1, true) ~= nil,
+    "Ps 90 v. 1 : terminaison exacte i j h gr g")
+-- Le même verset sans EUOUAE (antienne d'une version qui n'en porte pas,
+-- ex. 12592) garde la formule imprimée 8.G, qui donne aussi le gr ouvert.
+local ps90_printed = assert(tones.psalm_verse(
+    "Qui hábitat in adiutório Altíssimi, * in protectióne Dei cæli commorábitur.",
+    "8", { intone = true, difference = "G" }))
+check(raw_has(ps90_printed, "bi=gr") and raw_has(ps90_printed, "tur=g"),
+    "Ps 90 v. 1 8G sans EUOUAE : bi(gr) creuse, tur(g) finale")
 -- Le jeton conservé ne crée pas de note chantée quand la finale est
 -- spondaïque : l'alignement part de la fin et ne l'utilise pas.
 local spond_eu = assert(tones.psalm_verse("exáudi me, * sermónem", "8",
