@@ -534,6 +534,8 @@ letter_of = (height, clef) ->
 -- L'alignement se fait de la fin vers le début (l'EUOUAE est la formule
 -- complète, la table peut en donner un contour plus court) ; un jeton ouvert
 -- ne consomme qu'une note, ses répétitions venant de sa propre répétition.
+-- Le dernier neume de l'EUOUAE reste entier sur la dernière syllabe du
+-- verset, même quand sa première note répète la fin de la syllabe précédente.
 euouae_termination = (gabc, mode) ->
     tokens = euouae_tokens gabc
     return nil unless tokens
@@ -544,10 +546,11 @@ euouae_termination = (gabc, mode) ->
     return nil unless term
     clef = euouae_clef gabc
     return nil unless clef
-    eu = {}
-    for tok in *tokens
+    eu, eu_token = {}, {}
+    for ti, tok in ipairs tokens
         for c in tok\gmatch "[a-m]"
             eu[#eu + 1] = letter_of height_of(c, clef), tone.clef
+            eu_token[#eu_token + 1] = ti
     formula = parse_notes term.notes
     -- Réductions des deux côtés en gardant qui porte chaque note : un jeton de
     -- la formule peut partager une note avec son voisin (j j successifs), et
@@ -586,21 +589,61 @@ euouae_termination = (gabc, mode) ->
         unless formula[owner].accent
             for t in *owners[k]
                 owner = t unless formula[t].open
+        -- Positions retenues (indices dans eu), pas les lettres : la
+        -- consolidation du dernier neume doit pouvoir les déplacer.
         notes = {}
         for i in *runs[offset + k]
-            notes[#notes + 1] = eu[i]
+            notes[#notes + 1] = i
         -- Un jeton ouvert ne prend qu'une note : ses répétitions viennent de
         -- sa propre répétition sur les syllabes surnuméraires.
         notes = { notes[#notes] } if formula[owner].open and #notes > 1
         assigned[owner] or= {}
-        for c in *notes
-            assigned[owner][#assigned[owner] + 1] = c
+        for i in *notes
+            assigned[owner][#assigned[owner] + 1] = i
         -- Un jeton ouvert qui partage cette note la garde aussi : c'est lui
         -- qui remplit la syllabe post-tonique surnuméraire d'un proparoxyton
         -- (J6). L'EUOUAE ne distingue pas deux positions d'une même hauteur.
         for t in *owners[k]
             if t > last_accent and t != owner and formula[t].open and not assigned[t]
                 assigned[t] = { notes[#notes] }
+    -- Dernier neume de l'EUOUAE (syllabe « e » de « sæculórum amen ») : il
+    -- appartient ENTIER à la dernière syllabe du verset. Sans cela, quand sa
+    -- première note est de même hauteur que la fin de la syllabe précédente,
+    -- la réduction des répétitions la soude à celle-ci et le neume composé est
+    -- coupé entre la syllabe accentuée et la finale (Ps 109 v. 1 du 08-12 :
+    -- « me » recevait g g h, « is » g, au lieu de « me » g et « is » g h g).
+    last_token = #tokens
+    last_first = #eu
+    while last_first > 1 and eu_token[last_first - 1] == last_token
+        last_first -= 1
+    -- Rien à déplacer quand la première note du dernier neume n'a pas été
+    -- soudée à la syllabe précédente : la répartition ordinaire la donne déjà
+    -- entière à la finale.
+    merged = false
+    for run in *runs
+        if run[1] < last_first and run[#run] >= last_first
+            merged = true
+            break
+    final_owner = #formula
+    final = {}
+    for i = last_first, #eu
+        final[#final + 1] = i
+    if merged and #final > 0 and not formula[final_owner].open
+        for t = 1, #formula
+            if assigned[t]
+                kept = {}
+                for i in *assigned[t]
+                    kept[#kept + 1] = i if i < last_first
+                assigned[t] = #kept > 0 and kept or nil
+        assigned[final_owner] or= {}
+        for i in *final
+            assigned[final_owner][#assigned[final_owner] + 1] = i
+        -- Le jeton ouvert qui suit l'accent garde la première note du neume
+        -- (J6) : sans lui, une syllabe post-tonique surnuméraire n'aurait
+        -- aucune note creuse.
+        for t = last_accent + 1, final_owner - 1
+            if formula[t].open and not assigned[t]
+                assigned[t] = { final[1] }
     parts = {}
     for t = 1, #formula
         tok, notes = formula[t], assigned[t]
@@ -608,7 +651,7 @@ euouae_termination = (gabc, mode) ->
         if #notes == 0
             continue unless tok.accent
             return nil
-        s = table.concat notes
+        s = table.concat [eu[i] for i in *notes]
         s = "'" .. s if tok.accent
         s ..= string.rep ".", tok.dots
         s ..= "r" if tok.open

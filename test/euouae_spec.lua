@@ -321,10 +321,11 @@ check(tokens(G2922) == "h h g f g ghg", "2922 : EUOUAE h h g f g ghg")
 check(G2922:find("(c4)", 1, true) ~= nil, "2922 : EUOUAE en clef c4")
 check(tones.difference_of(G2922, "1") == "g", "2922 : différence g (ton I)")
 local exact = tones.euouae_termination(G2922, "1")
--- Le jeton ouvert gr partage sa note avec le g final de l'EUOUAE : il est
--- conservé pour la syllabe post-tonique surnuméraire (J6), et n'est pas
--- chanté quand la finale est spondaïque.
-check(exact == "hr g f 'ggh gr g.", "2922 : terminaison exacte de l'EUOUAE (" .. tostring(exact) .. ")")
+-- Le dernier neume de l'EUOUAE, g h g sur « e », est porté entier par la
+-- dernière syllabe ; le jeton ouvert gr garde sa première note pour la
+-- syllabe post-tonique surnuméraire (J6), et n'est pas chanté quand la
+-- finale est spondaïque.
+check(exact == "hr g f 'g gr ghg.", "2922 : terminaison exacte de l'EUOUAE (" .. tostring(exact) .. ")")
 -- La même EUOUAE notée deux degrés plus bas en clef c3 doit redonner la même
 -- terminaison (même hauteur), gravée dans la clef du ton (c4).
 local G2922c3 = [[(c3) Ant(i)phon(i)a. (::) <eu>E(f) u(f) o(e) u(d) a(e) e.</eu>(efe.) (::)]]
@@ -335,11 +336,11 @@ local ps109 = assert(tones.psalm_verse(
     { intone = true, difference = "g", euouae = G2922 }))
 check(ps109:sub(1, 4) == "(c4)", "Ps 109 : même clef c4 que l'EUOUAE")
 check(has(ps109, "dex=g") and has(ps109, "tris=f"), "Ps 109 : dex=g tris=f (préparatoires)")
-check(has(ps109, "me=ggh"), "Ps 109 : me reçoit g ouvert + gh accentué, comme l'EUOUAE")
-check(has(ps109, "is=g"), "Ps 109 : is reçoit la finale g")
+check(has(ps109, "me=g"), "Ps 109 : me reçoit le g de la pénultième syllabe de l'EUOUAE")
+check(has(ps109, "is=ghg"), "Ps 109 : is reçoit tout le dernier neume de l'EUOUAE")
 -- La ponctuation reste dans sa syllabe et la barre finale est séparée : pas de
 -- « is- » parasite entre la dernière syllabe et (::).
-check(ps109:find("is%.%(g%) %(::%)$") ~= nil,
+check(ps109:find("is%.%(ghg%) %(::%)$") ~= nil,
     "Ps 109 : is. dans la syllabe, (::) séparé")
 -- Note par note : la fin du verset est la fin de l'EUOUAE.
 local function notes_after(gabc, first_text)

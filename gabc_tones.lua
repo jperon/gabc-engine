@@ -854,11 +854,11 @@ euouae_termination = function(gabc, mode)
   if not (clef) then
     return nil
   end
-  local eu = { }
-  for _index_0 = 1, #tokens do
-    local tok = tokens[_index_0]
+  local eu, eu_token = { }, { }
+  for ti, tok in ipairs(tokens) do
     for c in tok:gmatch("[a-m]") do
       eu[#eu + 1] = letter_of(height_of(c, clef), tone.clef)
+      eu_token[#eu_token + 1] = ti
     end
   end
   local formula = parse_notes(term.notes)
@@ -924,7 +924,7 @@ euouae_termination = function(gabc, mode)
     local _list_2 = runs[offset + k]
     for _index_0 = 1, #_list_2 do
       local i = _list_2[_index_0]
-      notes[#notes + 1] = eu[i]
+      notes[#notes + 1] = i
     end
     if formula[owner].open and #notes > 1 then
       notes = {
@@ -934,8 +934,8 @@ euouae_termination = function(gabc, mode)
     local _update_0 = owner
     assigned[_update_0] = assigned[_update_0] or { }
     for _index_0 = 1, #notes do
-      local c = notes[_index_0]
-      assigned[owner][#assigned[owner] + 1] = c
+      local i = notes[_index_0]
+      assigned[owner][#assigned[owner] + 1] = i
     end
     local _list_3 = owners[k]
     for _index_0 = 1, #_list_3 do
@@ -943,6 +943,52 @@ euouae_termination = function(gabc, mode)
       if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
         assigned[t] = {
           notes[#notes]
+        }
+      end
+    end
+  end
+  local last_token = #tokens
+  local last_first = #eu
+  while last_first > 1 and eu_token[last_first - 1] == last_token do
+    last_first = last_first - 1
+  end
+  local merged = false
+  for _index_0 = 1, #runs do
+    local run = runs[_index_0]
+    if run[1] < last_first and run[#run] >= last_first then
+      merged = true
+      break
+    end
+  end
+  local final_owner = #formula
+  local final = { }
+  for i = last_first, #eu do
+    final[#final + 1] = i
+  end
+  if merged and #final > 0 and not formula[final_owner].open then
+    for t = 1, #formula do
+      if assigned[t] then
+        local kept = { }
+        local _list_1 = assigned[t]
+        for _index_0 = 1, #_list_1 do
+          local i = _list_1[_index_0]
+          if i < last_first then
+            kept[#kept + 1] = i
+          end
+        end
+        assigned[t] = #kept > 0 and kept or nil
+      end
+    end
+    local _update_0 = final_owner
+    assigned[_update_0] = assigned[_update_0] or { }
+    for _index_0 = 1, #final do
+      local i = final[_index_0]
+      assigned[final_owner][#assigned[final_owner] + 1] = i
+    end
+    for t = last_accent + 1, final_owner - 1 do
+      if formula[t].open and not assigned[t] then
+        assigned[t] = {
+          final[1]
         }
       end
     end
@@ -963,7 +1009,16 @@ euouae_termination = function(gabc, mode)
         end
         return nil
       end
-      local s = table.concat(notes)
+      local s = table.concat((function()
+        local _accum_0 = { }
+        local _len_0 = 1
+        for _index_0 = 1, #notes do
+          local i = notes[_index_0]
+          _accum_0[_len_0] = eu[i]
+          _len_0 = _len_0 + 1
+        end
+        return _accum_0
+      end)())
       if tok.accent then
         s = "'" .. s
       end
