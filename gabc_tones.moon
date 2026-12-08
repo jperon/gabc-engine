@@ -574,6 +574,11 @@ euouae_termination = (gabc, mode) ->
     for k = 1, #fnotes
         return nil if enotes[offset + k] != fnotes[k]
     assigned = {}
+    -- Dernier jeton accentué : la queue après lui est celle des syllabes
+    -- post-toniques (J6).
+    last_accent = 0
+    for t = 1, #formula
+        last_accent = t if formula[t].accent
     for k = 1, #fnotes
         owner = owners[k][1]
         for t in *owners[k]
@@ -590,6 +595,12 @@ euouae_termination = (gabc, mode) ->
         assigned[owner] or= {}
         for c in *notes
             assigned[owner][#assigned[owner] + 1] = c
+        -- Un jeton ouvert qui partage cette note la garde aussi : c'est lui
+        -- qui remplit la syllabe post-tonique surnuméraire d'un proparoxyton
+        -- (J6). L'EUOUAE ne distingue pas deux positions d'une même hauteur.
+        for t in *owners[k]
+            if t > last_accent and t != owner and formula[t].open and not assigned[t]
+                assigned[t] = { notes[#notes] }
     parts = {}
     for t = 1, #formula
         tok, notes = formula[t], assigned[t]

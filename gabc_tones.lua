@@ -896,6 +896,12 @@ euouae_termination = function(gabc, mode)
     end
   end
   local assigned = { }
+  local last_accent = 0
+  for t = 1, #formula do
+    if formula[t].accent then
+      last_accent = t
+    end
+  end
   for k = 1, #fnotes do
     local owner = owners[k][1]
     local _list_1 = owners[k]
@@ -930,6 +936,15 @@ euouae_termination = function(gabc, mode)
     for _index_0 = 1, #notes do
       local c = notes[_index_0]
       assigned[owner][#assigned[owner] + 1] = c
+    end
+    local _list_3 = owners[k]
+    for _index_0 = 1, #_list_3 do
+      local t = _list_3[_index_0]
+      if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
+        assigned[t] = {
+          notes[#notes]
+        }
+      end
     end
   end
   local parts = { }

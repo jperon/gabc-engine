@@ -252,6 +252,24 @@ local ps112 = assert(tones.psalm_verse(
 check(raw_has(ps112, "mi=jr"), "Dóminum 8G médiante : mi(jr) creuse")
 -- Proparoxyton en terminaison : Dómini -> Dó(h) mi(gr) ni(g).
 check(raw_has(ps112, "mi=gr"), "Dómini 8G terminaison : mi(gr) creuse")
+-- Même proparoxyton avec la terminaison dérivée de l'EUOUAE : Ps 133 v. 1
+-- des Complies (2026-12-08), antienne 1896 « Miserére mihi » (8G, EUOUAE
+-- j j i j h g). La formule 8.G est jr i j 'h gr g : l'EUOUAE ne distingue
+-- pas les deux g finaux, et le jeton ouvert gr doit survivre à l'alignement
+-- pour la syllabe post-tonique surnuméraire (J6).
+check(tones.euouae_termination(G1896, "8") == "jr i j 'h gr g.",
+    "1896 : terminaison exacte garde le jeton ouvert gr (" ..
+    tostring(tones.euouae_termination(G1896, "8")) .. ")")
+local compline = assert(tones.psalm_verse(
+    "Ecce nunc benedícite Dóminum, * omnes servi Dómini.", "8",
+    { intone = true, difference = "G", euouae = G1896 }))
+check(raw_has(compline, "mi=gr") and raw_has(compline, "ni=g"),
+    "Dómini 8G + EUOUAE : mi(gr) creuse, ni(g) finale")
+-- Le jeton conservé ne crée pas de note chantée quand la finale est
+-- spondaïque : l'alignement part de la fin et ne l'utilise pas.
+local spond_eu = assert(tones.psalm_verse("exáudi me, * sermónem", "8",
+    { difference = "G", euouae = G1896 }))
+check(open_count(spond_eu) == 0, "spondaïque + EUOUAE : aucune note creuse chantée")
 -- párvulis 4E : pár(gr) vu(gf) lis(e) ; les préparations fixes restent pleines.
 local parv = assert(tones.psalm_verse(
     "Lex Dómini immaculáta, convértens ánimas: * testimónium Dómini fidéle, sapiéntiam præstans párvulis.",
@@ -282,7 +300,10 @@ check(tokens(G2922) == "h h g f g ghg", "2922 : EUOUAE h h g f g ghg")
 check(G2922:find("(c4)", 1, true) ~= nil, "2922 : EUOUAE en clef c4")
 check(tones.difference_of(G2922, "1") == "g", "2922 : différence g (ton I)")
 local exact = tones.euouae_termination(G2922, "1")
-check(exact == "hr g f 'ggh g.", "2922 : terminaison exacte de l'EUOUAE (" .. tostring(exact) .. ")")
+-- Le jeton ouvert gr partage sa note avec le g final de l'EUOUAE : il est
+-- conservé pour la syllabe post-tonique surnuméraire (J6), et n'est pas
+-- chanté quand la finale est spondaïque.
+check(exact == "hr g f 'ggh gr g.", "2922 : terminaison exacte de l'EUOUAE (" .. tostring(exact) .. ")")
 -- La même EUOUAE notée deux degrés plus bas en clef c3 doit redonner la même
 -- terminaison (même hauteur), gravée dans la clef du ton (c4).
 local G2922c3 = [[(c3) Ant(i)phon(i)a. (::) <eu>E(f) u(f) o(e) u(d) a(e) e.</eu>(efe.) (::)]]
@@ -327,12 +348,12 @@ end
 check(tones.difference_of(G3A, "3") == "a", "3a : différence a (10679)")
 check(tones.difference_of(G3A2, "3") == "a2", "3a2 : différence a2 (14432)")
 check(tones.difference_of(G3G, "3") == "g", "3g : différence g (15483)")
-check(formula_notes(tones.euouae_termination(G3A, "3")) == "jhjih",
-    "3a : terminaison exacte do la do si la")
-check(formula_notes(tones.euouae_termination(G3A2, "3")) == "jhihgh",
-    "3a2 : terminaison exacte do la si la sol la")
-check(formula_notes(tones.euouae_termination(G3G, "3")) == "jhihg",
-    "3g : terminaison exacte do la si la sol")
+check(formula_notes(tones.euouae_termination(G3A, "3")) == "jhjjih",
+    "3a : terminaison exacte do la do do si la (jeton ouvert conservé pour J6)")
+check(formula_notes(tones.euouae_termination(G3A2, "3")) == "jhihggh",
+    "3a2 : terminaison exacte do la si la sol sol la (jeton ouvert conservé)")
+check(formula_notes(tones.euouae_termination(G3G, "3")) == "jhihgg",
+    "3g : terminaison exacte do la si la sol sol (jeton ouvert conservé)")
 
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")
