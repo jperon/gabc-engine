@@ -920,30 +920,95 @@ euouae_termination = function(gabc, mode)
         end
       end
     end
-    local notes = { }
-    local _list_2 = runs[offset + k]
-    for _index_0 = 1, #_list_2 do
-      local i = _list_2[_index_0]
-      notes[#notes + 1] = i
+    local run = runs[offset + k]
+    local spans = false
+    for i = 2, #run do
+      if eu_token[run[i]] ~= eu_token[run[1]] then
+        spans = true
+        break
+      end
     end
-    if formula[owner].open and #notes > 1 then
-      notes = {
-        notes[#notes]
-      }
-    end
-    local _update_0 = owner
-    assigned[_update_0] = assigned[_update_0] or { }
-    for _index_0 = 1, #notes do
-      local i = notes[_index_0]
-      assigned[owner][#assigned[owner] + 1] = i
-    end
-    local _list_3 = owners[k]
-    for _index_0 = 1, #_list_3 do
-      local t = _list_3[_index_0]
-      if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
-        assigned[t] = {
+    if spans and #run > 1 then
+      local segments = { }
+      for _index_0 = 1, #run do
+        local i = run[_index_0]
+        local ti = eu_token[i]
+        if #segments == 0 or segments[#segments].ti ~= ti then
+          segments[#segments + 1] = {
+            ti = ti,
+            notes = {
+              i
+            }
+          }
+        else
+          table.insert(segments[#segments].notes, i)
+        end
+      end
+      local targets, seen = { }, { }
+      local _list_2 = owners[k]
+      for _index_0 = 1, #_list_2 do
+        local t = _list_2[_index_0]
+        if not (seen[t]) then
+          seen[t] = true
+          if not (t == #formula) then
+            targets[#targets + 1] = t
+          end
+        end
+      end
+      local si = 1
+      for _index_0 = 1, #targets do
+        local t = targets[_index_0]
+        if si > #segments then
+          break
+        end
+        local _update_0 = t
+        assigned[_update_0] = assigned[_update_0] or { }
+        local _list_3 = segments[si].notes
+        for _index_1 = 1, #_list_3 do
+          local i = _list_3[_index_1]
+          table.insert(assigned[t], i)
+        end
+        si = si + 1
+      end
+      if seen[#formula] then
+        local _update_0 = #formula
+        assigned[_update_0] = assigned[_update_0] or { }
+        table.insert(assigned[#formula], run[#run])
+      end
+      local _list_3 = owners[k]
+      for _index_0 = 1, #_list_3 do
+        local t = _list_3[_index_0]
+        if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
+          assigned[t] = {
+            run[#run]
+          }
+        end
+      end
+    else
+      local notes = { }
+      for _index_0 = 1, #run do
+        local i = run[_index_0]
+        notes[#notes + 1] = i
+      end
+      if formula[owner].open and #notes > 1 then
+        notes = {
           notes[#notes]
         }
+      end
+      local _update_0 = owner
+      assigned[_update_0] = assigned[_update_0] or { }
+      for _index_0 = 1, #notes do
+        local i = notes[_index_0]
+        assigned[owner][#assigned[owner] + 1] = i
+      end
+      local _list_2 = owners[k]
+      for _index_0 = 1, #_list_2 do
+        local t = _list_2[_index_0]
+        if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
+          assigned[t] = {
+            notes[#notes]
+          }
+        end
       end
     end
   end

@@ -405,5 +405,44 @@ check(tones.euouae_termination(G11729, "7") == "ir 'j ir 'h hr gf..",
     "11729 : terminaison exacte du 7a (dernier neume ed = gf) (" ..
     tostring(tones.euouae_termination(G11729, "7")) .. ")")
 
+-- 12. Magnificat 4c, antienne 2752 (gregobase-office.sqlite) : l'EUOUAE
+-- E(i) u(i) o(i) u(i) a(i) e.(h) répète le ténor i sur cinq syllabes
+-- distinctes ; la formule imprimée du 4c (TONES["4alt"], LU p. 115) est
+-- ir 'i hr h. La série des cinq i est de la récitation : une note par jeton
+-- propriétaire, jamais un neume iiiii sur l'accent.
+local G2752 = [[(c3) SI(h_i)on(i.) *(,) re(h_i)no(j_h)vá(i')be(i)ris,(i.) (;) et(f') vi(i)dé(g')bis(h) ju(f')stum(f) tu(f_e)um,(f_e) (,) qui(d') ven(e)tú(f')rus(gx) est(h') in(h) te.(f.) (::) <eu>E(i) u(i) o(i) u(i) a(i) e.</eu>(h.) (::)]]
+check(tokens(G2752) == "i i i i i h", "2752 : EUOUAE i i i i i h")
+check(tones.difference_of(G2752, "4") == "c", "2752 : différence c (ton IV, autre position)")
+check(tones.euouae_termination(G2752, "4c") == "ir 'i hr h.",
+    "2752 : terminaison exacte = formule imprimée du 4c (" ..
+    tostring(tones.euouae_termination(G2752, "4c")) .. ")")
+local function with_and_without_euouae(verse)
+    local plain = assert(tones.psalm_verse(verse, "4c", { intone = true }))
+    local exact = assert(tones.psalm_verse(verse, "4c", { intone = true, euouae = G2752 }))
+    return plain, exact
+end
+do
+    local plain, exact = with_and_without_euouae("Magníficat * ánima mea Dóminum.")
+    check(exact == plain, "4c/2752 Dóminum : l'EUOUAE ne change pas le verset")
+    check(raw_has(exact, "Dó=i") and raw_has(exact, "mi=hr") and raw_has(exact, "num=h"),
+        "4c/2752 Dóminum : Dó(i) mi(hr) num(h)")
+end
+do
+    local plain, exact = with_and_without_euouae("Dóminus * ómnes.")
+    check(exact == plain, "4c/2752 ómnes : l'EUOUAE ne change pas le verset")
+    check(raw_has(exact, "óm=i") and raw_has(exact, "nes=h"), "4c/2752 ómnes : ó(i) nes(h)")
+end
+do
+    local plain, exact = with_and_without_euouae("Et exsultávit spíritus * in Deo salutári meo.")
+    check(exact == plain, "4c/2752 meo : l'EUOUAE ne change pas le verset")
+    check(raw_has(exact, "me=i") and raw_has(exact, "o=h"), "4c/2752 meo : me(i) o(h)")
+end
+-- Les répétitions d'un même groupe de l'EUOUAE (strophae) restent un neume :
+-- E(ii) u(i) o(i) u(i) a(i) e.(h) garde les deux i du premier groupe ensemble.
+local G2752stroph = "(c3) Ant(i)phon(i)a. (::) <eu>E(ii) u(i) o(i) u(i) a(i) e.</eu>(h) (::)"
+check(formula_notes(tones.euouae_termination(G2752stroph, "4c")):sub(1, 2) == "ii",
+    "4c : strophae d'un groupe non coupées (" ..
+    tostring(tones.euouae_termination(G2752stroph, "4c")) .. ")")
+
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")
