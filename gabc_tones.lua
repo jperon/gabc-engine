@@ -979,12 +979,7 @@ euouae_termination = function(gabc, mode)
         assigned[t] = #kept > 0 and kept or nil
       end
     end
-    local _update_0 = final_owner
-    assigned[_update_0] = assigned[_update_0] or { }
-    for _index_0 = 1, #final do
-      local i = final[_index_0]
-      assigned[final_owner][#assigned[final_owner] + 1] = i
-    end
+    assigned[final_owner] = final
     for t = last_accent + 1, final_owner - 1 do
       if formula[t].open and not assigned[t] then
         assigned[t] = {

@@ -635,9 +635,11 @@ euouae_termination = (gabc, mode) ->
                 for i in *assigned[t]
                     kept[#kept + 1] = i if i < last_first
                 assigned[t] = #kept > 0 and kept or nil
-        assigned[final_owner] or= {}
-        for i in *final
-            assigned[final_owner][#assigned[final_owner] + 1] = i
+        -- Remplacement, pas ajout : la part du neume final déjà donnée au
+        -- dernier jeton (après retrait des positions antérieures) ne doit pas
+        -- être comptée deux fois. Sinon la dernière syllabe d'un spondaïque
+        -- porte ff au lieu de f (ton II d, « Dé-us » : De(e) us(f), LU p. 114).
+        assigned[final_owner] = final
         -- Le jeton ouvert qui suit l'accent garde la première note du neume
         -- (J6) : sans lui, une syllabe post-tonique surnuméraire n'aurait
         -- aucune note creuse.

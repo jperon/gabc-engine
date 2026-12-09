@@ -377,5 +377,33 @@ check(formula_notes(tones.euouae_termination(G3A2, "3")) == "jhihggh",
 check(formula_notes(tones.euouae_termination(G3G, "3")) == "jhihgg",
     "3g : terminaison exacte do la si la sol sol (jeton ouvert conservé)")
 
+-- 10. Dernier neume de l'EUOUAE (ton II d, LU p. 114) : accent, note creuse
+-- ajoutée seulement pour un mot dactylique, puis finale f, une seule note
+-- pleine. La part du neume final déjà donnée au dernier jeton n'est pas
+-- comptée deux fois : « Dé-us » donne De(e) us(f), pas us(ff).
+check(tones.euouae_termination(G14199, "2") == "hr g 'e fr f.",
+    "14199 : terminaison exacte du 2d, f finale une seule fois (" ..
+    tostring(tones.euouae_termination(G14199, "2")) .. ")")
+local PS13 = "Dixit insípiens in corde suo: * non est Deus"
+local ps13_spond = assert(tones.psalm_verse(PS13, "2", { difference = "d", euouae = G14199 }))
+check(has(ps13_spond, "us=f") and not has(ps13_spond, "us=ff"),
+    "2d spondaïque : us(f), jamais us(ff) (Dé-us, LU p. 114)")
+local ps13_dact = assert(tones.psalm_verse(
+    "Dixit insípiens in corde suo: * non est Dóminus", "2", { difference = "d", euouae = G14199 }))
+check(raw_has(ps13_dact, "mi=fr") and raw_has(ps13_dact, "nus=f"),
+    "2d dactylique : mi(fr) creuse, nus(f) finale (LU p. 114)")
+
+-- 11. Magnificat 7a du 2027-01-24 (antienne 11729, `g g h g f ed`) :
+-- `[ll:1]` est une annotation de ligne supplémentaire (exsurge gabc.moon,
+-- processInstructionForNote : commande « ll » -> note.lowLedgerLine), pas
+-- deux notes. L'EUOUAE lue finit donc par e d (2 notes), pas e l l d ; le
+-- dernier neume entier tient sur la dernière syllabe du verset.
+local G11729 = "(c2) Ant(i)phon(i)a. (::) <eu>E(g) u(g) o(h) u(g) a(f) e.</eu>(e[ll:1]d..) (::)"
+check(tokens(G11729) == "g g h g f ed", "11729 : [ll:1] n'est pas une note (EUOUAE e d)")
+check(tones.difference_of(G11729, "7") == "a", "11729 : différence a (ton VII)")
+check(tones.euouae_termination(G11729, "7") == "ir 'j ir 'h hr gf..",
+    "11729 : terminaison exacte du 7a (dernier neume ed = gf) (" ..
+    tostring(tones.euouae_termination(G11729, "7")) .. ")")
+
 print(string.format("euouae_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")
