@@ -930,16 +930,32 @@ psalm_verse = (text, tone_name, opts) ->
     -- non noté.
     mark_roles syls, tone, med_at
 
-    med_source = if opts.solemn and tone.solemn then tone.solemn else tone.mediant
+    -- Formule de médiation : solennelle des cantiques si demandée, sinon la
+    -- médiante ordinaire (ou sa variante mediant_alt, qui l'emporte).
+    solemn = opts.solemn and tone.solemn and not (opts.mediant_alt and tone.mediant_alt)
+    med_source = if solemn then tone.solemn else tone.mediant
     med_source = tone.mediant_alt if opts.mediant_alt and tone.mediant_alt
     med_notes = parse_notes med_source
+    -- Intonation chantée : tone.intonation, ou le début orné de la formule
+    -- solennelle pour les cantiques (LU p. 113). Les huit formules
+    -- solennelles de jgabc n'ont aucun jeton ouvert dans leur intonation : le
+    -- premier jeton ouvert est la note de récitation qui ouvre la médiante,
+    -- et la coupe est là. Décompte identique à `intonation` de jgabc
+    -- getGabcTones pour les huit tons (2 3 2 2 2 2 2 3).
     intro = #(parse_notes tone.intonation)
+    int_source = tone.intonation
+    if solemn
+        int_source = med_source
+        for i, tk in ipairs med_notes
+            if tk.open
+                intro = i - 1
+                break
     med_cad = {}
     for i = intro + 1, #med_notes
         med_cad[#med_cad + 1] = med_notes[i]
     if intone
-        for i, tk in ipairs parse_notes(tone.intonation)
-            break if i > med_at
+        for i, tk in ipairs parse_notes(int_source)
+            break if i > intro or i > med_at
             -- L'intonation est obligatoire : jamais de note creuse.
             syls[i].notes = (tk.notes\gsub "r", "")
     cad_start = if intone then intro + 1 else 1

@@ -1303,8 +1303,9 @@ psalm_verse = function(text, tone_name, opts)
     med_at = #syls
   end
   mark_roles(syls, tone, med_at)
+  local solemn = opts.solemn and tone.solemn and not (opts.mediant_alt and tone.mediant_alt)
   local med_source
-  if opts.solemn and tone.solemn then
+  if solemn then
     med_source = tone.solemn
   else
     med_source = tone.mediant
@@ -1314,13 +1315,23 @@ psalm_verse = function(text, tone_name, opts)
   end
   local med_notes = parse_notes(med_source)
   local intro = #(parse_notes(tone.intonation))
+  local int_source = tone.intonation
+  if solemn then
+    int_source = med_source
+    for i, tk in ipairs(med_notes) do
+      if tk.open then
+        intro = i - 1
+        break
+      end
+    end
+  end
   local med_cad = { }
   for i = intro + 1, #med_notes do
     med_cad[#med_cad + 1] = med_notes[i]
   end
   if intone then
-    for i, tk in ipairs(parse_notes(tone.intonation)) do
-      if i > med_at then
+    for i, tk in ipairs(parse_notes(int_source)) do
+      if i > intro or i > med_at then
         break
       end
       syls[i].notes = (tk.notes:gsub("r", ""))

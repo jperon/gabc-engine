@@ -177,6 +177,52 @@ local ordinary = assert(tones.psalm_verse(
     "/:canticum:/ Magnificat ánima mea Dóminum, * et exsultávit spíritus meus in Deo salutári meo.", "8"))
 check(solemn ~= ordinary and solemn:find("%(" .. tones.TONES["8"].solemn:match("^%S+") .. "%)") ~= nil,
     "Magnificat : médiation solennelle du ton 8 (LU p. 218)")
+
+-- 3bis. Intonation ornée des cantiques (LU p. 113) : quand opts.solemn et
+-- opts.intone, le début de tone.solemn remplace tone.intonation ; la médiante
+-- ornée commence à la note de récitation (premier jeton ouvert). Pour les huit
+-- tons, la coupe mesurée est 2 3 2 2 2 2 2 3 jetons (même décompte que
+-- getGabcTones de jgabc).
+local MAGNIFICAT = "/:canticum:/ Magnificat ánima mea Dóminum, * et exsultávit spíritus meus in Deo salutári meo."
+local magn_solemn = assert(tones.psalm_verse(MAGNIFICAT, "8", {solemn = true}))
+check(magn_solemn:find("(c4)Ma(g)gni(hg)fi(gj)cat(j)", 1, true) ~= nil,
+    "Magnificat 8 solennel : intonation ornée g hg gj (LU p. 113)")
+check(magn_solemn:find("á(j)ni(j)ma(ji) me(jk)a(k)", 1, true) ~= nil,
+    "Magnificat 8 solennel : médiante ornée à partir de la récitation")
+local magn_next = assert(tones.psalm_verse(
+    "/:canticum:/ Et exsultávit spíritus meus * in Deo salutári meo.", "8", {solemn = true}))
+check(magn_next:find("(c4)Et(g) ex(hg)sul(gj)tá(j)", 1, true) ~= nil,
+    "Magnificat 8 solennel : intonation répétée au verset suivant (LU p. 113)")
+local magn_plain = assert(tones.psalm_verse(MAGNIFICAT, "8", {solemn = true, intone = false}))
+check(magn_plain:find("(c4)Ma(j)gni(j)fi(j)cat(j)", 1, true) ~= nil,
+    "Magnificat 8 solennel sans intonation : départ sur la tenue j")
+
+-- La coupe intonation/médiante de chaque formule solennelle est lue dans les
+-- données : aucun jeton ouvert dans l'intonation, le premier jeton ouvert est
+-- la note de récitation qui ouvre la médiante.
+local SOLEMN_INTRO = {["1"] = 2, ["2"] = 3, ["3"] = 2, ["4"] = 2,
+    ["5"] = 2, ["6"] = 2, ["7"] = 2, ["8"] = 3}
+local function leading_notes(gabc, n)
+    local out = {}
+    local body = gabc:gsub("^%([^%)]*%)", "")
+    for notes in body:gmatch("[^%(%)]+%(([^%)]+)%)") do
+        out[#out + 1] = notes
+        if #out == n then break end
+    end
+    return out
+end
+for key, n in pairs(SOLEMN_INTRO) do
+    local formula = tones.parse_notes(tones.TONES[key].solemn)
+    local split = formula[n + 1] ~= nil and formula[n + 1].open
+    for i = 1, n do split = split and not formula[i].open end
+    check(split, "ton " .. key .. " : intonation solennelle avant la note de récitation")
+    local gabc = assert(tones.psalm_verse(
+        "Dómine Dóminus noster * quam admirábile est nomen tuum.", key, {solemn = true}))
+    local got = leading_notes(gabc, n)
+    local same = #got == n
+    for i = 1, n do same = same and got[i] == formula[i].notes:gsub("r", "") end
+    check(same, "ton " .. key .. " : " .. n .. " jetons d'intonation ornée")
+end
 local direct = assert(tones.psalm_verse("Dómine, exáudi oratiónem meam. * Et clamor meus ad te véniat.", "in_dir"))
 check(direct:find("%(c3%)") ~= nil, "tonus in directum : clé c3 (jgabc in dir. romanus)")
 local okd, svgd = pcall(engine.render, direct, 400, {})
