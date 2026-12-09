@@ -999,6 +999,15 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         if not forceBreak and fitsOnLine == false and isClass(curr, ChantLineBreak) and self.extraTextOnlyIndex ~= nil then
           fitsOnLine = true
         end
+        if not forceBreak and fitsOnLine == false and curr.isDivider and self.numNotationsOnLine > 0 then
+          if ctxt.minimumDividerSpace then
+            local minX = prev.bounds:right() + minimumDividerSpace(ctxt, curr)
+            if curr.bounds.x > minX then
+              curr.bounds.x = minX
+            end
+          end
+          fitsOnLine = true
+        end
         local candidateForExtraTextOnlyLine = ctxt.useExtraTextOnly and isClass(curr, TextOnly) and LyricArray.hasOnlyOneLyric(curr.lyrics) and (fitsOnLine == false or self.extraTextOnlyIndex ~= nil)
         local extraTextOnlyLyricIndex = nil
         if candidateForExtraTextOnlyLine and self.extraTextOnlyIndex == nil then
@@ -1243,6 +1252,13 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             self:positionNotationElement(ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces)
             self.custos = notations[j]
             self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+          end
+          local keepIndex = self.notationsStartIndex + self.numNotationsOnLine
+          if self.plannedEnd ~= i and notations[keepIndex + 1] and notations[keepIndex + 1].isDivider then
+            i = keepIndex
+            curr = notations[i]
+            _continue_0 = true
+            break
           end
           break
         end

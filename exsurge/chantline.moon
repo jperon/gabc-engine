@@ -712,6 +712,18 @@ ChantLine = oop.extend ChantLayoutElement, {
         fitsOnLine = not forceBreak and self\positionNotationElement(ctxt, self.lastLyrics, prevNeume, curr, actualRightBoundary, spaces)
       if not forceBreak and fitsOnLine == false and isClass(curr, ChantLineBreak) and self.extraTextOnlyIndex != nil
         fitsOnLine = true
+      -- Une barre de division ne commence jamais un système : Gregorio pose un
+      -- \GreNoBreak (pénalité 10001) avant la barre et la pénalité favorable
+      -- (-200) seulement après (gregoriotex-syllable.tex:1385-1390 et
+      -- 1477-1478, gregoriotex-spaces.tex:34, gregoriotex-gsp-default.tex:31
+      -- et 38). Si elle ne tient pas, elle déborde sur la ligne courante
+      -- plutôt que d'ouvrir une portée vide ; l'espace avant elle est ramené
+      -- au minimum « // » quand l'extension l'active.
+      if not forceBreak and fitsOnLine == false and curr.isDivider and self.numNotationsOnLine > 0
+        if ctxt.minimumDividerSpace
+          minX = prev.bounds\right! + minimumDividerSpace(ctxt, curr)
+          curr.bounds.x = minX if curr.bounds.x > minX
+        fitsOnLine = true
       candidateForExtraTextOnlyLine = ctxt.useExtraTextOnly and isClass(curr, TextOnly) and
         LyricArray.hasOnlyOneLyric(curr.lyrics) and (fitsOnLine == false or self.extraTextOnlyIndex != nil)
       extraTextOnlyLyricIndex = nil
@@ -868,6 +880,15 @@ ChantLine = oop.extend ChantLayoutElement, {
           self\positionNotationElement ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces
           self.custos = notations[j]
           self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+        -- La coupure tomberait juste avant une barre : la garder sur cette
+        -- ligne (même règle que ci-dessus), quitte à déborder. `i` peut avoir
+        -- dépassé la dernière notation réellement gardée (le repli ne décrémente
+        -- que numNotationsOnLine) : repartir de cette dernière.
+        keepIndex = self.notationsStartIndex + self.numNotationsOnLine
+        if self.plannedEnd != i and notations[keepIndex + 1] and notations[keepIndex + 1].isDivider
+          i = keepIndex
+          curr = notations[i]
+          continue
         break
       LyricArray.mergeIn self.lastLyrics, curr.lyrics if curr\hasLyrics!
       if lastTranslationTextWithEndNeume and curr == lastTranslationTextWithEndNeume.translationText[1].endNeume
