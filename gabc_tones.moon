@@ -589,23 +589,69 @@ euouae_termination = (gabc, mode) ->
         unless formula[owner].accent
             for t in *owners[k]
                 owner = t unless formula[t].open
-        -- Positions retenues (indices dans eu), pas les lettres : la
-        -- consolidation du dernier neume doit pouvoir les déplacer.
-        notes = {}
-        for i in *runs[offset + k]
-            notes[#notes + 1] = i
-        -- Un jeton ouvert ne prend qu'une note : ses répétitions viennent de
-        -- sa propre répétition sur les syllabes surnuméraires.
-        notes = { notes[#notes] } if formula[owner].open and #notes > 1
-        assigned[owner] or= {}
-        for i in *notes
-            assigned[owner][#assigned[owner] + 1] = i
-        -- Un jeton ouvert qui partage cette note la garde aussi : c'est lui
-        -- qui remplit la syllabe post-tonique surnuméraire d'un proparoxyton
-        -- (J6). L'EUOUAE ne distingue pas deux positions d'une même hauteur.
-        for t in *owners[k]
-            if t > last_accent and t != owner and formula[t].open and not assigned[t]
-                assigned[t] = { notes[#notes] }
+        run = runs[offset + k]
+        -- Une répétition immédiate qui traverse plusieurs syllabes de l'EUOUAE
+        -- (E-u-o-u-a-e distincts) est la récitation du ténor, pas un neume :
+        -- elle se répartit entre les jetons propriétaires, une note par jeton,
+        -- comme la formule imprimée. Les répétitions d'un même groupe
+        -- (strophae « hh » sur une syllabe) restent entières.
+        spans = false
+        for i = 2, #run
+            if eu_token[run[i]] != eu_token[run[1]]
+                spans = true
+                break
+        if spans and #run > 1
+            -- Un jeton par groupe de l'EUOUAE, dans l'ordre de la série : les
+            -- groupes en trop sont la récitation, portée par le ténor. Un
+            -- groupe de plusieurs notes (strophae « hh ») reste entier sur un
+            -- seul jeton.
+            segments = {}
+            for i in *run
+                ti = eu_token[i]
+                if #segments == 0 or segments[#segments].ti != ti
+                    segments[#segments + 1] = { ti: ti, notes: { i } }
+                else
+                    table.insert segments[#segments].notes, i
+            targets, seen = {}, {}
+            for t in *owners[k]
+                unless seen[t]
+                    seen[t] = true
+                    targets[#targets + 1] = t unless t == #formula
+            si = 1
+            for t in *targets
+                break if si > #segments
+                assigned[t] or= {}
+                for i in *segments[si].notes
+                    table.insert assigned[t], i
+                si += 1
+            -- Le dernier jeton de la formule garde la note finale du groupe :
+            -- la consolidation du dernier neume l'y replace de toute façon.
+            if seen[#formula]
+                assigned[#formula] or= {}
+                table.insert assigned[#formula], run[#run]
+            -- Jeton ouvert après l'accent resté sans note : il partage la
+            -- dernière, pour la syllabe post-tonique surnuméraire (J6).
+            for t in *owners[k]
+                if t > last_accent and t != owner and formula[t].open and not assigned[t]
+                    assigned[t] = { run[#run] }
+        else
+            -- Positions retenues (indices dans eu), pas les lettres : la
+            -- consolidation du dernier neume doit pouvoir les déplacer.
+            notes = {}
+            for i in *run
+                notes[#notes + 1] = i
+            -- Un jeton ouvert ne prend qu'une note : ses répétitions viennent de
+            -- sa propre répétition sur les syllabes surnuméraires.
+            notes = { notes[#notes] } if formula[owner].open and #notes > 1
+            assigned[owner] or= {}
+            for i in *notes
+                assigned[owner][#assigned[owner] + 1] = i
+            -- Un jeton ouvert qui partage cette note la garde aussi : c'est lui
+            -- qui remplit la syllabe post-tonique surnuméraire d'un proparoxyton
+            -- (J6). L'EUOUAE ne distingue pas deux positions d'une même hauteur.
+            for t in *owners[k]
+                if t > last_accent and t != owner and formula[t].open and not assigned[t]
+                    assigned[t] = { notes[#notes] }
     -- Dernier neume de l'EUOUAE (syllabe « e » de « sæculórum amen ») : il
     -- appartient ENTIER à la dernière syllabe du verset. Sans cela, quand sa
     -- première note est de même hauteur que la fin de la syllabe précédente,
