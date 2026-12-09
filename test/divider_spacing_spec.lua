@@ -64,10 +64,50 @@ local function checkGabc(label, source, width)
         string.format("%s : écart %.3f >= %.3f (%d barres)", label, gap, target, count))
 end
 
+-- Écart avant la double barre finale (dernier DoubleBar du score) et cible
+-- d'un interligne de portée : Gregorio donne bar@finalfinalis = 0.29169 cm
+-- pour interstafflinedistance = 0.28718 cm au facteur 17, soit ~1,016
+-- interligne (gregoriotex-gsp-default.tex, gregoriotex-spaces.tex).
+local function finalBarGap(source, width)
+    local ctxt, score = layout(source, width)
+    local prev, gap
+    for _, n in ipairs(score.notations) do
+        if n.isDivider and n.className == "DoubleBar" then
+            gap = prev and (n.bounds.x - prev.bounds:right()) or nil
+        end
+        prev = n
+    end
+    return gap, ctxt.staffInterval * 2
+end
+
+local function checkFinal(label, source, width)
+    local gap, target = finalBarGap(source, width)
+    check(gap and gap + 0.0001 >= target,
+        string.format("%s : écart final %.3f >= %.3f", label, gap or -1, target))
+end
+
+-- La double barre finale reçoit l'espace de la divisio finalis : un
+-- interligne de portée, quel que soit l'espace explicite qui la précède.
+checkFinal("double barre finale collée", "(c3) Dó(h)mi(fr)ni.(f)(::)", 80)
+checkFinal("double barre finale après espace", "(c3) Dó(h)mi(fr)ni.(f) (::)", 80)
+checkFinal("double barre finale après « / »", "(c3) Dó(h)mi(fr)ni.(f)/(::)", 80)
+-- Une barre simple garde l'espace minimal « // » : la règle finale ne
+-- s'applique qu'à la double barre.
+do
+    local ctxt, score = layout("(c3) Dó(h)mi(fr)ni.(f)(:)", 80)
+    local prev, gap
+    for _, n in ipairs(score.notations) do
+        if n.isDivider then gap = prev and (n.bounds.x - prev.bounds:right()) or nil end
+        prev = n
+    end
+    check(gap and gap + 0.0001 < ctxt.staffInterval * 2,
+        string.format("barre simple inchangée : écart %.3f < %.3f", gap or -1, ctxt.staffInterval * 2))
+end
+
 -- Toutes les barres d'un même GABC, à une largeur qui force la justification.
 checkGabc("barres variées, largeur 120",
     "(c4) a(f) (,) b(g) (;) c(h) (:) d(i) (::)", 120)
-checkGabc("double barre finale, largeur 60", "(c3) Dó(h)mi(fr)ni.(f) (::)", 60)
+checkGabc("double barre finale, largeur 80", "(c3) Dó(h)mi(fr)ni.(f) (::)", 80)
 -- Verset généré par gabc_tones.psalm_verse : la double barre finale alignée
 -- à droite ne doit pas se coller à la dernière note.
 local verse = assert(tones.psalm_verse(
