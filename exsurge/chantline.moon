@@ -28,9 +28,17 @@ half = (n) -> math.floor n / 2
 -- Gabc.NeumeSpace) après la notation précédente, y compris sous compression
 -- de justification. `ctxt.minimumDividerSpace` l'active ; sans lui le rendu
 -- reste exactement celui d'exsurge amont.
-minimumDividerSpace = (ctxt) ->
+-- La double barre finale garde en plus l'espace de la divisio finalis de
+-- Gregorio : bar@finalfinalis = 0.29169 cm, soit ~1,016 interligne de portée
+-- (interstafflinedistance = 0.28718 cm au facteur 17) ; « // » valant déjà un
+-- demi-interligne (2 intraNeumeSpacing = staffInterval), le facteur est
+-- 0.29169 / 0.28718 * 2 = 2.0314.
+FINAL_BAR_SPACE_FACTOR = 2.0314
+minimumDividerSpace = (ctxt, notation) ->
   return 0 unless ctxt.minimumDividerSpace
-  ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers["//"]
+  multiplier = ctxt.neumeSpaceMultipliers["//"]
+  multiplier *= FINAL_BAR_SPACE_FACTOR if notation and isClass(notation, DoubleBar)
+  ctxt.intraNeumeSpacing * multiplier
 
 -- ChantLine.ts:61
 isHiddenAccidental = (notation) ->
@@ -1000,7 +1008,7 @@ ChantLine.centerDividers = (self, ctxt) ->
             rightPoint = 0
         if js.truthy(leftPoint) and js.truthy(rightPoint)
           curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
-          curr.bounds.x = math.max curr.bounds.x, leftPoint + minimumDividerSpace(ctxt)
+          curr.bounds.x = math.max curr.bounds.x, leftPoint + minimumDividerSpace(ctxt, curr)
         if curr\hasLyrics!
           offset = oldBoundsX - curr.bounds.x
           j = #curr.lyrics
@@ -1011,7 +1019,7 @@ ChantLine.centerDividers = (self, ctxt) ->
       elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar))
         curr.bounds.x = self.staffRight - curr.bounds.width
         if prev
-          curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt)
+          curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
 
 -- ChantLine.ts:1819
 ChantLine.isSoftAccidentalVisible = (self, index) ->
@@ -1626,7 +1634,7 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     curr.bounds.x += prev.calculatedTrailingSpace
   -- Une barre ne se colle jamais à la notation précédente : au moins « // ».
   if curr.isDivider
-    curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt)
+    curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
     curr.bounds.x += ctxt.intraNeumeSpacing * ctxt.interVerbalMultiplier
   startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex != nil and
@@ -1644,7 +1652,7 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     -- L'espace avant une barre ne se comprime pas sous « // ».
     if curr.isDivider
       space.condensable = math.min space.condensable,
-        math.max 0, space.total - minimumDividerSpace(ctxt)
+        math.max 0, space.total - minimumDividerSpace(ctxt, curr)
     if curr.firstOfParentheses or curr.nabcNeumes
       notations = self.score.notations
       stop = if prev.notationIndex != nil and notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
