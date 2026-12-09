@@ -32,6 +32,13 @@ local half
 half = function(n)
   return math.floor(n / 2)
 end
+local minimumDividerSpace
+minimumDividerSpace = function(ctxt)
+  if not (ctxt.minimumDividerSpace) then
+    return 0
+  end
+  return ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers["//"]
+end
 local isHiddenAccidental
 isHiddenAccidental = function(notation)
   return notation.isAccidental and notation.hidden and not notation:hasLyrics()
@@ -1332,7 +1339,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     end
     self:justifyElements(ctxt, self.justify, condensableSpaces)
     self:alignHiddenAccidentals()
-    self:centerDividers()
+    self:centerDividers(ctxt)
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines ~= true then
       local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       if lastNotation then
@@ -1372,7 +1379,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     return endp
   end
 })
-ChantLine.centerDividers = function(self)
+ChantLine.centerDividers = function(self, ctxt)
   local lastIndex
   if self.extraTextOnlyIndex == nil then
     lastIndex = self.notationsStartIndex + self.numNotationsOnLine
@@ -1454,6 +1461,7 @@ ChantLine.centerDividers = function(self)
         end
         if js.truthy(leftPoint) and js.truthy(rightPoint) then
           curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
+          curr.bounds.x = math.max(curr.bounds.x, leftPoint + minimumDividerSpace(ctxt))
         end
         if curr:hasLyrics() then
           local offset = oldBoundsX - curr.bounds.x
@@ -1467,6 +1475,9 @@ ChantLine.centerDividers = function(self)
         end
       elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar)) then
         curr.bounds.x = self.staffRight - curr.bounds.width
+        if prev then
+          curr.bounds.x = math.max(curr.bounds.x, prev.bounds:right() + minimumDividerSpace(ctxt))
+        end
       end
     end
   end
@@ -2480,6 +2491,9 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
   elseif not fixedX then
     curr.bounds.x = curr.bounds.x + prev.calculatedTrailingSpace
   end
+  if curr.isDivider then
+    curr.bounds.x = math.max(curr.bounds.x, prev.bounds:right() + minimumDividerSpace(ctxt))
+  end
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr) then
     curr.bounds.x = curr.bounds.x + (ctxt.intraNeumeSpacing * ctxt.interVerbalMultiplier)
   end
@@ -2497,6 +2511,9 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
       space.condensable = 0
     else
       space.condensable = space.total * ctxt.condensingTolerance
+    end
+    if curr.isDivider then
+      space.condensable = math.min(space.condensable, math.max(0, space.total - minimumDividerSpace(ctxt)))
     end
     if curr.firstOfParentheses or curr.nabcNeumes then
       local notations = self.score.notations

@@ -502,6 +502,10 @@ render = (source, w, render_opts) ->
     text_scale: M.text_scale
     nabc_scale: M.nabc_scale
     path: M.path
+    -- Extension du plugin : une barre de division garde au moins l'espace
+    -- d'une grande coupure neumatique (« // ») après la notation précédente.
+    -- Désactivé par défaut dans exsurge, donc l'oracle svg_spec reste amont.
+    minimumDividerSpace: true
   }
   -- L'option de rendu prime sur le réglage mémorisé par le visualiseur. Le
   -- noir est transmis aussi : les lignes gardent leur défaut, mais

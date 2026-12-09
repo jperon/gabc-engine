@@ -31,6 +31,9 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcAlignment = opts.nabcAlignment if opts.nabcAlignment != nil
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
+  -- Extension locale : espace minimal « // » avant les barres de division.
+  -- Absent = false, soit le rendu d'exsurge amont à l'identique.
+  ctxt.minimumDividerSpace = opts.minimumDividerSpace if opts.minimumDividerSpace != nil
   ctxt.unisonBreakBehavior = opts.unisonBreakBehavior if opts.unisonBreakBehavior != nil
   ctxt.unbreakableSyllableNotes = opts.unbreakableSyllableNotes if opts.unbreakableSyllableNotes != nil
   ctxt.unbreakableInitialNotes = opts.unbreakableInitialNotes if opts.unbreakableInitialNotes != nil
@@ -78,6 +81,8 @@ line_extents = (score) ->
 --   nabc_scale      facteur du réglage « neumes NABC » (défaut 1)
 --   nabcFont        police NABC (« gregall », « gresgmodern », « grelaon »)
 --   lineBreaking    « optimal » pour les sauts choisis sur tout le score
+--   minimumDividerSpace  espace minimal « // » avant les barres de division
+--                   (extension locale, défaut false : rendu amont exact)
 --   unisonBreakBehavior  « breakable » rétablit l'ancien comportement (couper
 --                   entre deux notes de même hauteur) ; défaut : insécable
 --   unbreakableSyllableNotes / unbreakableInitialNotes / unbreakableFinalNotes

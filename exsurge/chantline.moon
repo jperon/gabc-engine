@@ -23,6 +23,14 @@ Glyphs = require "exsurge.glyphs"
 
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
 half = (n) -> math.floor n / 2
+-- Extension locale, désactivée par défaut : une barre de division garde au
+-- moins l'espace d'une grande coupure neumatique (« // », voir
+-- Gabc.NeumeSpace) après la notation précédente, y compris sous compression
+-- de justification. `ctxt.minimumDividerSpace` l'active ; sans lui le rendu
+-- reste exactement celui d'exsurge amont.
+minimumDividerSpace = (ctxt) ->
+  return 0 unless ctxt.minimumDividerSpace
+  ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers["//"]
 
 -- ChantLine.ts:61
 isHiddenAccidental = (notation) ->
@@ -918,7 +926,7 @@ ChantLine = oop.extend ChantLayoutElement, {
       self.justify = false
     self\justifyElements ctxt, self.justify, condensableSpaces
     self\alignHiddenAccidentals!
-    self\centerDividers!
+    self\centerDividers ctxt
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
       lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       self.staffRight = lastNotation.bounds\right! if lastNotation
@@ -951,7 +959,7 @@ ChantLine = oop.extend ChantLayoutElement, {
 }
 
 -- ChantLine.ts:1728
-ChantLine.centerDividers = (self) ->
+ChantLine.centerDividers = (self, ctxt) ->
   lastIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
   for i = self.notationsStartIndex, lastIndex - 1
     curr = self.score.notations[i + 1]
@@ -992,6 +1000,7 @@ ChantLine.centerDividers = (self) ->
             rightPoint = 0
         if js.truthy(leftPoint) and js.truthy(rightPoint)
           curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
+          curr.bounds.x = math.max curr.bounds.x, leftPoint + minimumDividerSpace(ctxt)
         if curr\hasLyrics!
           offset = oldBoundsX - curr.bounds.x
           j = #curr.lyrics
@@ -1001,6 +1010,8 @@ ChantLine.centerDividers = (self) ->
             j -= 1
       elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar))
         curr.bounds.x = self.staffRight - curr.bounds.width
+        if prev
+          curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt)
 
 -- ChantLine.ts:1819
 ChantLine.isSoftAccidentalVisible = (self, index) ->
@@ -1613,6 +1624,9 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
         self.staffRight - LyricArray.getRight(prevLyrics) - ctxt.minLyricWordSpacing
   elseif not fixedX
     curr.bounds.x += prev.calculatedTrailingSpace
+  -- Une barre ne se colle jamais à la notation précédente : au moins « // ».
+  if curr.isDivider
+    curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt)
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
     curr.bounds.x += ctxt.intraNeumeSpacing * ctxt.interVerbalMultiplier
   startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex != nil and
@@ -1627,6 +1641,10 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
   else
     space.total = curr.bounds.x - prev.bounds\right!
     space.condensable = if hasBackspace(ctxt, prev) then 0 else space.total * ctxt.condensingTolerance
+    -- L'espace avant une barre ne se comprime pas sous « // ».
+    if curr.isDivider
+      space.condensable = math.min space.condensable,
+        math.max 0, space.total - minimumDividerSpace(ctxt)
     if curr.firstOfParentheses or curr.nabcNeumes
       notations = self.score.notations
       stop = if prev.notationIndex != nil and notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
