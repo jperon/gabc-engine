@@ -922,6 +922,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     local textOnlyStartIndex = nil
     local firstOnLine = nil
     self.furthestLaidOut = newElementStart
+    local hasNotesOnLine = false
     local i = newElementStart
     while i <= lastNotationIndex do
       local _continue_0 = false
@@ -945,6 +946,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
           break
         end
         resetNotation(ctxt, curr)
+        if curr.isNeume and curr.notes and #curr.notes > 0 then
+          hasNotesOnLine = true
+        end
         self:repeatVerseNumbers(ctxt, i)
         if curr.isAccidental and curr.soft then
           curr:setHidden(ctxt, not self:isSoftAccidentalVisible(i))
@@ -1275,7 +1279,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         if curr.isClef then
           ctxt.activeClef = curr
         end
-        if isClass(curr, ChantLineBreak) and width > 0 then
+        if isClass(curr, ChantLineBreak) and width > 0 and hasNotesOnLine then
           self.justify = curr.justify or self.extraTextOnlyIndex ~= nil or self:getWhitespaceOnRight(ctxt) < 0
           if self.justify then
             self:findNeumesToJustify(prevLyrics)

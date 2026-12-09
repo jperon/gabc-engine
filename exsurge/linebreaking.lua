@@ -659,6 +659,7 @@ LineBreaker.layOutLineFrom = function(self, start, extent)
   local laidOut = start - 1
   local widest = math.huge
   local fitted = false
+  local hasNotesOnLine = false
   local translationEnds = { }
   local addLineEnd
   addLineEnd = function(endIndex, penalty, ragged)
@@ -691,6 +692,9 @@ LineBreaker.layOutLineFrom = function(self, start, extent)
         end
       end
       resetNotation(ctxt, curr)
+      if curr.isNeume and curr.notes and #curr.notes > 0 then
+        hasNotesOnLine = true
+      end
       line:repeatVerseNumbers(ctxt, i)
       if curr.isAccidental and curr.soft then
         curr:setHidden(ctxt, not line:isSoftAccidentalVisible(i))
@@ -799,7 +803,7 @@ LineBreaker.layOutLineFrom = function(self, start, extent)
       if curr.isClef then
         ctxt.activeClef = curr
       end
-      if isClass(curr, ChantLineBreak) then
+      if isClass(curr, ChantLineBreak) and hasNotesOnLine then
         addLineEnd(i + 1, -infinitePenalty, not curr.justify)
         break
       end

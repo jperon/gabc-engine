@@ -452,6 +452,9 @@ LineBreaker.layOutLineFrom = (self, start, extent) ->
   laidOut = start - 1
   widest = math.huge
   fitted = false
+  -- Un saut de ligne avant toute note ne crée pas de système (Gregorio
+  -- refuse un saut de ligne sur la première syllabe).
+  hasNotesOnLine = false
   translationEnds = {}
   addLineEnd = (endIndex, penalty, ragged) ->
     self\addLineEnd ends, start, line, endIndex, condensableSpaces.sum, reach, stretch, penalty, ragged
@@ -477,6 +480,7 @@ LineBreaker.layOutLineFrom = (self, start, extent) ->
         break
 
     resetNotation ctxt, curr
+    hasNotesOnLine = true if curr.isNeume and curr.notes and #curr.notes > 0
     line\repeatVerseNumbers ctxt, i
 
     if curr.isAccidental and curr.soft
@@ -556,7 +560,7 @@ LineBreaker.layOutLineFrom = (self, start, extent) ->
     self\addToStretch line, stretch, i unless below
     ctxt.activeClef = curr if curr.isClef
 
-    if isClass(curr, ChantLineBreak)
+    if isClass(curr, ChantLineBreak) and hasNotesOnLine
       addLineEnd i + 1, -infinitePenalty, not curr.justify
       break
 

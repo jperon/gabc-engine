@@ -652,6 +652,10 @@ ChantLine = oop.extend ChantLayoutElement, {
     -- (hoisted as a var upstream: it isn't reset on each notation)
     firstOnLine = nil
     self.furthestLaidOut = newElementStart
+    -- Un saut de ligne avant toute note ne crée pas de système : Gregorio
+    -- refuse un saut de ligne sur la première syllabe (gabc-score-determination.c,
+    -- gabc_check_score_integrity) ; une portée vide ne serait qu'une clé.
+    hasNotesOnLine = false
     i = newElementStart
     while i <= lastNotationIndex
       unless isHiddenAccidental curr
@@ -666,6 +670,7 @@ ChantLine = oop.extend ChantLayoutElement, {
         self\findNeumesToJustify prevLyrics if self.justify
         break
       resetNotation ctxt, curr
+      hasNotesOnLine = true if curr.isNeume and curr.notes and #curr.notes > 0
       self\repeatVerseNumbers ctxt, i
       if curr.isAccidental and curr.soft
         curr\setHidden ctxt, not self\isSoftAccidentalVisible(i)
@@ -898,7 +903,7 @@ ChantLine = oop.extend ChantLayoutElement, {
       curr.line = self
       self.numNotationsOnLine += 1
       ctxt.activeClef = curr if curr.isClef
-      if isClass(curr, ChantLineBreak) and width > 0
+      if isClass(curr, ChantLineBreak) and width > 0 and hasNotesOnLine
         self.justify = curr.justify or self.extraTextOnlyIndex != nil or self\getWhitespaceOnRight(ctxt) < 0
         self\findNeumesToJustify prevLyrics if self.justify
         break
