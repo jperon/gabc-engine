@@ -19,6 +19,9 @@ end
 
 local function layout(source, width)
     local ctxt = Drawing.ChantContext.new()
+    -- Extension locale : l'espace minimal « // » avant les barres n'est pas
+    -- le comportement amont, ce spec l'active explicitement.
+    ctxt.minimumDividerSpace = true
     ctxt:setFont("Fake", 16, {}, { Regular = E.fakeFont })
     local mappings = Gabc.createMappingsFromSource(ctxt, source)
     local score = Chant.ChantScore.new(ctxt, mappings, false)

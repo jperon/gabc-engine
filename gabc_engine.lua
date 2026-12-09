@@ -651,7 +651,8 @@ render = function(source, w, render_opts)
     text_size = text_size,
     text_scale = M.text_scale,
     nabc_scale = M.nabc_scale,
-    path = M.path
+    path = M.path,
+    minimumDividerSpace = true
   }
   local staff_color = render_opts.staff_line_color or M.staff_line_color
   if staff_color then

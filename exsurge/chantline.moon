@@ -23,10 +23,14 @@ Glyphs = require "exsurge.glyphs"
 
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
 half = (n) -> math.floor n / 2
--- Extension locale : une barre de division garde au moins l'espace d'une
--- grande coupure neumatique (« // », voir Gabc.NeumeSpace) après la notation
--- précédente, y compris sous compression de justification.
-minimumDividerSpace = (ctxt) -> ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers["//"]
+-- Extension locale, désactivée par défaut : une barre de division garde au
+-- moins l'espace d'une grande coupure neumatique (« // », voir
+-- Gabc.NeumeSpace) après la notation précédente, y compris sous compression
+-- de justification. `ctxt.minimumDividerSpace` l'active ; sans lui le rendu
+-- reste exactement celui d'exsurge amont.
+minimumDividerSpace = (ctxt) ->
+  return 0 unless ctxt.minimumDividerSpace
+  ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers["//"]
 
 -- ChantLine.ts:61
 isHiddenAccidental = (notation) ->

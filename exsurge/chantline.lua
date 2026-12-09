@@ -34,6 +34,9 @@ half = function(n)
 end
 local minimumDividerSpace
 minimumDividerSpace = function(ctxt)
+  if not (ctxt.minimumDividerSpace) then
+    return 0
+  end
   return ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers["//"]
 end
 local isHiddenAccidental
