@@ -1,5 +1,5 @@
--- Port fidèle de `normalizeDo` / `normalizeText` / `textKey` de
--- /home/jacques/Musique/Gregorien/gabc/src/lyrics.coffee (lecture seule).
+-- Port fidèle de `normalizeDo` / `normalizeText` / `textKey` du projet
+-- amont gabc (src/lyrics.coffee, lecture seule).
 -- La clé est le sha1 de la forme normalisée, tronqué à 16 hex.
 -- Aucune dépendance NFD : les précomposés latins sont ramenés à leur base
 -- ASCII par la table ci-dessous, puis les marques U+0300–U+036F sont ôtées.
