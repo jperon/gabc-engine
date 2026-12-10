@@ -43,6 +43,7 @@ M = {
   can_rasterize: -> false, "rastérisation PNG non injectée"
 
   rasterize: -> nil, "rastérisation PNG non injectée"
+  rasterize_many: -> nil, "rastérisation PNG non injectée"
 
   tr: (text) -> text
 

@@ -47,6 +47,9 @@ local M = {
   rasterize = function()
     return nil, "rastérisation PNG non injectée"
   end,
+  rasterize_many = function()
+    return nil, "rastérisation PNG non injectée"
+  end,
   tr = function(text)
     return text
   end,
