@@ -19,6 +19,7 @@
 --   psalmtone.js:2785-2786 (`* ` séparateur unique entre les deux membres).
 local tones = require "gabc_tones"
 local engine = require "gabc_engine"
+require("gabc_env").set(require "gabc_pure")
 local vectors = dofile "test/fixtures/pointing_vectors.lua"
 
 local pass, total = 0, 0
