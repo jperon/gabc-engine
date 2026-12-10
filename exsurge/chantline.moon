@@ -651,6 +651,9 @@ ChantLine = oop.extend ChantLayoutElement, {
     textOnlyStartIndex = nil
     -- (hoisted as a var upstream: it isn't reset on each notation)
     firstOnLine = nil
+    -- Dernière barre replacée en fin de ligne par le garde-fou ci-dessous :
+    -- une seule tentative par barre, sinon la boucle ne progresse pas.
+    retriedDivider = nil
     self.furthestLaidOut = newElementStart
     -- Un saut de ligne avant toute note ne crée pas de système : Gregorio
     -- refuse un saut de ligne sur la première syllabe (gabc-score-determination.c,
@@ -890,7 +893,14 @@ ChantLine = oop.extend ChantLayoutElement, {
         -- dépassé la dernière notation réellement gardée (le repli ne décrémente
         -- que numNotationsOnLine) : repartir de cette dernière.
         keepIndex = self.notationsStartIndex + self.numNotationsOnLine
-        if self.plannedEnd != i and notations[keepIndex + 1] and notations[keepIndex + 1].isDivider
+        -- Une seule tentative par barre : quand elle est dans une zone
+        -- insécable (euouae, nlba) trop large, la replacer ne peut pas
+        -- réussir et la boucle tournerait sans fin. On la laisse alors
+        -- commencer le système suivant, comme Gregorio qui coupe avant
+        -- l'EUOUAE plutôt que de déborder indéfiniment.
+        if self.plannedEnd != i and retriedDivider != keepIndex and
+            notations[keepIndex + 1] and notations[keepIndex + 1].isDivider
+          retriedDivider = keepIndex
           i = keepIndex
           curr = notations[i]
           continue

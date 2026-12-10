@@ -921,6 +921,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     local lastLyricsBeforeTextOnly = nil
     local textOnlyStartIndex = nil
     local firstOnLine = nil
+    local retriedDivider = nil
     self.furthestLaidOut = newElementStart
     local hasNotesOnLine = false
     local i = newElementStart
@@ -1258,7 +1259,8 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
           end
           local keepIndex = self.notationsStartIndex + self.numNotationsOnLine
-          if self.plannedEnd ~= i and notations[keepIndex + 1] and notations[keepIndex + 1].isDivider then
+          if self.plannedEnd ~= i and retriedDivider ~= keepIndex and notations[keepIndex + 1] and notations[keepIndex + 1].isDivider then
+            retriedDivider = keepIndex
             i = keepIndex
             curr = notations[i]
             _continue_0 = true
