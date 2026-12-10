@@ -931,14 +931,38 @@ setAreaBoundaries = (items, areas) ->
 
 -- Gabc.ts:1118
 readSyllableControls = (text, areas) ->
+  -- Étiquette de zone ouverte dans ce texte : une fin qui la referme sans
+  -- rien entre les deux (balise vide) annule le début au lieu de le marquer.
+  pending = {}
+  lastEnd = 0
   printedText = R.replace areaTagRegex, text, (m) ->
+    between = js.slice16 text, lastEnd, m.index
+    lastEnd = m.index + js.length16 m.text
     area = if m[2] == "eu" then "euouae" else "noLineBreak"
-    merged = {}
-    if areas[area]
-      for k, v in pairs areas[area]
-        merged[k] = v
-    merged[if m[1] then "end" else "start"] = true
-    areas[area] = merged
+    if pending[area]
+      pending[area].empty = pending[area].empty and js.trim16(between) == ""
+    if m[1]
+      -- Fin de zone. Gregorio attache <eu> à la syllabe courante
+      -- (gabc-score-determination.y:1019-1025) : un début et une fin dans la
+      -- même syllabe laissent EUOUAE_END, sans zone à marquer.
+      if pending[area] and pending[area].empty
+        areas[area] = nil
+      else
+        merged = {}
+        if areas[area]
+          for k, v in pairs areas[area]
+            merged[k] = v
+        merged["end"] = true
+        areas[area] = merged
+      pending[area] = nil
+    else
+      merged = {}
+      if areas[area]
+        for k, v in pairs areas[area]
+          merged[k] = v
+      merged.start = true
+      areas[area] = merged
+      pending[area] = { empty: true }
     ""
   printedText = R.replace clearRegex, printedText, ""
   printedText = R.replace protrusionRegex, printedText, ""
@@ -1022,6 +1046,14 @@ createMappingFromWord = (ctxt, word, sourceIndex, lastTranslationNeumes, inserti
   closingStyleTags = ""
   mappingOf = ->
     merged = mergeAreas marksForNext.areas, trailingAreas
+    -- Balise vide (`<eu> </eu>`, `<eu></eu>`) : un début et une fin arrivés
+    -- sans notation entre eux s'annulent. Gregorio attache <eu> à la syllabe
+    -- courante (gabc-score-determination.y:1019-1025, EUOUAE_BEGINNING puis
+    -- EUOUAE_END) : une balise vide ne marque aucune syllabe et n'a aucun
+    -- effet sur la coupure.
+    for name in *{ "euouae", "noLineBreak" }
+      area = merged[name]
+      merged[name] = nil if area and area.start and area.end
     nMarks = {}
     for k, v in pairs marksForNext
       nMarks[k] = v

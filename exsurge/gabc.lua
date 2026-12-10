@@ -1555,27 +1555,47 @@ setAreaBoundaries = function(items, areas)
   end
 end
 readSyllableControls = function(text, areas)
+  local pending = { }
+  local lastEnd = 0
   local printedText = R.replace(areaTagRegex, text, function(m)
+    local between = js.slice16(text, lastEnd, m.index)
+    lastEnd = m.index + js.length16(m.text)
     local area
     if m[2] == "eu" then
       area = "euouae"
     else
       area = "noLineBreak"
     end
-    local merged = { }
-    if areas[area] then
-      for k, v in pairs(areas[area]) do
-        merged[k] = v
-      end
+    if pending[area] then
+      pending[area].empty = pending[area].empty and js.trim16(between) == ""
     end
-    merged[(function()
-      if m[1] then
-        return "end"
+    if m[1] then
+      if pending[area] and pending[area].empty then
+        areas[area] = nil
       else
-        return "start"
+        local merged = { }
+        if areas[area] then
+          for k, v in pairs(areas[area]) do
+            merged[k] = v
+          end
+        end
+        merged["end"] = true
+        areas[area] = merged
       end
-    end)()] = true
-    areas[area] = merged
+      pending[area] = nil
+    else
+      local merged = { }
+      if areas[area] then
+        for k, v in pairs(areas[area]) do
+          merged[k] = v
+        end
+      end
+      merged.start = true
+      areas[area] = merged
+      pending[area] = {
+        empty = true
+      }
+    end
     return ""
   end)
   printedText = R.replace(clearRegex, printedText, "")
@@ -1696,6 +1716,17 @@ createMappingFromWord = function(ctxt, word, sourceIndex, lastTranslationNeumes,
   local mappingOf
   mappingOf = function()
     local merged = mergeAreas(marksForNext.areas, trailingAreas)
+    local _list_1 = {
+      "euouae",
+      "noLineBreak"
+    }
+    for _index_0 = 1, #_list_1 do
+      local name = _list_1[_index_0]
+      local area = merged[name]
+      if area and area.start and area["end"] then
+        merged[name] = nil
+      end
+    end
     local nMarks = { }
     for k, v in pairs(marksForNext) do
       nMarks[k] = v
