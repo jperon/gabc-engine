@@ -291,12 +291,24 @@ align_replace = function(span, replacement)
       else
         raw = shape(rc, template)
       end
-      out[#out + 1] = {
-        unit = unit,
-        raw = raw,
-        canon = rc
-      }
-      last_unit = unit
+      if unit then
+        out[#out + 1] = {
+          unit = unit,
+          raw = raw,
+          canon = rc
+        }
+        last_unit = unit
+      else
+        local anchor = span[origin].anchor
+        out[#out + 1] = {
+          anchor = anchor,
+          raw = raw,
+          canon = rc
+        }
+        if anchor then
+          last_unit = anchor
+        end
+      end
     else
       local anchor = last_unit
       if not (anchor) then

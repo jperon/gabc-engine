@@ -192,8 +192,15 @@ align_replace = (span, replacement) ->
       template = span[origin].raw
       unit = span[origin].unit
       raw = if old[origin] == rc then template else shape rc, template
-      out[#out + 1] = { unit: unit, raw: raw, canon: rc }
-      last_unit = unit
+      -- Un caractère déjà inséré par une règle précédente n'a pas d'unité :
+      -- il garde son ancre pour ne pas repartir au début du mot.
+      if unit
+        out[#out + 1] = { unit: unit, raw: raw, canon: rc }
+        last_unit = unit
+      else
+        anchor = span[origin].anchor
+        out[#out + 1] = { anchor: anchor, raw: raw, canon: rc }
+        last_unit = anchor if anchor
     else
       anchor = last_unit
       unless anchor
