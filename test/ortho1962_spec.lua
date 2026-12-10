@@ -63,6 +63,11 @@ local cases = {
     {"adspectus", "aspectus"},
     {"adspicit", "aspicit"},
     {"adsistit", "assistit"},
+    {"adstántes", "astántes"},
+    {"Adstitit", "Astitit"},
+    {"adstábat", "astábat"},
+    -- sans préverbe : rien ne change
+    {"stantes", "stantes"},
     {"adtendit", "attendit"},
     {"adtribuit", "attribuit"},
     {"conlaudat", "collaudat"},

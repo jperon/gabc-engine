@@ -10,7 +10,8 @@
 --   b. eumdem -> eundem, quemdam -> quendam ; numquam -> nunquam,
 --      tamquam -> tanquam, quamquam -> quanquam, umquam -> unquam ;
 --   c. préverbes au début du mot (inlumin -> illumin, adpar -> appar,
---      conlaud -> collaud, subplic -> supplic, obprobri -> opprobri…) ;
+--      adst -> ast, conlaud -> collaud, subplic -> supplic,
+--      obprobri -> opprobri…) ;
 --      adsum ne devient assum que devant p ou e (adsúmpsit, adsúmere) ;
 --   d. cœl -> cæl, cœn(a/æ…) -> cen, pœnit -> pænit, mœr -> mær,
 --      intellig -> intelleg, neglig -> negleg, charit -> carit,
@@ -334,6 +335,7 @@ START_RULES = {
   { "adspect", "aspect" }
   { "adspic", "aspic" }
   { "adsist", "assist" }
+  { "adst", "ast" }
   { "adtend", "attend" }
   { "adtribu", "attribu" }
   { "conlaud", "collaud" }

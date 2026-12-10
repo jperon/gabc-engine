@@ -588,6 +588,10 @@ START_RULES = {
     "assist"
   },
   {
+    "adst",
+    "ast"
+  },
+  {
     "adtend",
     "attend"
   },
