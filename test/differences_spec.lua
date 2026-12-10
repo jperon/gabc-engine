@@ -6,6 +6,7 @@ package.path = "./?.lua;" .. package.path
 
 local tones = require "gabc_tones"
 local engine = require "gabc_engine"
+require("gabc_env").set(require "gabc_pure")
 
 local rows = {}
 local total = 0

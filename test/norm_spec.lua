@@ -3,6 +3,7 @@
 -- venant de src/lyrics.coffee. Le texte y est stocké en hex (UTF-8), un TSV
 -- ne pouvant pas contenir de tabulations ni de retours à la ligne littéraux.
 local norm = require "gabc_norm"
+require("gabc_env").set(require "gabc_pure")
 
 local dir = arg[0]:match("^(.*)/[^/]+$") or "."
 local file = assert(io.open(dir .. "/norm_vectors.tsv", "r"))
