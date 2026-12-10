@@ -28,4 +28,15 @@ file:close()
 
 assert(total == 497, "nombre de vecteurs inattendu: " .. total)
 assert(ok == total, string.format("normalisation %d/%d ; %s", ok, total, first_bad or ""))
+
+-- Préfixe rubriciel « Ant. »/« Resp. » : comme dans la référence
+-- (normalizeDo), il disparaît en tête ou après un espace, comme « V. »/« R. ».
+local base = norm.normalize_text("Ave Regina caelorum")
+assert(norm.normalize_text("Ant. Ave Regina caelorum") == base,
+       "normalisation de « Ant. » différente de celle sans préfixe")
+assert(norm.key_for("Ant. Ave Regina caelorum") == norm.text_key(base),
+       "clé de « Ant. » différente de celle sans préfixe")
+assert(norm.normalize_text("Resp. Ave Regina caelorum") == base,
+       "normalisation de « Resp. » différente de celle sans préfixe")
+
 print(string.format("norm: %d/%d clés retrouvées", ok, total))
