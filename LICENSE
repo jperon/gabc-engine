@@ -2,11 +2,12 @@ The MIT License (MIT)
 
 Copyright (c) 2016 Fr. Matthew Spencer, OSJ
 Copyright (c) 2016-2026 exsurge contributors (https://github.com/bbloomf/exsurge)
-Copyright (c) 2026 Jacques Peron (gabc.koplugin)
+Copyright (c) 2026 Jacques Peron (gabc-engine)
 
-gabc.koplugin est un portage dérivé de la bibliothèque exsurge
-(https://github.com/bbloomf/exsurge), traduit en MoonScript/LuaJIT pour
-KOReader.
+gabc-engine est un portage dérivé de la bibliothèque exsurge
+(https://github.com/bbloomf/exsurge), traduit en MoonScript/LuaJIT. Il tourne
+sous LuaJIT nu et est utilisé comme sous-module par gabc.koplugin et
+sile-gabc.
 
 Les données de glyphes NABC (exsurge/nabc/*) sont sous SIL OFL 1.1, voir
 LICENSE-OFL.txt ; le reste est sous MIT.
