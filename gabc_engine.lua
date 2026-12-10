@@ -1,4 +1,5 @@
 local env = require("gabc_env")
+local Gabc_ortho = require("gabc_ortho")
 local Exsurge = nil
 local Mupdf = nil
 local DrawContext = nil
@@ -589,6 +590,7 @@ local M = {
   text_scale = 1,
   nabc_scale = 1,
   staff_line_color = nil,
+  orthography_1962 = true,
   base_staff = nil,
   base_text = nil,
   cached_index = -1,
@@ -612,6 +614,9 @@ end
 M.set_staff_line_color = function(color)
   M.staff_line_color = color
 end
+M.set_orthography_1962 = function(enabled)
+  M.orthography_1962 = enabled ~= false
+end
 M.set_base_sizes = function(staff, text)
   M.base_staff = staff
   M.base_text = text
@@ -626,6 +631,13 @@ render = function(source, w, render_opts)
     return nil, nil, (deps.tr)("GABC invalide : aucune note dans le GABC")
   end
   local original_source = source
+  local orthography = render_opts.orthography_1962
+  if orthography == nil then
+    orthography = M.orthography_1962
+  end
+  if orthography then
+    source = Gabc_ortho.apply(source)
+  end
   local nabc_added
   source, nabc_added = with_nabc_header(source)
   if not (Exsurge) then

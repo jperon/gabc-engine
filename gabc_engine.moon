@@ -8,6 +8,7 @@
 -- un BlitBuffer ; un seul tampon de page est conservé.
 
 env = require "gabc_env"
+Gabc_ortho = require "gabc_ortho"
 
 Exsurge = nil
 Mupdf = nil
@@ -433,6 +434,7 @@ M = {
   text_scale: 1
   nabc_scale: 1
   staff_line_color: nil
+  orthography_1962: true
   base_staff: nil
   base_text: nil
   cached_index: -1
@@ -455,6 +457,11 @@ M.set_sizes = (note, text, nabc) ->
 M.set_staff_line_color = (color) ->
   M.staff_line_color = color
 
+-- Orthographe des livres de 1962 à l'affichage (activée par défaut) : le
+-- texte des syllabes est converti, jamais le GABC sur disque ni la base.
+M.set_orthography_1962 = (enabled) ->
+  M.orthography_1962 = enabled != false
+
 -- Force les tailles de base (dp) au lieu de les déduire de l'écran : utilisé
 -- par test/perf.lua pour reproduire un écran donné sans charger Device.
 M.set_base_sizes = (staff, text) ->
@@ -472,6 +479,9 @@ render = (source, w, render_opts) ->
   unless has_note_group source
     return nil, nil, (deps.tr) "GABC invalide : aucune note dans le GABC"
   original_source = source
+  orthography = render_opts.orthography_1962
+  orthography = M.orthography_1962 if orthography == nil
+  source = Gabc_ortho.apply source if orthography
   source, nabc_added = with_nabc_header source
   Exsurge = require "exsurge.init" unless Exsurge
   started = os.clock!
