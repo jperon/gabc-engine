@@ -1880,7 +1880,7 @@ ChantLine.justifyElements = function(self, ctxt, doJustify, condensableSpaces)
     end
     toJustify = filtered
     if condensableSpaces.sum ~= 0 then
-      multiplier = extraSpace / condensableSpaces.sum
+      multiplier = math.max(-1, extraSpace / condensableSpaces.sum)
     else
       multiplier = 0
     end

@@ -1315,7 +1315,13 @@ ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
     for space in *condensableSpaces
       filtered[#filtered + 1] = space if space.condensable > 0
     toJustify = filtered
-    multiplier = if condensableSpaces.sum != 0 then extraSpace / condensableSpaces.sum else 0
+    -- Ne jamais retirer plus que la part condensable d'un espace : quand le
+    -- dépassement dépasse leur somme, le multiplicateur passait sous -1 et
+    -- les notes reculaient au-delà de leur propre espace, sous la clé.
+    multiplier = if condensableSpaces.sum != 0
+      math.max -1, extraSpace / condensableSpaces.sum
+    else
+      0
     increment = 0
   nextToJustify = toJustify[toJustifyIndex]
   toJustifyIndex += 1
