@@ -328,7 +328,6 @@ dropCapPlacement = function(ctxt)
     end)())
   }
 end
-local lineLayoutInputs = { }
 local ChantScore = oop.extend(nil, {
   init = function(self, ctxt, mappings, useDropCap)
     if mappings == nil then
@@ -336,6 +335,7 @@ local ChantScore = oop.extend(nil, {
     end
     self.mappings = mappings
     self.lines = { }
+    self.lineLayoutInputs = { }
     self.notes = { }
     self.staffLineCount = 4
     self.language = nil
@@ -1031,7 +1031,7 @@ local ChantScore = oop.extend(nil, {
     local i = 0
     while i < #lines and startIndex < #notations do
       local line = lines[i + 1]
-      local inputs = lineLayoutInputs[line]
+      local inputs = self.lineLayoutInputs[line]
       local readStart = need("exsurge.linebreaking").readFrom(startIndex)
       local extent = self:lineExtent(ctxt, i, width)
       if not inputs or inputs.clef ~= clef or inputs.clefLayoutId ~= clef.layoutId or inputs.extent.left ~= extent.left or inputs.extent.right ~= extent.right or inputs.extent.textLeft ~= extent.textLeft or not need("exsurge.linebreaking").isReadUpToDate(notations, readStart, inputs) then
@@ -1142,10 +1142,10 @@ local ChantScore = oop.extend(nil, {
         }
       }
     end
-    lineLayoutInputs[line] = inputs
+    self.lineLayoutInputs[line] = inputs
   end,
   reuseLine = function(self, ctxt, line)
-    local inputs = lineLayoutInputs[line]
+    local inputs = self.lineLayoutInputs[line]
     local first = inputs.first
     ctxt.activeClef = inputs.clefAfter
     if first then

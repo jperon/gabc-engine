@@ -251,15 +251,17 @@ dropCapPlacement = (ctxt) ->
     anchor: (if anchor == "top" or anchor == "bottom" then anchor else "baseline")
   }
 
--- Chant.ts:830
-lineLayoutInputs = {}
-
 -- Chant.ts:835
 ChantScore = oop.extend nil, {
   init: (self, ctxt, mappings, useDropCap) ->
     mappings = {} if mappings == nil
     self.mappings = mappings
     self.lines = {}
+    -- Cache de disposition des lignes, valable pour ce score seulement : il
+    -- ne sert qu'à réutiliser des lignes À L'INTÉRIEUR d'un même rendu. Le
+    -- garder au niveau du module retenait chaque ChantLine rendue et tout son
+    -- graphe (notes, notations, paroles) après le rendu.
+    self.lineLayoutInputs = {}
     self.notes = {}
     self.staffLineCount = 4
     self.language = nil
@@ -720,7 +722,7 @@ ChantScore = oop.extend nil, {
     i = 0
     while i < #lines and startIndex < #notations
       line = lines[i + 1]
-      inputs = lineLayoutInputs[line]
+      inputs = self.lineLayoutInputs[line]
       readStart = need("exsurge.linebreaking").readFrom startIndex
       extent = self\lineExtent ctxt, i, width
       if not inputs or inputs.clef != clef or inputs.clefLayoutId != clef.layoutId or
@@ -790,11 +792,11 @@ ChantScore = oop.extend nil, {
           (if annotation then annotation.bounds.x else 0)
           (if annotation then annotation.bounds.y else 0)
         }
-    lineLayoutInputs[line] = inputs
+    self.lineLayoutInputs[line] = inputs
 
   -- Chant.ts:1910
   reuseLine: (self, ctxt, line) ->
-    inputs = lineLayoutInputs[line]
+    inputs = self.lineLayoutInputs[line]
     first = inputs.first
     ctxt.activeClef = inputs.clefAfter
     if first
