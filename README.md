@@ -29,6 +29,8 @@ hosts inject their own adapters when they need one.
 - `gabc_tones.moon` — generic psalmody: text plus tone gives GABC.
 - `gabc_dropcap.moon` — pure drop-cap image wrapping: a binary ink mask and a
   band height give the left inset of each chant line.
+- `gabc_webp.moon` — pure-Lua lossless WebP (VP8L) decoder and drop-cap mask
+  helper; no FFI, no zlib. Lossy WebP and AVIF return a readable error.
 
 ## Usage
 
@@ -123,6 +125,21 @@ values to keep transparency, or `255 - luminance` to treat white as empty.
 choice, since MuPDF does not resolve relative file paths inside the SVG.
 Without `load_image`, or if decoding fails, the engine logs a warning and
 keeps the text initial.
+
+For lossless WebP drop caps, the engine ships `gabc_webp.moon`:
+
+```lua
+local webp = require "gabc_webp"
+local mask = assert(webp.mask(data, 128))  -- { width, height, rows }
+-- href: "data:image/webp;base64,..." renders in rsvg-convert, but MuPDF
+-- ignores WebP images: give it a PNG data URI instead.
+```
+
+`webp.decode(data)` returns `{ width, height, pixels }` (RGBA packed as
+`r*2^24 + g*2^16 + b*2^8 + a`) when a host needs the pixels itself. Lossy
+WebP (VP8) and AVIF are not decoded; both return a readable error suggesting
+conversion to PNG or lossless WebP. Details, measurements and test fixtures:
+`docs/agents/webp.md`.
 
 - **KOReader** (`gabc_koreader.moon` in gabc.koplugin): render the image to a
   BlitBuffer with `require("ui/renderimage"):renderImageFile(path, false)` (or
