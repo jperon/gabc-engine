@@ -24,21 +24,13 @@ Glyphs = require "exsurge.glyphs"
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
 half = (n) -> math.floor n / 2
 -- Extension locale, désactivée par défaut : une barre de division garde au
--- moins l'espace d'une grande coupure neumatique (« // », voir
--- Gabc.NeumeSpace) après la notation précédente, y compris sous compression
--- de justification. `ctxt.minimumDividerSpace` l'active ; sans lui le rendu
--- reste exactement celui d'exsurge amont.
--- La double barre finale garde en plus l'espace de la divisio finalis de
--- Gregorio : bar@finalfinalis = 0.29169 cm, soit ~1,016 interligne de portée
--- (interstafflinedistance = 0.28718 cm au facteur 17) ; « // » valant déjà un
--- demi-interligne (2 intraNeumeSpacing = staffInterval), le facteur est
--- 0.29169 / 0.28718 * 2 = 2.0314.
-FINAL_BAR_SPACE_FACTOR = 2.0314
+-- moins l'espace de son type (bar@... de GregorioTeX, voir
+-- exsurge/dimensions.moon) après la notation précédente, y compris sous
+-- compression de justification. `ctxt.minimumDividerSpace` l'active ; sans
+-- lui, l'espace de barre ajouté reste entièrement compressible.
 minimumDividerSpace = (ctxt, notation) ->
   return 0 unless ctxt.minimumDividerSpace
-  multiplier = ctxt.neumeSpaceMultipliers["//"]
-  multiplier *= FINAL_BAR_SPACE_FACTOR if notation and isClass(notation, DoubleBar)
-  ctxt.intraNeumeSpacing * multiplier
+  S.barSpace ctxt, notation
 
 -- ChantLine.ts:61
 isHiddenAccidental = (notation) ->
@@ -1716,8 +1708,10 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
         self.staffRight - LyricArray.getRight(prevLyrics) - ctxt.minLyricWordSpacing
   elseif not fixedX
     curr.bounds.x += prev.calculatedTrailingSpace
-  -- Une barre ne se colle jamais à la notation précédente : au moins « // ».
+  -- Une barre reçoit l'espace de son type des deux côtés (bar@..., Gregorio) :
+  -- après le glyphe dans Divider.performLayout, avant ici.
   if curr.isDivider
+    curr.bounds.x += S.barSpace ctxt, curr
     curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
     curr.bounds.x += ctxt.staffInterval * ctxt.dimensions.interwordspacenotes

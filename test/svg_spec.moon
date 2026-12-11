@@ -19,11 +19,23 @@ for line in p\lines!
   names[#names + 1] = name if name
 p\close!
 
+-- Régénération : GABC_BLESS_REFERENCE=1 réécrit les références avec la sortie
+-- du port. À n'utiliser que quand un défaut change exprès et que l'oracle JS
+-- ne peut pas exprimer le nouveau réglage (dimensions propres au port) ; le
+-- message de commit doit alors le justifier. Sans la variable, le spec
+-- compare comme avant.
+bless = (os.getenv "GABC_BLESS_REFERENCE") != nil
+
 check = (name, source, expected, width, opts) ->
   ok, actual = pcall gabc.render_svg, source, width, opts
   unless ok
     io.write "ERROR #{name}: #{actual}\n"
     return false
+  if bless
+    f = io.open "test/reference/#{name}.svg", "wb"
+    f\write actual
+    f\close!
+    return true
   if actual == expected
     return true
   n = math.min #actual, #expected
@@ -72,5 +84,8 @@ for entry in *{
   expected = read "test/reference/#{name}.svg"
   identical += 1 if check name, standalone_source, expected, 400, oracle_options(entry.opts)
 
-print "svg_spec: #{identical}/#{total} identical"
-assert identical == total, "#{total - identical} corpus cases differ"
+if bless
+  print "svg_spec: #{total} références réécrites depuis le port"
+else
+  print "svg_spec: #{identical}/#{total} identical"
+  assert identical == total, "#{total - identical} corpus cases differ"

@@ -32,17 +32,12 @@ local half
 half = function(n)
   return math.floor(n / 2)
 end
-local FINAL_BAR_SPACE_FACTOR = 2.0314
 local minimumDividerSpace
 minimumDividerSpace = function(ctxt, notation)
   if not (ctxt.minimumDividerSpace) then
     return 0
   end
-  local multiplier = ctxt.neumeSpaceMultipliers["//"]
-  if notation and isClass(notation, DoubleBar) then
-    multiplier = multiplier * FINAL_BAR_SPACE_FACTOR
-  end
-  return ctxt.intraNeumeSpacing * multiplier
+  return S.barSpace(ctxt, notation)
 end
 local isHiddenAccidental
 isHiddenAccidental = function(notation)
@@ -2573,6 +2568,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     curr.bounds.x = curr.bounds.x + prev.calculatedTrailingSpace
   end
   if curr.isDivider then
+    curr.bounds.x = curr.bounds.x + S.barSpace(ctxt, curr)
     curr.bounds.x = math.max(curr.bounds.x, prev.bounds:right() + minimumDividerSpace(ctxt, curr))
   end
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr) then

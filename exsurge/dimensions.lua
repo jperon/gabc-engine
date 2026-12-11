@@ -95,6 +95,96 @@ local defs = {
     default = 0.3,
     kind = "ratio",
     description = "part compressible d'un espace de justification"
+  },
+  ["bar@virgula"] = {
+    gregorio = "bar@virgula",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une virgula (`)"
+  },
+  ["bar@virgula@short"] = {
+    gregorio = "bar@virgula@short",
+    default = tex.texLengthToStaffIntervals("0.13cm"),
+    kind = "length",
+    description = "espace autour d'une virgula, notes graves"
+  },
+  ["bar@virgulaparen"] = {
+    gregorio = "bar@virgulaparen",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une virgula entre parenthèses"
+  },
+  ["bar@virgulaparen@short"] = {
+    gregorio = "bar@virgulaparen@short",
+    default = tex.texLengthToStaffIntervals("0.13cm"),
+    kind = "length",
+    description = "espace autour d'une virgula parenthésée, notes graves"
+  },
+  ["bar@minimis"] = {
+    gregorio = "bar@minimis",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une divisio minimis (^)"
+  },
+  ["bar@minimis@short"] = {
+    gregorio = "bar@minimis@short",
+    default = tex.texLengthToStaffIntervals("0.12cm"),
+    kind = "length",
+    description = "espace autour d'une divisio minimis, notes graves"
+  },
+  ["bar@minima"] = {
+    gregorio = "bar@minima",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une divisio minima (,)"
+  },
+  ["bar@minima@short"] = {
+    gregorio = "bar@minima@short",
+    default = tex.texLengthToStaffIntervals("0.12cm"),
+    kind = "length",
+    description = "espace autour d'une divisio minima, notes graves"
+  },
+  ["bar@minimaparen"] = {
+    gregorio = "bar@minimaparen",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une divisio minima entre parenthèses"
+  },
+  ["bar@minimaparen@short"] = {
+    gregorio = "bar@minimaparen@short",
+    default = tex.texLengthToStaffIntervals("0.12cm"),
+    kind = "length",
+    description = "espace autour d'une divisio minima parenthésée, notes graves"
+  },
+  ["bar@minor"] = {
+    gregorio = "bar@minor",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une divisio minor (;)"
+  },
+  ["bar@dominican"] = {
+    gregorio = "bar@dominican",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une barre dominicaine"
+  },
+  ["bar@maior"] = {
+    gregorio = "bar@maior",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une divisio maior (:)"
+  },
+  ["bar@finalis"] = {
+    gregorio = "bar@finalis",
+    default = tex.texLengthToStaffIntervals("0.1823cm"),
+    kind = "length",
+    description = "espace autour d'une divisio finalis (::) au milieu du chant"
+  },
+  ["bar@finalfinalis"] = {
+    gregorio = "bar@finalfinalis",
+    default = tex.texLengthToStaffIntervals("0.29169cm"),
+    kind = "length",
+    description = "espace autour de la divisio finalis finale (::)"
   }
 }
 local trim
