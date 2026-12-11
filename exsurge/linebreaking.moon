@@ -339,7 +339,7 @@ LineBreaker.getLineExtent = (self, lineIndex, start) ->
   lineIndex = 0 if start == 0
   extent = score\lineExtent self.ctxt, lineIndex, self.width
   paddingLeft = if lineIndex == 0 and score.dropCap
-    (extent.left - score.dropCap.bounds.width) / 2
+    score.dropCap\paddingLeftFor extent.left
   else
     0
   { staffLeft: extent.left, :paddingLeft, staffRight: extent.right }

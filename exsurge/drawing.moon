@@ -2242,7 +2242,7 @@ Lyric = oop.extend TextElement, {
     return nil if dropCapSpan.text == dropCapLowerCase
     if js.arr_includes dropCapSpan.activeTags, "sc"
       dropCapSpan.text = dropCapLowerCase
-    dropCap = D.DropCap.new ctxt, "", self.sourceIndex
+    dropCap = (if ctxt.dropCapImage then D.DropCapImage else D.DropCap).new ctxt, "", self.sourceIndex
     self.dropCap = dropCap
     dropCap.spans = { dropCapSpan }
     m = R.exec_at dropCapStartRegex, self.sourceGabc, 0
@@ -2474,6 +2474,84 @@ DropCap = oop.extend TextElement, {
     out = copy_props properties
     put out, "font-size", js.numstr(self.sizeForLines) .. "px"
     out
+  -- Nombre de lignes de portée mises en retrait par la lettrine.
+  linesBesideCount: (self, ctxt) ->
+    lines = math.floor ctxt.dropCapLines
+    lines = 1 unless lines >= 0 and lines < math.huge
+    math.max 1, lines
+  -- Retrait gauche de la ligne lineIndex (0-based) : la boîte de la lettrine.
+  indentForLine: (self, lineIndex) -> self.bounds.width + self.padding * 2
+  -- Abscisse du centre de la lettrine par rapport à la page.
+  placementX: (self, staffLeft) -> staffLeft / 2
+  -- Marge de la première ligne de texte sous la lettrine (centrage).
+  paddingLeftFor: (self, staffLeft) -> (staffLeft - self.bounds.width) / 2
+  -- La première ligne peut-elle commencer sous la lettrine ?
+  textBesideDropCap: false
+  -- La taille se règle-t-elle même sur une seule ligne ?
+  fitToOneLine: false
+}
+
+-- Lettrine image : même boîte et même placement que la lettrine texte, mais
+-- le fragment SVG est une image et le retrait de chaque ligne suit le contour
+-- du masque (gabc_dropcap.wrap_offsets). L'image est décodée par l'hôte
+-- (gabc_env.load_image) : { width, height, rows, href }, rows étant le masque
+-- binaire de l'encre et href l'URL SVG (chemin ou data:image/png;base64,...).
+DropCapImage = oop.extend DropCap, {
+  init: (self, ctxt, text, sourceIndex) ->
+    DropCap.init self, ctxt, text, sourceIndex
+    self.image = ctxt.dropCapImage
+    width = self.image and self.image.width
+    height = self.image and self.image.height
+    self.aspect = if width and height and height > 0 then width / height else nil
+    self.margin = ctxt.dropCapImageMargin or self.padding
+    self.lineIndents = nil
+    self.indentsKey = nil
+  measureAtSize: (self, ctxt, size) ->
+    DropCap.measureAtSize self, ctxt, size
+    -- Boîte de l'image : du haut du dessin à la ligne de base (origin.y).
+    self.bounds.height = self.origin.y
+    self.bounds.width = self.bounds.height * self.aspect if self.aspect
+    self.indentsKey = nil
+  fitBoundsToLetter: (self, ctxt) ->
+    DropCap.fitBoundsToLetter self, ctxt
+    self.bounds.width = self.bounds.height * self.aspect if self.aspect
+    self.indentsKey = nil
+  fitToOneLine: true
+  textBesideDropCap: true
+  linesBesideCount: (self, ctxt) ->
+    lines = ctxt.dropCapImageHeight
+    unless lines
+      lines = math.floor ctxt.dropCapLines
+      lines = 1 unless lines >= 0 and lines < math.huge
+    math.max 1, (math.ceil lines)
+  placementX: (self, staffLeft) -> self.padding + self.bounds.width / 2
+  paddingLeftFor: (self, staffLeft) -> 0
+  updateIndents: (self) ->
+    key = "#{self.bounds.height}|#{self.linesBeside}|#{self.margin}"
+    return if self.indentsKey == key
+    self.indentsKey = key
+    self.lineIndents = {}
+    return unless self.image and self.image.rows and self.bounds.height > 0
+    height = self.image.height or #self.image.rows
+    return unless height > 0
+    scale = self.bounds.height / height
+    margin = self.margin / scale
+    band = height / (self.linesBeside or 1)
+    offsets = (require "gabc_dropcap").wrap_offsets self.image, band, margin
+    for i = 1, #offsets
+      self.lineIndents[i] = if offsets[i] > 0 then self.padding + offsets[i] * scale else 0
+  indentForLine: (self, lineIndex) ->
+    self\updateIndents!
+    self.lineIndents[lineIndex + 1] or 0
+  createSvgFragment: (self, ctxt) ->
+    return "" unless self.image and self.image.href and self.bounds.width > 0
+    QuickSvg.createFragment "image", A(
+      "x", self.bounds.x - self.bounds.width / 2,
+      "y", self.bounds.y - self.origin.y,
+      "width", self.bounds.width,
+      "height", self.bounds.height,
+      "xlink:href", self.image.href,
+      "class", "dropCapImage"), ""
 }
 
 -- Drawing.ts:5448
@@ -2768,6 +2846,7 @@ mergeAnnotationWithTextLeft = (... ) ->
   result
 D.mergeAnnotationWithTextLeft = mergeAnnotationWithTextLeft
 D.DropCap = DropCap
+D.DropCapImage = DropCapImage
 D.Lyric = Lyric
 D.LyricType = LyricType
 D.getNeumeFromSvgElem = (score, elem) -> error "DOM non porté"
@@ -2782,7 +2861,7 @@ return {
   :NeumeLineVisualizer, :NeumeBeamVisualizer, :VirgaLineVisualizer, :LineaVisualizer
   :GlyphVisualizer, :NabcNeumes, :BraceVisualizer, :RoundBraceVisualizer, :CurlyBraceVisualizer
   :TextSpan, :MarkupStackFrame, :TextElement, :LyricType, :LyricArray, :Lyric
-  :VerseNumber, :ChoralSign, :NabcChoralSign, :AboveLinesText, :TranslationText, :DropCap
+  :VerseNumber, :ChoralSign, :NabcChoralSign, :AboveLinesText, :TranslationText, :DropCap, :DropCapImage
   :TitleTextElement, :CenteredTitle, :Supertitle, :Title, :Subtitle, :TextLeftRight
   :Annotation, :Annotations, :ChantNotationElement, :newLayoutId, :choralSignStaffPosition
   :markupRegex, :vTagRegex, :capitalTagRegex

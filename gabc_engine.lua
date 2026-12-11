@@ -688,6 +688,35 @@ render = function(source, w, render_opts)
   end
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
+  local image_source = render_opts.dropCapImage
+  if not (image_source) then
+    local images = header_values(source, "initial-image")
+    image_source = images[1]
+  end
+  if image_source and style ~= 0 then
+    local image = nil
+    if deps.load_image then
+      local ok, decoded = pcall(deps.load_image, image_source)
+      if ok and type(decoded) == "table" and decoded.width and decoded.height and decoded.rows and decoded.href then
+        image = decoded
+      else
+        deps.log.warn("gabc: lettrine image ignorée : " .. tostring((function()
+          if ok then
+            return "décodage vide ou incomplet"
+          else
+            return decoded
+          end
+        end)()))
+      end
+    else
+      deps.log.warn("gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image")
+    end
+    if image then
+      opts.dropCapImage = image
+      opts.dropCapImageHeight = render_opts.dropCapImageHeight
+      opts.dropCapImageMargin = render_opts.dropCapMargin
+    end
+  end
   local annotation = annotation_for(source, style, render_opts.mode)
   if annotation then
     if annotation.annotations then

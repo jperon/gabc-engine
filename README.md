@@ -27,6 +27,8 @@ hosts inject their own adapters when they need one.
 - `gabc_ortho.moon` — 1962 book orthography, applied at render time only.
 - `gabc_latin.moon` — Latin syllabification and accentuation for psalmody.
 - `gabc_tones.moon` — generic psalmody: text plus tone gives GABC.
+- `gabc_dropcap.moon` — pure drop-cap image wrapping: a binary ink mask and a
+  band height give the left inset of each chant line.
 
 ## Usage
 
@@ -39,6 +41,65 @@ local svg = require("gabc_engine").render("name: T;\n%%\n(c4) Ký(f)ri(g)e(gh) (
 `gabc_env` holds the injected dependencies: `gabc_pure` provides the SHA1,
 sqlite3 (through the CLI) and fake-font adapters. A host such as KOReader
 injects its own adapters instead.
+
+## Drop caps
+
+The initial is controlled by the GABC header or by render options (options
+win):
+
+- `initial-style: N;` (header) or `dropCapLines = N` (option): the initial is
+  `N` lines tall, for any `N >= 0` (`0` removes it). Gregorio only defines
+  0–2; larger values are an engine extension. The default is 1. The first `N`
+  lines are indented by the initial's width, the next one uses the full width.
+- `initial-image: path;` (header) or `dropCapImage = source` (option): draw an
+  image instead of the letter. `source` is a path or image data, handed as-is
+  to the host decoder.
+- `dropCapImageHeight = lines` (option): explicit image height, in chant
+  lines; defaults to `dropCapLines`. Lines below the image get the full width
+  back.
+- `dropCapMargin = intervals` (option): gap after the rightmost ink pixel, in
+  staff intervals; defaults to the drop cap padding (one interval).
+
+With an image, each line's left inset is not the image box width but the
+rightmost ink pixel in the vertical band of that line, plus the margin: the
+outline drives the wrapping (`gabc_dropcap.wrap_offsets`). The image is drawn
+through the same drawing layer as the text drop cap, as an SVG `<image>`
+element inside the score.
+
+### Host image decoding
+
+The engine stays pure: the host provides `load_image` in its `gabc_env`
+adapter (see `gabc_env.moon`):
+
+```lua
+load_image = function(source)  -- source: path or image data
+  return {
+    width = 32, height = 48,      -- pixels
+    rows = mask,                 -- rows[y][x] = ink? (see below)
+    href = "data:image/png;base64,...",  -- SVG xlink:href
+  }
+end
+```
+
+`rows` is the binary ink mask: `rows[y][x]` is true (or a number > 0) for ink,
+false/nil for transparent. Build it from the decoded pixels with
+`gabc_dropcap.mask_from_coverage(rows, width, height, threshold)`: pass alpha
+values to keep transparency, or `255 - luminance` to treat white as empty.
+`href` is what the SVG `<image>` references: a `data:` URI is the portable
+choice, since MuPDF does not resolve relative file paths inside the SVG.
+Without `load_image`, or if decoding fails, the engine logs a warning and
+keeps the text initial.
+
+- **KOReader** (`gabc_koreader.moon` in gabc.koplugin): render the image to a
+  BlitBuffer with `require("ui/renderimage"):renderImageFile(path, false)` (or
+  `renderImageData` for memory data), read `bb:getPixel(x, y):getAlpha()` (and
+  RGB for a white threshold), fill `rows`, then `bb:free()`. For `href`, encode
+  the original PNG bytes as base64 (KOReader ships
+  `(require "ffi/sha2").bin_to_base64`), or reuse the PNG file path only if
+  the renderer can open it.
+- **SILE** (sile-gabc): decode with SILE's image library, expose the pixel
+  mask the same way, and use a file path or data URI that SILE's SVG/MuPDF
+  pipeline can resolve.
 
 ## Tests
 

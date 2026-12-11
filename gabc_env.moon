@@ -9,6 +9,15 @@
 --
 -- L'API publique des modules du cœur ne change pas : les plugins existants
 -- (breviarium) n'ont rien à modifier.
+--
+-- Dépendances facultatives, utilisées seulement quand la fonctionnalité est
+-- demandée :
+--   load_image(source) -> { width, height, rows, href }
+--     Décode une lettrine image (chemin ou données PNG). rows[y][x] est le
+--     masque binaire de l'encre (gabc_dropcap.mask_from_coverage pour un
+--     seuil alpha ou luminance), href l'URL SVG de l'image (data:image/png;
+--     base64,... de préférence : MuPDF ne résout pas les chemins relatifs).
+--     Absent : la lettrine texte est conservée.
 
 provider = nil
 

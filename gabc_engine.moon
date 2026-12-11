@@ -535,6 +535,29 @@ render = (source, w, render_opts) ->
   style = 0 if style < 0
   opts.useDropCap = style != 0
   opts.dropCapLines = style
+  -- Lettrine image : option de rendu, sinon en-tête initial-image. L'image
+  -- est décodée par l'hôte (gabc_env.load_image) ; sans décodeur ou en cas
+  -- d'échec, on garde la lettrine texte avec un avertissement.
+  image_source = render_opts.dropCapImage
+  unless image_source
+    images = header_values source, "initial-image"
+    image_source = images[1]
+  if image_source and style != 0
+    image = nil
+    if deps.load_image
+      ok, decoded = pcall deps.load_image, image_source
+      if ok and type(decoded) == "table" and decoded.width and decoded.height and
+          decoded.rows and decoded.href
+        image = decoded
+      else
+        deps.log.warn "gabc: lettrine image ignorée : " ..
+          tostring(if ok then "décodage vide ou incomplet" else decoded)
+    else
+      deps.log.warn "gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image"
+    if image
+      opts.dropCapImage = image
+      opts.dropCapImageHeight = render_opts.dropCapImageHeight
+      opts.dropCapImageMargin = render_opts.dropCapMargin
   -- Annotation au-dessus de la lettrine (mode ou en-tête annotation).
   annotation = annotation_for source, style, render_opts.mode
   if annotation

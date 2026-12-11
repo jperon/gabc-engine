@@ -506,7 +506,7 @@ LineBreaker.getLineExtent = function(self, lineIndex, start)
   local extent = score:lineExtent(self.ctxt, lineIndex, self.width)
   local paddingLeft
   if lineIndex == 0 and score.dropCap then
-    paddingLeft = (extent.left - score.dropCap.bounds.width) / 2
+    paddingLeft = score.dropCap:paddingLeftFor(extent.left)
   else
     paddingLeft = 0
   end

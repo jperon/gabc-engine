@@ -47,6 +47,11 @@ applyOptions = (ctxt, opts) ->
     ctxt.staffLineColor = color if color != "#000" and color != "#000000"
     ctxt\setAccentColor color
   ctxt.dropCapLines = opts.dropCapLines if opts.dropCapLines != nil
+  -- Lettrine image : image déjà décodée par l'hôte ({ width, height, rows,
+  -- href }), hauteur facultative en lignes et marge en interlignes de portée.
+  ctxt.dropCapImage = opts.dropCapImage if opts.dropCapImage
+  ctxt.dropCapImageHeight = opts.dropCapImageHeight if opts.dropCapImageHeight
+  ctxt.dropCapImageMargin = opts.dropCapImageMargin * ctxt.staffInterval if opts.dropCapImageMargin
   ctxt.modeNumberSystem = opts.mode_number_system if opts.mode_number_system
   ctxt.translationCentering = opts.translationCentering if opts.translationCentering != nil
   ctxt.eolCustos = opts.eolCustos if opts.eolCustos != nil

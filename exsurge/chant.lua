@@ -762,12 +762,12 @@ local ChantScore = oop.extend(nil, {
     local textLeft = 0
     if lineIndex == 0 or lineIndex < self:linesBesideDropCap() then
       if self.dropCap then
-        left = self.dropCap.bounds.width + self.dropCap.padding * 2
+        left = self.dropCap:indentForLine(lineIndex)
       end
       if self.annotation and (not ctxt.mergeAnnotationWithTextLeft or self.dropCap) then
         left = math.max(left, self.annotation.bounds.width + self.annotation.padding * 2)
       end
-      if self.dropCap and not self:dropCapOnFirstLine(ctxt) then
+      if self.dropCap and (self.dropCap.textBesideDropCap or not self:dropCapOnFirstLine(ctxt)) then
         textLeft = left
       end
     end
@@ -803,7 +803,7 @@ local ChantScore = oop.extend(nil, {
     if not dropCap or self.dropCapRelayouts ~= 0 then
       return 
     end
-    dropCap.linesBeside = math.max(1, dropCapLineCount(ctxt))
+    dropCap.linesBeside = dropCap:linesBesideCount(ctxt)
     if dropCap.sizeForLines then
       return dropCap:measureAtSize(ctxt)
     end
@@ -813,7 +813,7 @@ local ChantScore = oop.extend(nil, {
     local placement = dropCapPlacement(ctxt)
     local relayouts = self.dropCapRelayouts
     self.dropCapRelayouts = 0
-    if not dropCap or self:linesBesideDropCap() < 2 or not ctxt:hasDefaultDropCapSize() or not ((placement.position == "lastbaseline" and placement.anchor == "baseline") or (placement.position == "firsttop" and placement.anchor == "top")) then
+    if not dropCap or (self:linesBesideDropCap() < 2 and not dropCap.fitToOneLine) or not ctxt:hasDefaultDropCapSize() or not ((placement.position == "lastbaseline" and placement.anchor == "baseline") or (placement.position == "firsttop" and placement.anchor == "top")) then
       return false
     end
     dropCap:fitBoundsToLetter(ctxt)
@@ -863,7 +863,7 @@ local ChantScore = oop.extend(nil, {
     elseif placement.anchor == "bottom" then
       y = y - (dropCap.bounds.height - dropCap.origin.y)
     end
-    dropCap.bounds.x = first.staffLeft / 2
+    dropCap.bounds.x = dropCap:placementX(first.staffLeft)
     dropCap.bounds.y = y
     local top = y - dropCap.origin.y
     local bottom = top + dropCap.bounds.height

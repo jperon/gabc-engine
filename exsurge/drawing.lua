@@ -3125,7 +3125,13 @@ local Lyric = oop.extend(TextElement, {
     if js.arr_includes(dropCapSpan.activeTags, "sc") then
       dropCapSpan.text = dropCapLowerCase
     end
-    local dropCap = D.DropCap.new(ctxt, "", self.sourceIndex)
+    local dropCap = ((function()
+      if ctxt.dropCapImage then
+        return D.DropCapImage
+      else
+        return D.DropCap
+      end
+    end)()).new(ctxt, "", self.sourceIndex)
     self.dropCap = dropCap
     dropCap.spans = {
       dropCapSpan
@@ -3471,6 +3477,109 @@ local DropCap = oop.extend(TextElement, {
     local out = copy_props(properties)
     put(out, "font-size", js.numstr(self.sizeForLines) .. "px")
     return out
+  end,
+  linesBesideCount = function(self, ctxt)
+    local lines = math.floor(ctxt.dropCapLines)
+    if not (lines >= 0 and lines < math.huge) then
+      lines = 1
+    end
+    return math.max(1, lines)
+  end,
+  indentForLine = function(self, lineIndex)
+    return self.bounds.width + self.padding * 2
+  end,
+  placementX = function(self, staffLeft)
+    return staffLeft / 2
+  end,
+  paddingLeftFor = function(self, staffLeft)
+    return (staffLeft - self.bounds.width) / 2
+  end,
+  textBesideDropCap = false,
+  fitToOneLine = false
+})
+local DropCapImage = oop.extend(DropCap, {
+  init = function(self, ctxt, text, sourceIndex)
+    DropCap.init(self, ctxt, text, sourceIndex)
+    self.image = ctxt.dropCapImage
+    local width = self.image and self.image.width
+    local height = self.image and self.image.height
+    if width and height and height > 0 then
+      self.aspect = width / height
+    else
+      self.aspect = nil
+    end
+    self.margin = ctxt.dropCapImageMargin or self.padding
+    self.lineIndents = nil
+    self.indentsKey = nil
+  end,
+  measureAtSize = function(self, ctxt, size)
+    DropCap.measureAtSize(self, ctxt, size)
+    self.bounds.height = self.origin.y
+    if self.aspect then
+      self.bounds.width = self.bounds.height * self.aspect
+    end
+    self.indentsKey = nil
+  end,
+  fitBoundsToLetter = function(self, ctxt)
+    DropCap.fitBoundsToLetter(self, ctxt)
+    if self.aspect then
+      self.bounds.width = self.bounds.height * self.aspect
+    end
+    self.indentsKey = nil
+  end,
+  fitToOneLine = true,
+  textBesideDropCap = true,
+  linesBesideCount = function(self, ctxt)
+    local lines = ctxt.dropCapImageHeight
+    if not (lines) then
+      lines = math.floor(ctxt.dropCapLines)
+      if not (lines >= 0 and lines < math.huge) then
+        lines = 1
+      end
+    end
+    return math.max(1, (math.ceil(lines)))
+  end,
+  placementX = function(self, staffLeft)
+    return self.padding + self.bounds.width / 2
+  end,
+  paddingLeftFor = function(self, staffLeft)
+    return 0
+  end,
+  updateIndents = function(self)
+    local key = tostring(self.bounds.height) .. "|" .. tostring(self.linesBeside) .. "|" .. tostring(self.margin)
+    if self.indentsKey == key then
+      return 
+    end
+    self.indentsKey = key
+    self.lineIndents = { }
+    if not (self.image and self.image.rows and self.bounds.height > 0) then
+      return 
+    end
+    local height = self.image.height or #self.image.rows
+    if not (height > 0) then
+      return 
+    end
+    local scale = self.bounds.height / height
+    local margin = self.margin / scale
+    local band = height / (self.linesBeside or 1)
+    local offsets = (require("gabc_dropcap")).wrap_offsets(self.image, band, margin)
+    for i = 1, #offsets do
+      if offsets[i] > 0 then
+        self.lineIndents[i] = self.padding + offsets[i] * scale
+      else
+        self.lineIndents[i] = 0
+      end
+    end
+  end,
+  indentForLine = function(self, lineIndex)
+    self:updateIndents()
+    return self.lineIndents[lineIndex + 1] or 0
+  end,
+  createSvgFragment = function(self, ctxt)
+    if not (self.image and self.image.href and self.bounds.width > 0) then
+      return ""
+    end
+    return QuickSvg.createFragment("image", A("x", self.bounds.x - self.bounds.width / 2, "y", self.bounds.y - self.origin.y, "width", self.bounds.width, "height", self.bounds.height, "xlink:href", self.image.href, "class", "dropCapImage"), "")
   end
 })
 local TitleTextElement = oop.extend(TextElement, {
@@ -3915,6 +4024,7 @@ mergeAnnotationWithTextLeft = function(...)
 end
 D.mergeAnnotationWithTextLeft = mergeAnnotationWithTextLeft
 D.DropCap = DropCap
+D.DropCapImage = DropCapImage
 D.Lyric = Lyric
 D.LyricType = LyricType
 D.getNeumeFromSvgElem = function(score, elem)
@@ -3968,6 +4078,7 @@ return {
   AboveLinesText = AboveLinesText,
   TranslationText = TranslationText,
   DropCap = DropCap,
+  DropCapImage = DropCapImage,
   TitleTextElement = TitleTextElement,
   CenteredTitle = CenteredTitle,
   Supertitle = Supertitle,

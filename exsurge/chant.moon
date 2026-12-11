@@ -532,10 +532,11 @@ ChantScore = oop.extend nil, {
     textLeft = 0
     if lineIndex == 0 or lineIndex < self\linesBesideDropCap!
       if self.dropCap
-        left = self.dropCap.bounds.width + self.dropCap.padding * 2
+        left = self.dropCap\indentForLine lineIndex
       if self.annotation and (not ctxt.mergeAnnotationWithTextLeft or self.dropCap)
         left = math.max left, self.annotation.bounds.width + self.annotation.padding * 2
-      textLeft = left if self.dropCap and not self\dropCapOnFirstLine(ctxt)
+      textLeft = left if self.dropCap and
+        (self.dropCap.textBesideDropCap or not self\dropCapOnFirstLine(ctxt))
     { left: left, right: (if width > 0 then width else math.huge), textLeft: textLeft }
 
   -- Chant.ts:1542
@@ -554,7 +555,7 @@ ChantScore = oop.extend nil, {
   startDropCapLayout: (self, ctxt) ->
     dropCap = self.dropCap
     return if not dropCap or self.dropCapRelayouts != 0
-    dropCap.linesBeside = math.max 1, dropCapLineCount(ctxt)
+    dropCap.linesBeside = dropCap\linesBesideCount ctxt
     dropCap\measureAtSize ctxt if dropCap.sizeForLines
 
   -- Chant.ts:1589
@@ -563,7 +564,8 @@ ChantScore = oop.extend nil, {
     placement = dropCapPlacement ctxt
     relayouts = self.dropCapRelayouts
     self.dropCapRelayouts = 0
-    if not dropCap or self\linesBesideDropCap! < 2 or not ctxt\hasDefaultDropCapSize! or
+    if not dropCap or (self\linesBesideDropCap! < 2 and not dropCap.fitToOneLine) or
+        not ctxt\hasDefaultDropCapSize! or
         not ((placement.position == "lastbaseline" and placement.anchor == "baseline") or
              (placement.position == "firsttop" and placement.anchor == "top"))
       return false
@@ -606,7 +608,7 @@ ChantScore = oop.extend nil, {
       y += dropCap.origin.y
     elseif placement.anchor == "bottom"
       y -= dropCap.bounds.height - dropCap.origin.y
-    dropCap.bounds.x = first.staffLeft / 2
+    dropCap.bounds.x = dropCap\placementX first.staffLeft
     dropCap.bounds.y = y
     top = y - dropCap.origin.y
     bottom = top + dropCap.bounds.height

@@ -69,6 +69,15 @@ applyOptions = function(ctxt, opts)
   if opts.dropCapLines ~= nil then
     ctxt.dropCapLines = opts.dropCapLines
   end
+  if opts.dropCapImage then
+    ctxt.dropCapImage = opts.dropCapImage
+  end
+  if opts.dropCapImageHeight then
+    ctxt.dropCapImageHeight = opts.dropCapImageHeight
+  end
+  if opts.dropCapImageMargin then
+    ctxt.dropCapImageMargin = opts.dropCapImageMargin * ctxt.staffInterval
+  end
   if opts.mode_number_system then
     ctxt.modeNumberSystem = opts.mode_number_system
   end

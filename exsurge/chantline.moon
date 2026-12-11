@@ -487,7 +487,7 @@ ChantLine = oop.extend ChantLayoutElement, {
             self.notationBounds.y = self.score.annotation.bounds.y
         self.score.annotation.bounds.y += self.score.annotation.origin.y
       if dropCap != nil
-        dropCap.bounds.x = self.staffLeft / 2
+        dropCap.bounds.x = dropCap\placementX self.staffLeft
         dropCap.bounds.y = self.lyricLineBaseline - dropCap.origin.y
         self.notationBounds\union dropCap.bounds
         dropCap.bounds.y = self.lyricLineBaseline
