@@ -30,4 +30,5 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
 ## Documentation
 
 - Un document par sujet dans `docs/agents/`, et une ligne d'index ici :
-  aucun document pour l'instant.
+- Dimensions de mise en page (`opts.dimensions`, correspondance GregorioTeX) :
+  `docs/agents/dimensions.md`.
