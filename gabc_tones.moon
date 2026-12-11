@@ -845,6 +845,8 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
     -- jeton ouvert y absorbe les syllabes surnuméraires comme après le
     -- dernier accent, au lieu de déborder sur la syllabe de l'accent.
     t, i = acc_tok - 1, anchor - 1
+    -- Segment courant (borné par l'accent à gauche) et note creuse déjà posée.
+    open_floor, open_used = nil, false
     -- Jeton ouvert immédiatement avant l'accent : jgabc le fond dans l'accent
     -- quand la syllabe porte un accent réel (psalmtone.js l. 864,
     -- `openNoteBeforeAccent`). Seulement quand cet accent est le premier de
@@ -863,6 +865,9 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
             if syls[x].role == "accent"
                 floor = x
                 break
+        if floor != open_floor
+            open_floor = floor
+            open_used = false
         consumed = true
         if tok.open and not tok.accent
             if floor >= first_i
@@ -871,16 +876,20 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
                 seg_tok = t - 1
                 while seg_tok >= 1 and not tokens[seg_tok].accent
                     seg_tok -= 1
-                -- Seule la syllabe la plus proche de l'accent précédent
-                -- porte la note creuse ; les répétitions sont pleines
-                -- (convention des livres de Solesmes, jgabc psalmtone.js
-                -- l. 552–575 : `gabcClosed` pour les répétitions).
+                -- Une seule syllabe creuse par segment : le premier jeton
+                -- ouvert rencontré en remontant depuis l'accent suivant (le
+                -- plus proche de lui) la porte. Les autres jetons ouverts du
+                -- segment et les répétitions sont pleins (convention des
+                -- livres de Solesmes, jgabc psalmtone.js l. 552–575 :
+                -- `gabcClosed` pour les répétitions).
                 closed = tok.notes\gsub "r", ""
                 syls[i].notes = closed
                 while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor
                     i -= 1
                     syls[i].notes = closed
-                syls[i].notes = tok.notes
+                unless open_used
+                    syls[i].notes = tok.notes
+                    open_used = true
             elseif syls[i].role == "prep" or (i == anchor - 1 and syls[i].role == "accent")
                 -- Préparation fixe (ou voisine immédiate de l'accent pour la
                 -- note creuse d'un proparoxyton) : le jeton ouvert s'y pose et

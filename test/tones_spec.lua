@@ -323,5 +323,15 @@ local ps45_5 = assert(tones.psalm_verse(
 check(ps45_5:find("<b>né</b>(i)runt(gr) nos(g) <b>ni</b>(h)mis.(f)", 1, true) ~= nil,
     "5a Ps 45 : terminaison né(i) runt(gr) nos(g) ni(h) mis(f)")
 
+-- 7. Défauts vus sur la liseuse au Nunc dimittis de Complies (ton 3).
+-- a) Médiante à deux accents : une seule note creuse par segment entre deux
+-- accents, la plus proche de l'accent suivant. « um » est pleine, « Dó »
+-- creuse (LU p. 114 ; jgabc applyPsalmTone).
+local nunc = assert(tones.psalm_verse(
+    "Nunc dimíttis servum tuum, Dómine * secúndum verbum tuum in pace", "3"))
+check(nunc:find("um,(j)", 1, true) ~= nil and nunc:find("<b>Dó</b>(jr)", 1, true) ~= nil,
+    "3 Nunc dimittis : um pleine (j), Dó creuse (jr)")
+check(nunc:find("um,(jr)", 1, true) == nil, "3 Nunc dimittis : um n'est plus creuse")
+
 print(string.format("tones_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")

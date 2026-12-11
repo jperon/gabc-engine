@@ -1237,6 +1237,7 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
     t = t - 1
   end
   t, i = acc_tok - 1, anchor - 1
+  local open_floor, open_used = nil, false
   if t >= 1 and tokens[t].open and not tokens[t].accent and syls[anchor].accent then
     local has_prev_accent = false
     for x = 1, t - 1 do
@@ -1257,6 +1258,10 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
         break
       end
     end
+    if floor ~= open_floor then
+      open_floor = floor
+      open_used = false
+    end
     local consumed = true
     if tok.open and not tok.accent then
       if floor >= first_i then
@@ -1270,7 +1275,10 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
           i = i - 1
           syls[i].notes = closed
         end
-        syls[i].notes = tok.notes
+        if not (open_used) then
+          syls[i].notes = tok.notes
+          open_used = true
+        end
       elseif syls[i].role == "prep" or (i == anchor - 1 and syls[i].role == "accent") then
         syls[i].notes = note_of(tok, i, anchor)
         while (i - first_i) > (t - 1) and (i - 1) >= first_i and syls[i - 1].role == "prep" do
