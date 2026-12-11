@@ -13,11 +13,13 @@
 -- Dépendances facultatives, utilisées seulement quand la fonctionnalité est
 -- demandée :
 --   load_image(source) -> { width, height, rows, href }
---     Décode une lettrine image (chemin ou données PNG). rows[y][x] est le
---     masque binaire de l'encre (gabc_dropcap.mask_from_coverage pour un
---     seuil alpha ou luminance), href l'URL SVG de l'image (data:image/png;
---     base64,... de préférence : MuPDF ne résout pas les chemins relatifs).
---     Absent : la lettrine texte est conservée.
+--     Décode une lettrine image (chemin ou données PNG, ou WebP sans perte :
+--     voir gabc_webp.decode / gabc_webp.mask). rows[y][x] est le masque
+--     binaire de l'encre (gabc_dropcap.mask_from_coverage pour un seuil alpha
+--     ou luminance), href l'URL SVG de l'image. Un data: URI est préférable :
+--     MuPDF ne résout pas les chemins relatifs, et n'affiche pas non plus
+--     data:image/webp (fournir du PNG pour lui). Absent : la lettrine texte
+--     est conservée.
 
 provider = nil
 
