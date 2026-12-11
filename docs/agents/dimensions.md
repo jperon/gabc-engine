@@ -38,6 +38,21 @@ lignes de la portée), comme les dimensions « scalable » de Gregorio.
 | `spacelinestext` | `spacelinestext` | `minSpaceBelowStaff` | 1 | interligne |
 | `afterinitialshift` | `afterinitialshift` | `textStyles.dropCap.padding` | 1 | interligne |
 | `annotationseparation` | `annotationseparation` | `textStyles.annotation.separation` | 0.25 | interligne |
+| `bar@virgula` | `bar@virgula` | espace autour de `` ` `` | 1.2696 | interligne |
+| `bar@virgula@short` | `bar@virgula@short` | idem, notes graves | 0.9054 | interligne |
+| `bar@virgulaparen` | `bar@virgulaparen` | idem, entre parenthèses | 1.2696 | interligne |
+| `bar@virgulaparen@short` | `bar@virgulaparen@short` | idem, notes graves | 0.9054 | interligne |
+| `bar@minimis` | `bar@minimis` | espace autour de `^` | 1.2696 | interligne |
+| `bar@minimis@short` | `bar@minimis@short` | idem, notes graves | 0.8357 | interligne |
+| `bar@minima` | `bar@minima` | espace autour de `,` | 1.2696 | interligne |
+| `bar@minima@short` | `bar@minima@short` | idem, notes graves | 0.8357 | interligne |
+| `bar@minimaparen` | `bar@minimaparen` | idem, entre parenthèses | 1.2696 | interligne |
+| `bar@minimaparen@short` | `bar@minimaparen@short` | idem, notes graves | 0.8357 | interligne |
+| `bar@minor` | `bar@minor` | espace autour de `;` | 1.2696 | interligne |
+| `bar@dominican` | `bar@dominican` | espace autour d'une barre dominicaine | 1.2696 | interligne |
+| `bar@maior` | `bar@maior` | espace autour de `:` | 1.2696 | interligne |
+| `bar@finalis` | `bar@finalis` | espace autour de `::` au milieu du chant | 1.2696 | interligne |
+| `bar@finalfinalis` | `bar@finalfinalis` | espace autour de `::` final | 2.0314 | interligne |
 | — | `spacebetweensystems` | `spaceBetweenSystems` | 1.5 | interligne |
 | — | `maxextraspace` | `maxExtraSpaceInStaffIntervals` | 0.5 | interligne |
 | — | `annotationpadding` | `textStyles.annotation.padding` | 1 | interligne |
@@ -49,6 +64,36 @@ Les défauts du moteur ne sont pas toujours ceux de `gsp-default.tex` (par
 exemple `spaceabovelines` vaut ici 2 interlignes, contre 0 cm chez Gregorio) :
 ce tableau documente le rendu actuel du moteur, pas le rendu Gregorio.
 
+## Espaces autour des barres
+
+Chaque barre reçoit l'espace `bar@...` de son type **des deux côtés**, comme
+`\gre@writebar` qui place le même skip avant et après le glyphe
+(`gregoriotex-signs.tex`) : il s'ajoute à l'espace neumatique ou inter-syllabe
+ordinaire. Les valeurs par défaut sont les bases de skip de
+`gregoriotex-gsp-default.tex` (0,1823 cm pour toutes les barres, 0,29169 cm
+pour la finale finale, 0,13/0,12 cm pour les variantes `@short`), converties
+dans l'unité du moteur.
+
+La variante `@short` est choisie quand les notes qui entourent la barre sont
+strictement plus basses que `g` (sol), pour les barres qui en ont une. Les
+variantes `@standalone@text`/`@notext` de Gregorio ne sont pas exposées : le
+moteur ne distingue pas une syllabe de barre isolée. `bar@finalfinalis`
+s'applique à la double barre qui n'a plus de note après elle, `bar@finalis`
+aux autres.
+
+La partie élastique n'est pas dans la dimension : la justification utilise
+déjà l'étirement de barre de Gregorio (`barStretch` = 0,22787 cm dans
+`exsurge/linebreaking.moon`) et la compression passe par
+`condensingtolerance` ; sous `minimumDividerSpace` (activé par
+`gabc_engine`), l'espace de barre n'est pas compressible en dessous de sa
+valeur, sauf en dernier recours pour garder la barre dans le système.
+
+Quand un défaut change exprès et que l'oracle JS ne peut pas exprimer le
+nouveau réglage (dimensions propres au port), les références de `svg_spec` se
+régénèrent avec `GABC_BLESS_REFERENCE=1 sh test/run.sh svg_spec.lua`, puis se
+vérifient en relançant `svg_spec` sans la variable ; le message de commit doit
+justifier l'écart à l'oracle.
+
 ## Constantes relevées, non exposées
 
 Ces valeurs restent codées en dur ; elles sont soit géométriques (liées au
@@ -57,12 +102,11 @@ dessin d'un glyphe), soit déjà réglées par une autre option.
 | Constante | Emplacement | Correspondance GregorioTeX | Pourquoi |
 | --- | --- | --- | --- |
 | `staffLineCount = 4` | `exsurge/drawing.moon`, `exsurge/chant.moon` | en-tête GABC `staff-lines` | nombre de lignes, pas une dimension |
-| `neumeSpaceMultipliers = { "/0": 0.5, "/!": 1, "/": 1, "//": 2, " ": 2 }` | `exsurge/drawing.moon` | `bar@virgula`, `bar@minor`, `bar@maior`, `bar@rubber`… | espaces de barres, dépendants du type de barre |
+| `neumeSpaceMultipliers = { "/0": 0.5, "/!": 1, "/": 1, "//": 2, " ": 2 }` | `exsurge/drawing.moon` | espaces neumatiques explicites du GABC | pas des barres : les barres ont leurs `bar@...` ci-dessus |
 | tailles de texte (lyric 0,9 ; translation 0,75 ; annotation 2/3 ; dropCap 4 ; title 3/2) | `textTypeDefinitions`, `exsurge/drawing.moon` | tailles de police Gregorio | réglées par `text_scale` / la police |
 | `lineHeight` des paroles (× 1,1) | `exsurge/chantline.moon` | `spacelinestext`/`baselineskip` | interligne du texte, lié à la police |
 | `NabcDimensions` (`interElementSpace` 0,06927 cm, `largerSpace` 0,10938 cm, `aboveLinesRaise` 0,17351 cm, `aboveLinesHeight` 0,3 cm, `belowLinesHeight` 0,6 cm) | `exsurge/drawing.moon` | `nabcinterelementspace`, `nabclargerspace`, `abovelinesnabcraise`, `abovelinesnabcheight`, `belowlinesnabcheight` | dimensions propres au NABC, à exposer séparément |
 | marges et décalages des signes (`minDistanceAway` 0,25 ; 0,2/0,75/1,75…) | `exsurge/markings.moon`, `exsurge/signs.moon` | `choralsigndownshift`, `choralsignupshift`, `spacebeforesigns`… | géométrie des glyphes |
-| `FINAL_BAR_SPACE_FACTOR = 2.0314` | `exsurge/chantline.moon` | `bar@finalfinalis` | seulement avec `minimumDividerSpace` |
 | `threshold = 128` | `gabc_dropcap.moon` | — | seuil de masque, pas une dimension |
 
 `gabc_engine.moon` a déjà ses propres réglages pour les échelles et la

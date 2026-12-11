@@ -24,21 +24,13 @@ Glyphs = require "exsurge.glyphs"
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
 half = (n) -> math.floor n / 2
 -- Extension locale, désactivée par défaut : une barre de division garde au
--- moins l'espace d'une grande coupure neumatique (« // », voir
--- Gabc.NeumeSpace) après la notation précédente, y compris sous compression
--- de justification. `ctxt.minimumDividerSpace` l'active ; sans lui le rendu
--- reste exactement celui d'exsurge amont.
--- La double barre finale garde en plus l'espace de la divisio finalis de
--- Gregorio : bar@finalfinalis = 0.29169 cm, soit ~1,016 interligne de portée
--- (interstafflinedistance = 0.28718 cm au facteur 17) ; « // » valant déjà un
--- demi-interligne (2 intraNeumeSpacing = staffInterval), le facteur est
--- 0.29169 / 0.28718 * 2 = 2.0314.
-FINAL_BAR_SPACE_FACTOR = 2.0314
+-- moins l'espace de son type (bar@... de GregorioTeX, voir
+-- exsurge/dimensions.moon) après la notation précédente, y compris sous
+-- compression de justification. `ctxt.minimumDividerSpace` l'active ; sans
+-- lui, l'espace de barre ajouté reste entièrement compressible.
 minimumDividerSpace = (ctxt, notation) ->
   return 0 unless ctxt.minimumDividerSpace
-  multiplier = ctxt.neumeSpaceMultipliers["//"]
-  multiplier *= FINAL_BAR_SPACE_FACTOR if notation and isClass(notation, DoubleBar)
-  ctxt.intraNeumeSpacing * multiplier
+  S.barSpace ctxt, notation
 
 -- ChantLine.ts:61
 isHiddenAccidental = (notation) ->
@@ -971,6 +963,7 @@ ChantLine = oop.extend ChantLayoutElement, {
     self\justifyElements ctxt, self.justify, condensableSpaces
     self\alignHiddenAccidentals!
     self\centerDividers ctxt
+    self\keepWithinStaffRight!
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
       lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       self.staffRight = lastNotation.bounds\right! if lastNotation
@@ -1056,6 +1049,47 @@ ChantLine.centerDividers = (self, ctxt) ->
         curr.bounds.x = self.staffRight - curr.bounds.width
         if prev
           curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
+
+-- Dernier garde-fou : aucun élément gravé ne dépasse le bord droit du système.
+-- La justification répartit l'espace disponible et la compression absorbe un
+-- débordement, mais l'espace minimal d'une barre (minimumDividerSpace) est
+-- exclu de la part condensable : une barre forcée en fin de ligne peut donc
+-- rester posée au-delà du bord. On reprend ici l'excédent aux écarts entre
+-- notations, en commençant par le plus proche de la fin (celui de la barre),
+-- et chaque écart retiré décale tout ce qui le suit.
+ChantLine.keepWithinStaffRight = (self) ->
+  return if self.staffRight == math.huge
+  notations = self.score.notations
+  lastIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
+  firstIndex = self.notationsStartIndex + 1
+  return if lastIndex < firstIndex
+  overIndex = nil
+  maxRight = -math.huge
+  for i = firstIndex, lastIndex
+    right = notations[i].bounds\right!
+    if right > maxRight
+      maxRight = right
+      overIndex = i
+  excess = maxRight - self.staffRight
+  return if excess <= 0.0001
+  -- Écart maximal retirable à chaque position, de droite à gauche.
+  takes = {}
+  wanted = excess
+  k = overIndex
+  while k > firstIndex and wanted > 0.0001
+    gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
+    take = math.min wanted, gap
+    takes[k] = take
+    wanted -= take
+    k -= 1
+  total = excess - wanted
+  return if total <= 0.0001
+  shift = 0
+  for i = firstIndex + 1, overIndex
+    shift += takes[i] or 0
+    notations[i].bounds.x -= shift
+  for i = overIndex + 1, lastIndex
+    notations[i].bounds.x -= total
 
 -- ChantLine.ts:1819
 ChantLine.isSoftAccidentalVisible = (self, index) ->
@@ -1674,8 +1708,10 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
         self.staffRight - LyricArray.getRight(prevLyrics) - ctxt.minLyricWordSpacing
   elseif not fixedX
     curr.bounds.x += prev.calculatedTrailingSpace
-  -- Une barre ne se colle jamais à la notation précédente : au moins « // ».
+  -- Une barre reçoit l'espace de son type des deux côtés (bar@..., Gregorio) :
+  -- après le glyphe dans Divider.performLayout, avant ici.
   if curr.isDivider
+    curr.bounds.x += S.barSpace ctxt, curr
     curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
     curr.bounds.x += ctxt.staffInterval * ctxt.dimensions.interwordspacenotes

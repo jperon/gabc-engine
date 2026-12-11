@@ -78,6 +78,72 @@ Custos.getGlyphCode = (staffPosition, staffLineCount) ->
   else
     if math.abs(js.jsmod(staffPosition, 2)) == 1 then GlyphCode.CustosDescLong else GlyphCode.CustosDescShort
 
+-- Espaces de barre : dimensions bar@... de GregorioTeX (gsp-default.tex),
+-- déclarées dans exsurge/dimensions.moon. Le même skip est placé avant et
+-- après le glyphe par \gre@writebar ; les variantes @short servent quand les
+-- notes qui entourent la barre sont strictement plus basses que g.
+shortBarNames = {
+  ["bar@virgula"]: true
+  ["bar@virgulaparen"]: true
+  ["bar@minimis"]: true
+  ["bar@minima"]: true
+  ["bar@minimaparen"]: true
+}
+
+neighborPitches = (divider) ->
+  score = divider.score
+  index = divider.notationIndex
+  return {} unless score and index != nil
+  notations = score.notations
+  before = nil
+  after = nil
+  k = index
+  while k >= 1
+    notation = notations[k]
+    if notation.notes and #notation.notes > 0
+      before = notation.notes[#notation.notes].pitch
+      break
+    k -= 1
+  k = index + 2
+  while k <= #notations
+    notation = notations[k]
+    if notation.notes and #notation.notes > 0
+      after = notation.notes[1].pitch
+      break
+    k += 1
+  { :before, :after }
+
+isShortBar = (divider) ->
+  { :before, :after } = neighborPitches divider
+  before and after and before.step < Step.So and after.step < Step.So
+
+isFinalBar = (divider) ->
+  score = divider.score
+  index = divider.notationIndex
+  return false unless score and index != nil
+  k = index + 2
+  while k <= #score.notations
+    notation = score.notations[k]
+    return false if (notation.isNeume and notation.notes and #notation.notes > 0) or notation.isClef
+    k += 1
+  true
+
+barSpaceName = (divider) ->
+  name = divider.spaceName or "bar@minor"
+  if divider.parenthesized
+    if name == "bar@virgula" then name = "bar@virgulaparen"
+    elseif name == "bar@minima" then name = "bar@minimaparen"
+  if name == "bar@finalis" and isFinalBar divider
+    name = "bar@finalfinalis"
+  if shortBarNames[name] and isShortBar divider
+    name = name .. "@short"
+  name
+
+-- Espace d'une barre, dans l'unité de portée du contexte.
+barSpace = (ctxt, divider) ->
+  dimensions = ctxt.dimensions or {}
+  ctxt.staffInterval * (dimensions[barSpaceName divider] or 0)
+
 -- Signs.ts:168
 Divider = oop.extend ChantNotationElement, {
   className: "Divider"
@@ -92,6 +158,9 @@ Divider = oop.extend ChantNotationElement, {
     self.resetsAccidentals = true
   performLayout: (self, ctxt) ->
     ChantNotationElement.performLayout self, ctxt
+    -- Espace de barre après le glyphe (le même est ajouté avant en
+    -- positionnant la notation dans chantline.moon).
+    self.calculatedTrailingSpace += barSpace ctxt, self if self.spaceName
     self.ledgerLineExtent = nil
     if self.hasCarryover
       top = ctxt.staffLineCount * 2 + (if self.high then 2 else 0)
@@ -110,6 +179,7 @@ Divider = oop.extend ChantNotationElement, {
 -- Signs.ts:226
 QuarterBar = oop.extend Divider, {
   className: "QuarterBar"
+  spaceName: "bar@minima"
   performLayout: (self, ctxt) ->
     Divider.performLayout self, ctxt
     top = ctxt.staffLineCount * 2 + (if self.high then 2 else 0)
@@ -121,6 +191,7 @@ QuarterBar = oop.extend Divider, {
 -- Signs.ts:240
 DivisioMinimis = oop.extend Divider, {
   className: "DivisioMinimis"
+  spaceName: "bar@minimis"
   performLayout: (self, ctxt) ->
     Divider.performLayout self, ctxt
     line = ctxt.staffLineCount * 2 - 1 + (if self.high then 2 else 0)
@@ -132,6 +203,7 @@ DivisioMinimis = oop.extend Divider, {
 -- Signs.ts:255
 HalfBar = oop.extend Divider, {
   className: "HalfBar"
+  spaceName: "bar@minor"
   performLayout: (self, ctxt) ->
     Divider.performLayout self, ctxt
     offset = if ctxt.staffLineCount == 2 then 1.5 else 2
@@ -143,6 +215,7 @@ HalfBar = oop.extend Divider, {
 -- Signs.ts:271
 FullBar = oop.extend Divider, {
   className: "FullBar"
+  spaceName: "bar@maior"
   init: (self, withCarryover, dotted) ->
     withCarryover = false if withCarryover == nil
     dotted = false if dotted == nil
@@ -178,6 +251,7 @@ InsertionCursor = oop.extend Divider, {
 -- Signs.ts:321
 DominicanBar = oop.extend Divider, {
   className: "DominicanBar"
+  spaceName: "bar@dominican"
   init: (self, staffPosition) ->
     Divider.init self
     parity = js.jsmod staffPosition + 1, 2
@@ -192,6 +266,7 @@ DominicanBar = oop.extend Divider, {
 -- Signs.ts:351
 DoubleBar = oop.extend Divider, {
   className: "DoubleBar"
+  spaceName: "bar@finalis"
   performLayout: (self, ctxt) ->
     Divider.performLayout self, ctxt
     top = ctxt.staffLineCount * 2 - 1
@@ -265,6 +340,7 @@ Accidental = oop.extend ChantNotationElement, {
 -- Signs.ts:491
 Virgula = oop.extend Divider, {
   className: "Virgula"
+  spaceName: "bar@virgula"
   init: (self, withCarryover, high) ->
     withCarryover = false if withCarryover == nil
     high = false if high == nil
@@ -284,4 +360,5 @@ Virgula = oop.extend Divider, {
 return {
   :Custos, :Divider, :QuarterBar, :DivisioMinimis, :HalfBar, :FullBar
   :InsertionCursor, :DominicanBar, :DoubleBar, :Accidental, :AccidentalType, :Virgula
+  :barSpace, :barSpaceName
 }

@@ -40,7 +40,7 @@ layout = (source, width, dropCap) ->
   score
 
 -- Aucune barre n'ouvre un système ; toutes les barres du score restent gravées
--- sur exactement une ligne.
+-- sur exactement une ligne, et aucun élément ne dépasse le bord droit.
 checkDividers = (label, source, width, dropCap = false) ->
   score = layout source, width, dropCap
   lineOf = {}
@@ -50,6 +50,8 @@ checkDividers = (label, source, width, dropCap = false) ->
       n = score.notations[k]
       lineOf[k] = li
       seenNote = true if n.isNeume and n.notes and #n.notes > 0
+      assert n.bounds\right! <= line.staffRight + 0.0001,
+        "#{label} : #{n.className} dépasse de #{n.bounds\right! - line.staffRight}, système #{li} (largeur #{width})"
       if n.isDivider
         assert seenNote,
           "#{label} : #{n.className} sans note avant elle, système #{li} (largeur #{width})"
@@ -71,5 +73,11 @@ checkDividers "14105, 772 px", source14105, 772, true
 checkDividers "14104, 1036 px", source14104, 1036, false
 -- Cas synthétique minimal : la barre finale tombait seule sur un système.
 checkDividers "cas minimal, 120 px", "name: Test;\n%%\n(g) A (ghghghghghgh) Long (::)", 120
+-- Largeurs très serrées : la barre finale est forcée sur la ligne alors que
+-- l'espace minimal ne tient pas ; elle doit rester dans le système (reprise
+-- de l'excédent aux écarts), jamais posée au-delà du bord droit.
+for width = 100, 200
+  checkDividers "cas minimal serré, largeur #{width}",
+    "name: Test;\n%%\n(g) A (ghghghghghgh) Long (::)", width
 
 print "divider_line_spec : ok"

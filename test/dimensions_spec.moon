@@ -41,7 +41,14 @@ assert math.abs(ctxt.dimensions.interglyphspace - 17.689212773109244) < 1e-9
 ctxt\setDimensions { staffsize: "200%" }
 assert ctxt.dimensions.staffsize == 2
 
--- 5. Erreurs lisibles pour un nom ou une unité inconnus.
+-- 5. Espaces de barres (bar@..., GregorioTeX) : noms acceptés et défauts
+-- fidèles à gsp-default.tex (0.1823 cm et 0.29169 cm).
+ctxt = D.ChantContext.new!
+assert math.abs(ctxt.dimensions["bar@minima"] - 1.2696) < 0.001
+assert math.abs(ctxt.dimensions["bar@finalfinalis"] - 2.0314) < 0.001
+assert (auto_width { dimensions: { ["bar@finalfinalis"]: 4 } }) > auto_width!
+
+-- 6. Erreurs lisibles pour un nom ou une unité inconnus.
 ok, err = pcall -> ctxt\setDimensions { inconnue: 1 }
 assert not ok and err\match "dimension inconnue" and err\match "inconnue"
 ok, err = pcall -> ctxt\setDimensions { interglyphspace: "3zz" }

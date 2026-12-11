@@ -16,12 +16,19 @@ for line in p:lines() do
   end
 end
 p:close()
+local bless = (os.getenv("GABC_BLESS_REFERENCE")) ~= nil
 local check
 check = function(name, source, expected, width, opts)
   local ok, actual = pcall(gabc.render_svg, source, width, opts)
   if not (ok) then
     io.write("ERROR " .. tostring(name) .. ": " .. tostring(actual) .. "\n")
     return false
+  end
+  if bless then
+    local f = io.open("test/reference/" .. tostring(name) .. ".svg", "wb")
+    f:write(actual)
+    f:close()
+    return true
   end
   if actual == expected then
     return true
@@ -86,5 +93,9 @@ for _index_0 = 1, #_list_0 do
     identical = identical + 1
   end
 end
-print("svg_spec: " .. tostring(identical) .. "/" .. tostring(total) .. " identical")
-return assert(identical == total, tostring(total - identical) .. " corpus cases differ")
+if bless then
+  return print("svg_spec: " .. tostring(total) .. " références réécrites depuis le port")
+else
+  print("svg_spec: " .. tostring(identical) .. "/" .. tostring(total) .. " identical")
+  return assert(identical == total, tostring(total - identical) .. " corpus cases differ")
+end

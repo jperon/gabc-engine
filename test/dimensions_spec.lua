@@ -50,6 +50,14 @@ ctxt:setDimensions({
   staffsize = "200%"
 })
 assert(ctxt.dimensions.staffsize == 2)
+ctxt = D.ChantContext.new()
+assert(math.abs(ctxt.dimensions["bar@minima"] - 1.2696) < 0.001)
+assert(math.abs(ctxt.dimensions["bar@finalfinalis"] - 2.0314) < 0.001)
+assert((auto_width({
+  dimensions = {
+    ["bar@finalfinalis"] = 4
+  }
+})) > auto_width())
 local ok, err = pcall(function()
   return ctxt:setDimensions({
     inconnue = 1

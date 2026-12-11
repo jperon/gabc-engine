@@ -112,6 +112,95 @@ Custos.getGlyphCode = function(staffPosition, staffLineCount)
     end
   end
 end
+local shortBarNames = {
+  ["bar@virgula"] = true,
+  ["bar@virgulaparen"] = true,
+  ["bar@minimis"] = true,
+  ["bar@minima"] = true,
+  ["bar@minimaparen"] = true
+}
+local neighborPitches
+neighborPitches = function(divider)
+  local score = divider.score
+  local index = divider.notationIndex
+  if not (score and index ~= nil) then
+    return { }
+  end
+  local notations = score.notations
+  local before = nil
+  local after = nil
+  local k = index
+  while k >= 1 do
+    local notation = notations[k]
+    if notation.notes and #notation.notes > 0 then
+      before = notation.notes[#notation.notes].pitch
+      break
+    end
+    k = k - 1
+  end
+  k = index + 2
+  while k <= #notations do
+    local notation = notations[k]
+    if notation.notes and #notation.notes > 0 then
+      after = notation.notes[1].pitch
+      break
+    end
+    k = k + 1
+  end
+  return {
+    before = before,
+    after = after
+  }
+end
+local isShortBar
+isShortBar = function(divider)
+  local before, after
+  do
+    local _obj_0 = neighborPitches(divider)
+    before, after = _obj_0.before, _obj_0.after
+  end
+  return before and after and before.step < Step.So and after.step < Step.So
+end
+local isFinalBar
+isFinalBar = function(divider)
+  local score = divider.score
+  local index = divider.notationIndex
+  if not (score and index ~= nil) then
+    return false
+  end
+  local k = index + 2
+  while k <= #score.notations do
+    local notation = score.notations[k]
+    if (notation.isNeume and notation.notes and #notation.notes > 0) or notation.isClef then
+      return false
+    end
+    k = k + 1
+  end
+  return true
+end
+local barSpaceName
+barSpaceName = function(divider)
+  local name = divider.spaceName or "bar@minor"
+  if divider.parenthesized then
+    if name == "bar@virgula" then
+      name = "bar@virgulaparen"
+    elseif name == "bar@minima" then
+      name = "bar@minimaparen"
+    end
+  end
+  if name == "bar@finalis" and isFinalBar(divider) then
+    name = "bar@finalfinalis"
+  end
+  if shortBarNames[name] and isShortBar(divider) then
+    name = name .. "@short"
+  end
+  return name
+end
+local barSpace
+barSpace = function(ctxt, divider)
+  local dimensions = ctxt.dimensions or { }
+  return ctxt.staffInterval * (dimensions[barSpaceName(divider)] or 0)
+end
 local Divider = oop.extend(ChantNotationElement, {
   className = "Divider",
   init = function(self, withCarryover, high)
@@ -130,6 +219,9 @@ local Divider = oop.extend(ChantNotationElement, {
   end,
   performLayout = function(self, ctxt)
     ChantNotationElement.performLayout(self, ctxt)
+    if self.spaceName then
+      self.calculatedTrailingSpace = self.calculatedTrailingSpace + barSpace(ctxt, self)
+    end
     self.ledgerLineExtent = nil
     if self.hasCarryover then
       local top = ctxt.staffLineCount * 2 + ((function()
@@ -156,6 +248,7 @@ local Divider = oop.extend(ChantNotationElement, {
 })
 local QuarterBar = oop.extend(Divider, {
   className = "QuarterBar",
+  spaceName = "bar@minima",
   performLayout = function(self, ctxt)
     Divider.performLayout(self, ctxt)
     local top = ctxt.staffLineCount * 2 + ((function()
@@ -172,6 +265,7 @@ local QuarterBar = oop.extend(Divider, {
 })
 local DivisioMinimis = oop.extend(Divider, {
   className = "DivisioMinimis",
+  spaceName = "bar@minimis",
   performLayout = function(self, ctxt)
     Divider.performLayout(self, ctxt)
     local line = ctxt.staffLineCount * 2 - 1 + ((function()
@@ -188,6 +282,7 @@ local DivisioMinimis = oop.extend(Divider, {
 })
 local HalfBar = oop.extend(Divider, {
   className = "HalfBar",
+  spaceName = "bar@minor",
   performLayout = function(self, ctxt)
     Divider.performLayout(self, ctxt)
     local offset
@@ -203,6 +298,7 @@ local HalfBar = oop.extend(Divider, {
 })
 local FullBar = oop.extend(Divider, {
   className = "FullBar",
+  spaceName = "bar@maior",
   init = function(self, withCarryover, dotted)
     if withCarryover == nil then
       withCarryover = false
@@ -243,6 +339,7 @@ local InsertionCursor = oop.extend(Divider, {
 })
 local DominicanBar = oop.extend(Divider, {
   className = "DominicanBar",
+  spaceName = "bar@dominican",
   init = function(self, staffPosition)
     Divider.init(self)
     local parity = js.jsmod(staffPosition + 1, 2)
@@ -257,6 +354,7 @@ local DominicanBar = oop.extend(Divider, {
 })
 local DoubleBar = oop.extend(Divider, {
   className = "DoubleBar",
+  spaceName = "bar@finalis",
   performLayout = function(self, ctxt)
     Divider.performLayout(self, ctxt)
     local top = ctxt.staffLineCount * 2 - 1
@@ -363,6 +461,7 @@ local Accidental = oop.extend(ChantNotationElement, {
 })
 local Virgula = oop.extend(Divider, {
   className = "Virgula",
+  spaceName = "bar@virgula",
   init = function(self, withCarryover, high)
     if withCarryover == nil then
       withCarryover = false
@@ -402,5 +501,7 @@ return {
   DoubleBar = DoubleBar,
   Accidental = Accidental,
   AccidentalType = AccidentalType,
-  Virgula = Virgula
+  Virgula = Virgula,
+  barSpace = barSpace,
+  barSpaceName = barSpaceName
 }

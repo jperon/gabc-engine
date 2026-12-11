@@ -32,17 +32,12 @@ local half
 half = function(n)
   return math.floor(n / 2)
 end
-local FINAL_BAR_SPACE_FACTOR = 2.0314
 local minimumDividerSpace
 minimumDividerSpace = function(ctxt, notation)
   if not (ctxt.minimumDividerSpace) then
     return 0
   end
-  local multiplier = ctxt.neumeSpaceMultipliers["//"]
-  if notation and isClass(notation, DoubleBar) then
-    multiplier = multiplier * FINAL_BAR_SPACE_FACTOR
-  end
-  return ctxt.intraNeumeSpacing * multiplier
+  return S.barSpace(ctxt, notation)
 end
 local isHiddenAccidental
 isHiddenAccidental = function(notation)
@@ -1367,6 +1362,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     self:justifyElements(ctxt, self.justify, condensableSpaces)
     self:alignHiddenAccidentals()
     self:centerDividers(ctxt)
+    self:keepWithinStaffRight()
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines ~= true then
       local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       if lastNotation then
@@ -1507,6 +1503,59 @@ ChantLine.centerDividers = function(self, ctxt)
         end
       end
     end
+  end
+end
+ChantLine.keepWithinStaffRight = function(self)
+  if self.staffRight == math.huge then
+    return 
+  end
+  local notations = self.score.notations
+  local lastIndex
+  if self.extraTextOnlyIndex == nil then
+    lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  else
+    lastIndex = self.extraTextOnlyIndex
+  end
+  local firstIndex = self.notationsStartIndex + 1
+  if lastIndex < firstIndex then
+    return 
+  end
+  local overIndex = nil
+  local maxRight = -math.huge
+  for i = firstIndex, lastIndex do
+    local right = notations[i].bounds:right()
+    if right > maxRight then
+      maxRight = right
+      overIndex = i
+    end
+  end
+  local excess = maxRight - self.staffRight
+  if excess <= 0.0001 then
+    return 
+  end
+  local takes = { }
+  local wanted = excess
+  local k = overIndex
+  while k > firstIndex and wanted > 0.0001 do
+    local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
+    local take = math.min(wanted, gap)
+    takes[k] = take
+    wanted = wanted - take
+    k = k - 1
+  end
+  local total = excess - wanted
+  if total <= 0.0001 then
+    return 
+  end
+  local shift = 0
+  for i = firstIndex + 1, overIndex do
+    shift = shift + (takes[i] or 0)
+    local _update_0 = i
+    notations[_update_0].bounds.x = notations[_update_0].bounds.x - shift
+  end
+  for i = overIndex + 1, lastIndex do
+    local _update_0 = i
+    notations[_update_0].bounds.x = notations[_update_0].bounds.x - total
   end
 end
 ChantLine.isSoftAccidentalVisible = function(self, index)
@@ -2519,6 +2568,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     curr.bounds.x = curr.bounds.x + prev.calculatedTrailingSpace
   end
   if curr.isDivider then
+    curr.bounds.x = curr.bounds.x + S.barSpace(ctxt, curr)
     curr.bounds.x = math.max(curr.bounds.x, prev.bounds:right() + minimumDividerSpace(ctxt, curr))
   end
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr) then
