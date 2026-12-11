@@ -29,14 +29,33 @@ file:close()
 assert(total == 497, "nombre de vecteurs inattendu: " .. total)
 assert(ok == total, string.format("normalisation %d/%d ; %s", ok, total, first_bad or ""))
 
--- Préfixe rubriciel « Ant. »/« Resp. » : comme dans la référence
--- (normalizeDo), il disparaît en tête ou après un espace, comme « V. »/« R. ».
-local base = norm.normalize_text("Ave Regina caelorum")
-assert(norm.normalize_text("Ant. Ave Regina caelorum") == base,
-       "normalisation de « Ant. » différente de celle sans préfixe")
-assert(norm.key_for("Ant. Ave Regina caelorum") == norm.text_key(base),
-       "clé de « Ant. » différente de celle sans préfixe")
-assert(norm.normalize_text("Resp. Ave Regina caelorum") == base,
-       "normalisation de « Resp. » différente de celle sans préfixe")
+-- Préfixes rubriciels « Ant. »/« Resp. » et « V. »/« R. »/« R.br. » : comme
+-- dans la référence (normalizeDo), ils disparaissent en tête ou après un
+-- espace. Casse, espaces (tabulation, retour à la ligne, insécable) et accents
+-- du texte ne changent ni la forme normalisée ni la clé.
+local ave = "Ave Regina caelorum, Ave Domina Angelorum"
+local ave_norm = norm.normalize_text(ave)
+local ave_key = norm.text_key(ave_norm)
+for _, prefix in ipairs {
+    "Ant. ", "ANT. ", "Ant.\t", "Ant.\n", "Ant.\194\160", " Ant. ",
+    "Resp. ", "V. ", "R. ", "R.br. ",
+} do
+    assert(norm.normalize_text(prefix .. ave) == ave_norm,
+           string.format("normalisation de %q différente de celle sans préfixe", prefix))
+    assert(norm.key_for(prefix .. ave) == ave_key,
+           string.format("clé de %q différente de celle sans préfixe", prefix))
+end
+-- Deux préfixes consécutifs doivent disparaître tous les deux.
+assert(norm.normalize_text("Ant. Resp. " .. ave) == ave_norm,
+       "préfixes « Ant. Resp. » non retirés ensemble")
+
+-- Texte complet de l'antienne : c'est la clé de l'export (39cf...). La base
+-- n'en garde que la clé, mais la forme normalisée complète est connue par le
+-- dépôt DO ; le préfixe ne doit pas la changer.
+local marian = "Ave Regina caelorum, Ave Domina Angelorum, Salve radix, salve porta, Ex qua mundo lux est orta. Gaude Virgo gloriosa, Super omnes speciosa, Vale o valde decora, Et pro nobis Christum exora."
+assert(norm.key_for("Ant. " .. marian) == norm.key_for(marian),
+       "clé de l'antienne complète différente avec « Ant. »")
+assert(norm.key_for(marian) == "39cf56762d9b2a5d",
+       "clé de l'antienne complète différente de l'export")
 
 print(string.format("norm: %d/%d clés retrouvées", ok, total))
