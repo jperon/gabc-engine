@@ -239,7 +239,9 @@ consonantal_j = function(parts)
     out[#out + 1] = p
   end
   local whole = table.concat(out, "")
-  if not ((whole:lower()):match("^(allel[uú]ia|[eé]ia)$")) then
+  local low = whole:lower()
+  local exempt = low == "alleluia" or low == "allelúia" or low == "eia" or low == "éia"
+  if not (exempt) then
     for n = 1, #out - 1 do
       if (out[n]:match("^[iI]$")) and is_vowel(chars_of(out[n + 1])[1]) then
         if out[n] == "I" then

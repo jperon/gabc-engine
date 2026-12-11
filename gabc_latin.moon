@@ -172,7 +172,12 @@ consonantal_j = (parts) ->
     for p in *parts
         out[#out + 1] = p
     whole = table.concat out, ""
-    unless (whole\lower!)\match "^(allel[uú]ia|[eé]ia)$"
+    low = whole\lower!
+    -- Motifs Lua sans alternance, et classes [uú]/[eé] inopérantes sur les
+    -- accents UTF-8 (deux octets) : une comparaison par graphie, comme dans
+    -- gabc_norm.
+    exempt = low == "alleluia" or low == "allelúia" or low == "eia" or low == "éia"
+    unless exempt
         for n = 1, #out - 1
             if (out[n]\match "^[iI]$") and is_vowel(chars_of(out[n + 1])[1])
                 out[n] = if out[n] == "I" then "J" else "j"

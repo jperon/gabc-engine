@@ -75,6 +75,16 @@ check(abiit[2].text == "i" and table.concat(latin.consonantal_j(latin.hyphenate(
 local alle = latin.syllables("alleluia")
 check(alle[4].text == "ia" and table.concat(latin.consonantal_j(latin.hyphenate("alleluia")), "-") == "al-le-lu-ia", "alleluia non modifié")
 
+-- Le motif d'exception de consonantalJ (jgabc) est sans alternance en Lua :
+-- chaque graphie (alleluia, allelúia, eia, éia) doit être testée à part.
+for _, w in ipairs({ "alleluia", "allelúia", "eia", "éia" }) do
+    local stem = w:match("^(.-)ia$")
+    local got = table.concat(latin.consonantal_j({ stem, "i", "a" }), "-")
+    check(got == stem .. "-i-a", w .. " : i vocalique conservé (" .. got .. ")")
+end
+check(table.concat(latin.consonantal_j({ "ab", "i", "a" }), "-") == "ab-j-a",
+    "i consonantique hors alleluia/eia")
+
 -- Accents implicites tous les deux syllabes (_getSyllables, 1203–1214).
 local implicit = 0
 for _, y in ipairs(s) do
