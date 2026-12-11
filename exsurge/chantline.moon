@@ -971,6 +971,7 @@ ChantLine = oop.extend ChantLayoutElement, {
     self\justifyElements ctxt, self.justify, condensableSpaces
     self\alignHiddenAccidentals!
     self\centerDividers ctxt
+    self\keepWithinStaffRight!
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
       lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       self.staffRight = lastNotation.bounds\right! if lastNotation
@@ -1056,6 +1057,47 @@ ChantLine.centerDividers = (self, ctxt) ->
         curr.bounds.x = self.staffRight - curr.bounds.width
         if prev
           curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
+
+-- Dernier garde-fou : aucun élément gravé ne dépasse le bord droit du système.
+-- La justification répartit l'espace disponible et la compression absorbe un
+-- débordement, mais l'espace minimal d'une barre (minimumDividerSpace) est
+-- exclu de la part condensable : une barre forcée en fin de ligne peut donc
+-- rester posée au-delà du bord. On reprend ici l'excédent aux écarts entre
+-- notations, en commençant par le plus proche de la fin (celui de la barre),
+-- et chaque écart retiré décale tout ce qui le suit.
+ChantLine.keepWithinStaffRight = (self) ->
+  return if self.staffRight == math.huge
+  notations = self.score.notations
+  lastIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
+  firstIndex = self.notationsStartIndex + 1
+  return if lastIndex < firstIndex
+  overIndex = nil
+  maxRight = -math.huge
+  for i = firstIndex, lastIndex
+    right = notations[i].bounds\right!
+    if right > maxRight
+      maxRight = right
+      overIndex = i
+  excess = maxRight - self.staffRight
+  return if excess <= 0.0001
+  -- Écart maximal retirable à chaque position, de droite à gauche.
+  takes = {}
+  wanted = excess
+  k = overIndex
+  while k > firstIndex and wanted > 0.0001
+    gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
+    take = math.min wanted, gap
+    takes[k] = take
+    wanted -= take
+    k -= 1
+  total = excess - wanted
+  return if total <= 0.0001
+  shift = 0
+  for i = firstIndex + 1, overIndex
+    shift += takes[i] or 0
+    notations[i].bounds.x -= shift
+  for i = overIndex + 1, lastIndex
+    notations[i].bounds.x -= total
 
 -- ChantLine.ts:1819
 ChantLine.isSoftAccidentalVisible = (self, index) ->

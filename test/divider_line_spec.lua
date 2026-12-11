@@ -36,6 +36,7 @@ checkDividers = function(label, source, width, dropCap)
       if n.isNeume and n.notes and #n.notes > 0 then
         seenNote = true
       end
+      assert(n.bounds:right() <= line.staffRight + 0.0001, tostring(label) .. " : " .. tostring(n.className) .. " dépasse de " .. tostring(n.bounds:right() - line.staffRight) .. ", système " .. tostring(li) .. " (largeur " .. tostring(width) .. ")")
       if n.isDivider then
         assert(seenNote, tostring(label) .. " : " .. tostring(n.className) .. " sans note avant elle, système " .. tostring(li) .. " (largeur " .. tostring(width) .. ")")
       end
@@ -56,4 +57,7 @@ checkDividers("14105, 888 px", source14105, 888, true)
 checkDividers("14105, 772 px", source14105, 772, true)
 checkDividers("14104, 1036 px", source14104, 1036, false)
 checkDividers("cas minimal, 120 px", "name: Test;\n%%\n(g) A (ghghghghghgh) Long (::)", 120)
+for width = 100, 200 do
+  checkDividers("cas minimal serré, largeur " .. tostring(width), "name: Test;\n%%\n(g) A (ghghghghghgh) Long (::)", width)
+end
 return print("divider_line_spec : ok")
