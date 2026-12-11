@@ -65,6 +65,13 @@ dessin d'un glyphe), soit déjà réglées par une autre option.
 | `FINAL_BAR_SPACE_FACTOR = 2.0314` | `exsurge/chantline.moon` | `bar@finalfinalis` | seulement avec `minimumDividerSpace` |
 | `threshold = 128` | `gabc_dropcap.moon` | — | seuil de masque, pas une dimension |
 
+`gabc_engine.moon` a déjà ses propres réglages pour les échelles et la
+lettrine : `set_sizes` (`note_scale`, `text_scale`, `nabc_scale`),
+`set_base_sizes` (`base_staff`, `base_text`) et les options `dropCapLines`,
+`dropCapImageHeight`, `dropCapMargin`. Seules restent en dur la largeur de
+secours de `parse_size` (400) et les capacités de pagination, qui ne sont pas
+des dimensions de gravure.
+
 ## API
 
 ```lua
