@@ -69,11 +69,7 @@ initial_style = function(source)
   for line in header:gmatch("[^\n]+") do
     local value = line:match("^[ \t]*initial%-style[ \t]*:[ \t]*([%d]+)[ \t]*;")
     if value then
-      local n = tonumber(value)
-      if n == 0 or n == 1 or n == 2 then
-        return n
-      end
-      break
+      return tonumber(value)
     end
   end
   return 1
@@ -683,6 +679,13 @@ render = function(source, w, render_opts)
     opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes
   end
   local style = initial_style(source)
+  if render_opts.dropCapLines ~= nil then
+    style = render_opts.dropCapLines
+  end
+  style = math.floor(style)
+  if style < 0 then
+    style = 0
+  end
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
   local annotation = annotation_for(source, style, render_opts.mode)

@@ -51,16 +51,14 @@ split_header = (source) ->
     pos = nl + 1
   header, body
 
--- initial-style suit Gregorio : 0 = sans lettrine, 1 = une ligne, 2 = deux ;
--- en-tête absent ou valeur inconnue = 1 (défaut).
+-- initial-style : 0 = sans lettrine, N = lettrine de N lignes. Gregorio n'en
+-- connaît que 0 à 2 ; N plus grand est une extension du moteur. En-tête
+-- absent ou valeur non numérique = 1 (défaut).
 initial_style = (source) ->
   header = split_header source
   for line in header\gmatch "[^\n]+"
     value = line\match "^[ \t]*initial%-style[ \t]*:[ \t]*([%d]+)[ \t]*;"
-    if value
-      n = tonumber value
-      return n if n == 0 or n == 1 or n == 2
-      break
+    return tonumber value if value
   1
 
 -- Valeurs d'un champ d'en-tête GABC (avant le premier %%), dans l'ordre.
@@ -529,8 +527,12 @@ render = (source, w, render_opts) ->
   opts.unbreakableSyllableNotes = render_opts.unbreakable_syllable_notes if render_opts.unbreakable_syllable_notes != nil
   opts.unbreakableInitialNotes = render_opts.unbreakable_initial_notes if render_opts.unbreakable_initial_notes != nil
   opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes if render_opts.unbreakable_final_notes != nil
-  -- Lettrine : initial-style 0 la supprime, 1/2 fixent sa hauteur en lignes.
+  -- Lettrine : initial-style 0 la supprime, N fixe sa hauteur en lignes.
+  -- L'option de rendu dropCapLines prime sur l'en-tête (0 la supprime aussi).
   style = initial_style source
+  style = render_opts.dropCapLines if render_opts.dropCapLines != nil
+  style = math.floor style
+  style = 0 if style < 0
   opts.useDropCap = style != 0
   opts.dropCapLines = style
   -- Annotation au-dessus de la lettrine (mode ou en-tête annotation).
