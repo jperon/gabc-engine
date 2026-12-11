@@ -101,6 +101,8 @@ line_extents = (score) ->
 --   mode_modifier, mode_differentia  suffixes du mode (voir Gabc.modeText)
 --   mode_number_system  « arabic » pour des chiffres arabes (défaut exsurge : romain)
 --   staff_line_color  couleur CSS des lignes de portée et supplémentaires
+--   dimensions      dimensions nommées, noms GregorioTeX (voir
+--                   exsurge/dimensions.moon et docs/agents/dimensions.md)
 -- Sans opts, le rendu est exactement celui de l'oracle (police factice).
 place_annotation = (score, ctxt, opts) ->
   return unless opts

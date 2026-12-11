@@ -42,6 +42,40 @@ local svg = require("gabc_engine").render("name: T;\n%%\n(c4) Ký(f)ri(g)e(gh) (
 sqlite3 (through the CLI) and fake-font adapters. A host such as KOReader
 injects its own adapters instead.
 
+## Dimensions
+
+The layout dimensions are configurable through `dimensions` in the render
+options, named after GregorioTeX's `\grechangedim` dimensions when a
+correspondence exists:
+
+```lua
+local svg = require("gabc_engine").render(source, width, {
+  dimensions = {
+    staffsize = 2,                  -- staff twice as large
+    interwordspacenotes = "0.29cm",  -- TeX units accepted
+    interglyphspace = "120%",        -- 120% of the default
+  },
+})
+```
+
+Lengths are in staff intervals by default (one interval is the distance
+between two staff lines); `staff`, `si` and `em` mean one interval, and the
+TeX units `pt`, `bp`, `pc`, `in`, `cm`, `mm`, `dd`, `cc`, `ex`, `sp` are
+converted with Gregorio's reference (one interval = 267750sp). A bare number
+uses the dimension's canonical unit, and `%` is a percentage. Ratio dimensions
+(`staffsize`, `stafflinethickness`, `condensingtolerance`) are multipliers.
+
+Main names: `staffsize`, `stafflinethickness`, `interglyphspace`,
+`intersyllablespacenotes`, `interwordspacenotes`, `alterationspace`,
+`spaceabovelines`, `spacelinestext`, `spacebetweensystems`, `maxextraspace`,
+`afterinitialshift`, `annotationpadding`, `annotationseparation`,
+`ledgerlineoverhang`, `custosledgerlineoverhang`, `condensingtolerance`. The
+full table, defaults and GregorioTeX correspondence are in
+`docs/agents/dimensions.md`.
+
+An unknown dimension name or unit raises a readable error. Empty options
+produce exactly the previous SVG.
+
 ## Drop caps
 
 The initial is controlled by the GABC header or by render options (options
