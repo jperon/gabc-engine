@@ -750,7 +750,7 @@ render = function(source, w, render_opts)
 end
 M.render = render
 M.with_nabc_header = with_nabc_header
-M.open = function(path, w, h, reserve, margin_x, margin_y)
+M.open = function(path, w, h, reserve, margin_x, margin_y, render_opts)
   M.path = path
   M.w = w
   M.h = h
@@ -765,7 +765,7 @@ M.open = function(path, w, h, reserve, margin_x, margin_y)
   local source = f:read("*a")
   f:close()
   local engrave_w = math.max(1, w - 2 * M.margin_x)
-  local svg, lines, err = render(source, engrave_w)
+  local svg, lines, err = render(source, engrave_w, render_opts)
   if not (svg) then
     M.last_error = readable_error(err)
     return nil, M.last_error

@@ -595,7 +595,10 @@ render = (source, w, render_opts) ->
 M.render = render
 M.with_nabc_header = with_nabc_header
 
-M.open = (path, w, h, reserve, margin_x, margin_y) ->
+-- `render_opts` (facultatif) est transmis tel quel à `render` : les hôtes qui
+-- paginent (gabc.koplugin) y passent leurs options de rendu (lettrine,
+-- orthographe, police…) sans réécrire le GABC.
+M.open = (path, w, h, reserve, margin_x, margin_y, render_opts) ->
   -- Le tampon courant reste valide jusqu'à ce que la nouvelle page soit
   -- rendue : une ouverture ratée ne doit pas laisser le visualiseur lire
   -- une blitbuffer libérée.
@@ -612,7 +615,7 @@ M.open = (path, w, h, reserve, margin_x, margin_y) ->
   source = f\read "*a"
   f\close!
   engrave_w = math.max 1, w - 2 * M.margin_x
-  svg, lines, err = render source, engrave_w
+  svg, lines, err = render source, engrave_w, render_opts
   unless svg
     M.last_error = readable_error err
     return nil, M.last_error
