@@ -472,6 +472,10 @@ M.set_base_sizes = (staff, text) ->
 -- (l'API render_png y passe chants.mode).
 render = (source, w, render_opts) ->
   render_opts = {} unless render_opts
+  -- Normalisation unique des fins de ligne à l'entrée : exsurge découpe
+  -- l'en-tête sur "\n" et ne tolère pas le "\r" final d'une ligne CRLF, ce
+  -- qui perdrait annotation, lignes NABC et mode. CRLF et CR isolé → LF.
+  source = source\gsub "\r\n?", "\n"
   deps = env.get!
   -- Refus avant toute charge de police : un GABC sans note n'a pas à être gravé.
   unless has_note_group source
