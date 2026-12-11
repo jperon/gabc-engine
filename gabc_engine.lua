@@ -622,6 +622,7 @@ render = function(source, w, render_opts)
   if not (render_opts) then
     render_opts = { }
   end
+  source = source:gsub("\r\n?", "\n")
   local deps = env.get()
   if not (has_note_group(source)) then
     return nil, nil, (deps.tr)("GABC invalide : aucune note dans le GABC")
