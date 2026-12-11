@@ -32,3 +32,5 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
 - Un document par sujet dans `docs/agents/`, et une ligne d'index ici :
 - Dimensions de mise en page (`opts.dimensions`, correspondance GregorioTeX) :
   `docs/agents/dimensions.md`.
+- Lettrines WebP (`gabc_webp`, VP8L, `href` PNG/WebP, mesures) :
+  `docs/agents/webp.md`.
