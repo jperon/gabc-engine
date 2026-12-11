@@ -25,6 +25,9 @@ fakeFont =
 -- the options of svg.mjs, applied to the context before the GABC is parsed
 applyOptions = (ctxt, opts) ->
   return unless opts
+  -- Dimensions nommées (voir exsurge/dimensions.moon) : appliquées en premier,
+  -- les options suivantes (lettrine, NABC…) lisent les valeurs recalculées.
+  ctxt\setDimensions opts.dimensions if opts.dimensions
   if opts.nabcFont
     ctxt.nabcFonts = { require "exsurge.nabc.#{opts.nabcFont}" }
   ctxt.nabcFonts = opts.nabcFonts if opts.nabcFonts

@@ -15,6 +15,7 @@ glyphfuncs = require "exsurge.glyphfuncs"
 porrectusSwash = glyphfuncs.porrectusSwash
 porrectusSwashWidth = glyphfuncs.porrectusSwashWidth
 tex = require "exsurge.texlengths"
+Dimensions = require "exsurge.dimensions"
 addaccent = require "exsurge.addaccent"
 addAccent = addaccent.addAccent
 gabcEscapes = require "exsurge.gabcescapes"
@@ -183,7 +184,7 @@ NabcDimensions = {
 
 -- Exsurge.Drawing.ts:422
 DefaultTrailingSpace = setmetatable { isDefault: true }, {
-  __call: (self, ctxt) -> ctxt.intraNeumeSpacing * ctxt.interSyllabicMultiplier
+  __call: (self, ctxt) -> ctxt.staffInterval * ctxt.dimensions.intersyllablespacenotes
 }
 
 -- Exsurge.Drawing.ts:433: each name is its own value
@@ -380,6 +381,9 @@ ChantContext = oop.extend nil, {
     self.defs = {}
     self.defOrder = {}
     self.makeDefs = {}
+    -- Dimensions nommées (voir exsurge/dimensions.moon) : les valeurs par
+    -- défaut reproduisent exactement les constantes historiques.
+    self.dimensions = Dimensions.defaults!
 
     self.textStyles = {}
     self.textColor = "#000"
@@ -431,20 +435,20 @@ ChantContext = oop.extend nil, {
 
     self.textStyles.al.prefix = "<i>"
     self.textStyles.translation.prefix = "<i>"
-    self.textStyles.dropCap.padding = 1
-    self.textStyles.annotation.padding = 1
-    self.textStyles.annotation.separation = 0.25
+    self.textStyles.dropCap.padding = self.dimensions.afterinitialshift
+    self.textStyles.annotation.padding = self.dimensions.annotationpadding
+    self.textStyles.annotation.separation = self.dimensions.annotationseparation
 
     self.minLedgerSeparation = 0
     self.ledgerLineHeuristic = true
-    self.minSpaceAboveStaff = 2
-    self.minSpaceBelowStaff = 1
-    self.spaceBetweenSystems = 1.5
+    self.minSpaceAboveStaff = self.dimensions.spaceabovelines
+    self.minSpaceBelowStaff = self.dimensions.spacelinestext
+    self.spaceBetweenSystems = self.dimensions.spacebetweensystems
 
     self.glyphPunctumWidth = Glyphs.PunctumQuadratum.bounds.width
     self.glyphPunctumHeight = Glyphs.PunctumQuadratum.bounds.height
     self.inclinatumLeaning = true
-    self.maxExtraSpaceInStaffIntervals = 0.5
+    self.maxExtraSpaceInStaffIntervals = self.dimensions.maxextraspace
     self.activeClef = nil
 
     self.neumeLineColor = "#000"
@@ -487,7 +491,7 @@ ChantContext = oop.extend nil, {
     self.currNotationIndex = -1
     self.minSyllablesLastLine = 0
     self.minNotesLastLine = 0
-    self.condensingTolerance = 0.3
+    self.condensingTolerance = self.dimensions.condensingtolerance
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
     self.unisonBreakBehavior = "unbreakable"
@@ -672,17 +676,25 @@ ChantContext = oop.extend nil, {
     glyphMultiplier = 1 if glyphMultiplier == nil
     self\setGlyphScaling staffHeight / 600, glyphMultiplier
 
+  -- Métriques dérivées de l'interligne et des dimensions nommées.
+  applyStaffMetrics: (self) ->
+    d = self.dimensions
+    -- Comme avant les dimensions : l'interligne suit l'échelle brute, pas le
+    -- multiplicateur de glyphes (glyphMultiplier ne joue que sur les dessins).
+    self.staffInterval = self.glyphPunctumWidth * self.rawGlyphScaling * d.staffsize
+    self.staffLineWeight = (math.ceil((5 * self.staffInterval) / 8) / 5) * d.stafflinethickness
+    self.neumeLineWeight = self.staffLineWeight
+    self.dividerLineWeight = self.neumeLineWeight
+    self.episemaLineWeight = self.neumeLineWeight * 1.25
+    self.intraNeumeSpacing = self.staffInterval * d.interglyphspace
+
   -- Exsurge.Drawing.ts:2026
   setGlyphScaling: (self, glyphScaling, glyphMultiplier) ->
     glyphMultiplier = 1 if glyphMultiplier == nil
     self.glyphMultiplier = glyphMultiplier
+    self.rawGlyphScaling = glyphScaling
     self.glyphScaling = glyphScaling * glyphMultiplier
-    self.staffInterval = self.glyphPunctumWidth * glyphScaling
-    self.staffLineWeight = math.ceil((5 * self.staffInterval) / 8) / 5
-    self.neumeLineWeight = self.staffLineWeight
-    self.dividerLineWeight = self.neumeLineWeight
-    self.episemaLineWeight = self.neumeLineWeight * 1.25
-    self.intraNeumeSpacing = self.staffInterval / 2.0
+    self\applyStaffMetrics!
     self\clearTextCache!
     for key in *textTypeOrder
       textType = TextTypes[key]
@@ -691,6 +703,25 @@ ChantContext = oop.extend nil, {
     for i = 1, #self.makeDefs
       self.makeDefs[i]!
     self\updateHyphenWidth!
+
+  -- Applique une table de dimensions nommées (opts.dimensions) : noms
+  -- Gregorio ou du moteur, valeurs avec unité. Les noms et unités inconnus
+  -- lèvent une erreur lisible.
+  setDimensions: (self, overrides) ->
+    Dimensions.apply self, overrides
+
+  -- Recalcule les champs dérivés après un changement de dimensions.
+  refreshDimensions: (self) ->
+    d = self.dimensions
+    self.minSpaceAboveStaff = d.spaceabovelines
+    self.minSpaceBelowStaff = d.spacelinestext
+    self.spaceBetweenSystems = d.spacebetweensystems
+    self.maxExtraSpaceInStaffIntervals = d.maxextraspace
+    self.condensingTolerance = d.condensingtolerance
+    self.textStyles.dropCap.padding = d.afterinitialshift
+    self.textStyles.annotation.padding = d.annotationpadding
+    self.textStyles.annotation.separation = d.annotationseparation
+    self\setGlyphScaling self.rawGlyphScaling or self.glyphScaling, self.glyphMultiplier or 1
 
   -- Exsurge.Drawing.ts:2058
   calculateHeightFromStaffPosition: (self, staffPosition) -> -staffPosition * self.staffInterval

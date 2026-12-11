@@ -9,6 +9,7 @@ local glyphfuncs = require("exsurge.glyphfuncs")
 local porrectusSwash = glyphfuncs.porrectusSwash
 local porrectusSwashWidth = glyphfuncs.porrectusSwashWidth
 local tex = require("exsurge.texlengths")
+local Dimensions = require("exsurge.dimensions")
 local addaccent = require("exsurge.addaccent")
 local addAccent = addaccent.addAccent
 local gabcEscapes = require("exsurge.gabcescapes")
@@ -287,7 +288,7 @@ local DefaultTrailingSpace = setmetatable({
   isDefault = true
 }, {
   __call = function(self, ctxt)
-    return ctxt.intraNeumeSpacing * ctxt.interSyllabicMultiplier
+    return ctxt.staffInterval * ctxt.dimensions.intersyllablespacenotes
   end
 })
 local glyphNames = {
@@ -611,6 +612,7 @@ local ChantContext = oop.extend(nil, {
     self.defs = { }
     self.defOrder = { }
     self.makeDefs = { }
+    self.dimensions = Dimensions.defaults()
     self.textStyles = { }
     self.textColor = "#000"
     self.annotationColor = nil
@@ -660,18 +662,18 @@ local ChantContext = oop.extend(nil, {
     self.markupSymbolDictionary["%"] = "sc"
     self.textStyles.al.prefix = "<i>"
     self.textStyles.translation.prefix = "<i>"
-    self.textStyles.dropCap.padding = 1
-    self.textStyles.annotation.padding = 1
-    self.textStyles.annotation.separation = 0.25
+    self.textStyles.dropCap.padding = self.dimensions.afterinitialshift
+    self.textStyles.annotation.padding = self.dimensions.annotationpadding
+    self.textStyles.annotation.separation = self.dimensions.annotationseparation
     self.minLedgerSeparation = 0
     self.ledgerLineHeuristic = true
-    self.minSpaceAboveStaff = 2
-    self.minSpaceBelowStaff = 1
-    self.spaceBetweenSystems = 1.5
+    self.minSpaceAboveStaff = self.dimensions.spaceabovelines
+    self.minSpaceBelowStaff = self.dimensions.spacelinestext
+    self.spaceBetweenSystems = self.dimensions.spacebetweensystems
     self.glyphPunctumWidth = Glyphs.PunctumQuadratum.bounds.width
     self.glyphPunctumHeight = Glyphs.PunctumQuadratum.bounds.height
     self.inclinatumLeaning = true
-    self.maxExtraSpaceInStaffIntervals = 0.5
+    self.maxExtraSpaceInStaffIntervals = self.dimensions.maxextraspace
     self.activeClef = nil
     self.neumeLineColor = "#000"
     self.staffLineColor = "#000"
@@ -713,7 +715,7 @@ local ChantContext = oop.extend(nil, {
     self.currNotationIndex = -1
     self.minSyllablesLastLine = 0
     self.minNotesLastLine = 0
-    self.condensingTolerance = 0.3
+    self.condensingTolerance = self.dimensions.condensingtolerance
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
     self.unisonBreakBehavior = "unbreakable"
@@ -949,18 +951,23 @@ local ChantContext = oop.extend(nil, {
     end
     return self:setGlyphScaling(staffHeight / 600, glyphMultiplier)
   end,
+  applyStaffMetrics = function(self)
+    local d = self.dimensions
+    self.staffInterval = self.glyphPunctumWidth * self.rawGlyphScaling * d.staffsize
+    self.staffLineWeight = (math.ceil((5 * self.staffInterval) / 8) / 5) * d.stafflinethickness
+    self.neumeLineWeight = self.staffLineWeight
+    self.dividerLineWeight = self.neumeLineWeight
+    self.episemaLineWeight = self.neumeLineWeight * 1.25
+    self.intraNeumeSpacing = self.staffInterval * d.interglyphspace
+  end,
   setGlyphScaling = function(self, glyphScaling, glyphMultiplier)
     if glyphMultiplier == nil then
       glyphMultiplier = 1
     end
     self.glyphMultiplier = glyphMultiplier
+    self.rawGlyphScaling = glyphScaling
     self.glyphScaling = glyphScaling * glyphMultiplier
-    self.staffInterval = self.glyphPunctumWidth * glyphScaling
-    self.staffLineWeight = math.ceil((5 * self.staffInterval) / 8) / 5
-    self.neumeLineWeight = self.staffLineWeight
-    self.dividerLineWeight = self.neumeLineWeight
-    self.episemaLineWeight = self.neumeLineWeight * 1.25
-    self.intraNeumeSpacing = self.staffInterval / 2.0
+    self:applyStaffMetrics()
     self:clearTextCache()
     for _index_0 = 1, #textTypeOrder do
       local key = textTypeOrder[_index_0]
@@ -973,6 +980,21 @@ local ChantContext = oop.extend(nil, {
       self.makeDefs[i]()
     end
     return self:updateHyphenWidth()
+  end,
+  setDimensions = function(self, overrides)
+    return Dimensions.apply(self, overrides)
+  end,
+  refreshDimensions = function(self)
+    local d = self.dimensions
+    self.minSpaceAboveStaff = d.spaceabovelines
+    self.minSpaceBelowStaff = d.spacelinestext
+    self.spaceBetweenSystems = d.spacebetweensystems
+    self.maxExtraSpaceInStaffIntervals = d.maxextraspace
+    self.condensingTolerance = d.condensingtolerance
+    self.textStyles.dropCap.padding = d.afterinitialshift
+    self.textStyles.annotation.padding = d.annotationpadding
+    self.textStyles.annotation.separation = d.annotationseparation
+    return self:setGlyphScaling(self.rawGlyphScaling or self.glyphScaling, self.glyphMultiplier or 1)
   end,
   calculateHeightFromStaffPosition = function(self, staffPosition)
     return -staffPosition * self.staffInterval

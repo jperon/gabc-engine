@@ -666,6 +666,9 @@ render = function(source, w, render_opts)
   if staff_color then
     opts.staff_line_color = staff_color
   end
+  if render_opts.dimensions then
+    opts.dimensions = render_opts.dimensions
+  end
   if render_opts.unison_break_behavior then
     opts.unisonBreakBehavior = render_opts.unison_break_behavior
   end

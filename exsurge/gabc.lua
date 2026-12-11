@@ -2678,7 +2678,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
   return notations
 end
 TrailingSpaceForAccidental = function(ctxt)
-  return ctxt.intraNeumeSpacing * ctxt.accidentalSpaceMultiplier
+  return ctxt.staffInterval * ctxt.dimensions.alterationspace
 end
 TrailingSpaceMultiple = function(multiplier)
   return function(ctxt)

@@ -1677,7 +1677,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
   notations
 
 -- Gabc.ts:525
-TrailingSpaceForAccidental = (ctxt) -> ctxt.intraNeumeSpacing * ctxt.accidentalSpaceMultiplier
+TrailingSpaceForAccidental = (ctxt) -> ctxt.staffInterval * ctxt.dimensions.alterationspace
 -- Gabc.ts:527
 TrailingSpaceMultiple = (multiplier) -> (ctxt) -> ctxt.intraNeumeSpacing * multiplier
 -- Gabc.ts:530

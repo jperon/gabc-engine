@@ -1,0 +1,202 @@
+-- Dimensions de mise en page nommées, sur le modèle de GregorioTeX
+-- (\grechangedim, \grechangestaffsize, \grechangestafflinethickness).
+--
+-- Unité canonique des longueurs : l'interligne de portée (distance entre deux
+-- lignes de la portée), comme les dimensions « scalable » de Gregorio. Les
+-- unités TeX sont converties avec la référence de texlengths.moon (un
+-- interligne de portée = 267750 sp) : pt, bp, pc, in, cm, mm, dd, cc, ex, sp.
+-- Convention locale : « staff », « si » et « em » valent un interligne de
+-- portée (em est ici relatif à la portée, pas la taille de police TeX).
+--
+-- Les dimensions de type « ratio » sont des multiplicateurs sans unité ; une
+-- longueur y est lue comme un nombre d'interlignes de référence (1 = valeur
+-- actuelle), et « % » comme un pourcentage. Pour une longueur, « % » est un
+-- pourcentage de la valeur par défaut.
+
+tex = require "exsurge.texlengths"
+
+defs = {
+  -- \grechangestaffsize : facteur de l'interligne de portée.
+  staffsize: {
+    gregorio: "\\grechangestaffsize"
+    default: 1
+    kind: "ratio"
+    description: "facteur de la taille de portée (interligne)"
+  }
+  -- \grechangestafflinethickness : facteur de l'épaisseur des lignes.
+  stafflinethickness: {
+    gregorio: "\\grechangestafflinethickness"
+    default: 1
+    kind: "ratio"
+    description: "facteur de l'épaisseur des lignes de portée et de neume"
+  }
+  -- interglyphspace : espace entre glyphes d'un même neume.
+  interglyphspace: {
+    gregorio: "interglyphspace"
+    default: 0.5
+    kind: "length"
+    description: "espace entre glyphes d'un neume (intraNeumeSpacing)"
+  }
+  -- intersyllablespacenotes : espace minimal entre syllabes d'un même mot.
+  intersyllablespacenotes: {
+    gregorio: "intersyllablespacenotes"
+    default: 1.25
+    kind: "length"
+    description: "espace entre syllabes d'un même mot"
+  }
+  -- interwordspacenotes : espace minimal entre notes de mots différents.
+  interwordspacenotes: {
+    gregorio: "interwordspacenotes"
+    default: 0.5
+    kind: "length"
+    description: "espace entre mots"
+  }
+  -- alterationspace : espace entre une altération et le glyphe suivant.
+  alterationspace: {
+    gregorio: "alterationspace"
+    default: 1
+    kind: "length"
+    description: "espace après une altération (bémol, bécarre)"
+  }
+  -- spaceabovelines : espace au-dessus de la portée.
+  spaceabovelines: {
+    gregorio: "spaceabovelines"
+    default: 2
+    kind: "length"
+    description: "espace minimal au-dessus de la portée"
+  }
+  -- spacelinestext : espace entre la portée et le texte des paroles.
+  spacelinestext: {
+    gregorio: "spacelinestext"
+    default: 1
+    kind: "length"
+    description: "espace entre la portée et les paroles"
+  }
+  -- Pas de nom Gregorio : espace ajouté entre deux systèmes.
+  spacebetweensystems: {
+    gregorio: nil
+    default: 1.5
+    kind: "length"
+    description: "espace ajouté entre deux systèmes"
+  }
+  -- Pas de nom Gregorio : extension maximale d'une ligne justifiée.
+  maxextraspace: {
+    gregorio: nil
+    default: 0.5
+    kind: "length"
+    description: "extension maximale d'une ligne justifiée"
+  }
+  -- afterinitialshift : espace autour de la lettrine.
+  afterinitialshift: {
+    gregorio: "afterinitialshift"
+    default: 1
+    kind: "length"
+    description: "espace autour de la lettrine"
+  }
+  -- Pas de nom Gregorio : marge de l'annotation du mode.
+  annotationpadding: {
+    gregorio: nil
+    default: 1
+    kind: "length"
+    description: "marge de l'annotation au-dessus de la lettrine"
+  }
+  -- annotationseparation : espace entre deux lignes d'annotation.
+  annotationseparation: {
+    gregorio: "annotationseparation"
+    default: 0.25
+    kind: "length"
+    description: "espace entre deux lignes d'annotation"
+  }
+  -- Pas de nom Gregorio : débord des lignes supplémentaires.
+  ledgerlineoverhang: {
+    gregorio: nil
+    default: 1.0157
+    kind: "length"
+    description: "débord des lignes supplémentaires"
+  }
+  -- Pas de nom Gregorio : débord des lignes supplémentaires du custos.
+  custosledgerlineoverhang: {
+    gregorio: nil
+    default: 0.6347
+    kind: "length"
+    description: "débord des lignes supplémentaires du custos"
+  }
+  -- Pas de nom Gregorio : part compressible d'un espace de justification.
+  condensingtolerance: {
+    gregorio: nil
+    default: 0.3
+    kind: "ratio"
+    description: "part compressible d'un espace de justification"
+  }
+}
+
+trim = (s) -> (s\match "^%s*(.-)%s*$") or s
+
+-- « staff », « si » et « em » sont l'interligne de portée ; la chaîne vide
+-- garde l'unité canonique.
+is_staff_unit = (unit) ->
+  unit == "" or unit == "staff" or unit == "si" or unit == "em"
+
+invalid_value = (name, value) ->
+  error "gabc: valeur invalide « #{value} » pour la dimension #{name}", 0
+
+unknown_unit = (name, unit) ->
+  error "gabc: unité inconnue « #{unit} » pour la dimension #{name}", 0
+
+-- Valeur d'une dimension : nombre (unité canonique) ou chaîne avec unité.
+parse = (name, value, def) ->
+  kind = def.kind or "length"
+  switch type value
+    when "number"
+      value
+    when "string"
+      s = trim value
+      pct = s\match "^([+-]?[%d%.%,]+)%s*%%$"
+      if pct
+        n = tonumber (pct\gsub ",", ".")
+        invalid_value name, value unless n
+        return if kind == "length" then def.default * n / 100 else n / 100
+      num, unit = s\match "^([+-]?[%d%.%,]+)%s*([%a]*)$"
+      unless num
+        -- Formes TeX étendues : « 10 true pt », « 3pt plus 1pt ».
+        converted = tex.texLengthToStaffIntervals s
+        return converted if converted
+        invalid_value name, value
+      n = tonumber (num\gsub ",", ".")
+      invalid_value name, value unless n
+      unit = unit\lower!
+      return n if is_staff_unit unit
+      converted = tex.texLengthToStaffIntervals "#{num}#{unit}"
+      unknown_unit name, unit unless converted
+      converted
+    else
+      invalid_value name, value
+
+-- Copie des valeurs par défaut.
+defaults = ->
+  values = {}
+  for name, def in pairs defs
+    values[name] = def.default
+  values
+
+-- Applique des valeurs à un contexte : part des valeurs déjà posées sur
+-- ctxt.dimensions (ou des défauts), valide les noms et les unités, puis
+-- laisse le contexte recalculer ses métriques.
+apply = (ctxt, overrides) ->
+  values = defaults!
+  if ctxt.dimensions
+    for name, value in pairs ctxt.dimensions
+      values[name] = value
+  if overrides != nil
+    unless type(overrides) == "table"
+      error "gabc: dimensions doit être une table", 0
+    for name, value in pairs overrides
+      def = defs[name]
+      unless def
+        error "gabc: dimension inconnue « #{name} » (voir docs/agents/dimensions.md)", 0
+      values[name] = parse name, value, def
+  ctxt.dimensions = values
+  ctxt\refreshDimensions! if ctxt.refreshDimensions
+  values
+
+return { :defs, :defaults, :parse, :apply }

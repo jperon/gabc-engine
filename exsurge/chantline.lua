@@ -21,8 +21,8 @@ local S = require("exsurge.signs")
 local AccidentalType, Custos, DoubleBar, FullBar
 AccidentalType, Custos, DoubleBar, FullBar = S.AccidentalType, S.Custos, S.DoubleBar, S.FullBar
 local ledger = require("exsurge.ledgerlines")
-local custosLedgerLineOverhang, hasDrawnLedgerLine, ledgerLineOverhang
-custosLedgerLineOverhang, hasDrawnLedgerLine, ledgerLineOverhang = ledger.custosLedgerLineOverhang, ledger.hasDrawnLedgerLine, ledger.ledgerLineOverhang
+local hasDrawnLedgerLine
+hasDrawnLedgerLine = ledger.hasDrawnLedgerLine
 local Glyphs = require("exsurge.glyphs")
 local isClass
 isClass = function(obj, cls)
@@ -2021,7 +2021,7 @@ ChantLine.finishLayout = function(self, ctxt)
   local processElementForLedgerLine
   processElementForLedgerLine = function(line)
     local offsetX = line.element.neume.bounds.x
-    local overhang = ctxt.staffInterval * ledgerLineOverhang
+    local overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
     local x1
     if line.x1 == nil then
       x1 = line.element.bounds.x
@@ -2039,7 +2039,7 @@ ChantLine.finishLayout = function(self, ctxt)
   local processSignForLedgerLine
   processSignForLedgerLine = function(notation)
     local lines = { }
-    local overhang = ctxt.staffInterval * ledgerLineOverhang
+    local overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
     if notation.isAccidental and not notation.hidden then
       local _list_0 = {
         false,
@@ -2056,7 +2056,7 @@ ChantLine.finishLayout = function(self, ctxt)
         end
       end
     elseif isClass(notation, Custos) then
-      local custosOverhang = ctxt.staffInterval * custosLedgerLineOverhang
+      local custosOverhang = ctxt.staffInterval * ctxt.dimensions.custosledgerlineoverhang
       local isAbove = notation.staffPosition >= ledgerLinePosition(ctxt, true)
       if isAbove or notation.staffPosition <= ledgerLinePosition(ctxt, false) then
         lines[#lines + 1] = {
@@ -2348,7 +2348,7 @@ ChantLine.handleCustomLedgerLines = function(self, ctxt, note, customLedgerLines
   extent = function(e)
     return ((function()
       if e == "overhang" then
-        return ledgerLineOverhang
+        return ctxt.dimensions.ledgerlineoverhang
       else
         return e
       end
@@ -2522,7 +2522,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     curr.bounds.x = math.max(curr.bounds.x, prev.bounds:right() + minimumDividerSpace(ctxt, curr))
   end
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr) then
-    curr.bounds.x = curr.bounds.x + (ctxt.intraNeumeSpacing * ctxt.interVerbalMultiplier)
+    curr.bounds.x = curr.bounds.x + (ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
   end
   local startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex ~= nil and self.score.notations[curr.notationIndex + 1] == curr and self:startsWithClefChangeAt(curr.notationIndex)
   if curr.hasNoWidth or fixedX then

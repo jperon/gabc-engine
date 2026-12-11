@@ -520,6 +520,8 @@ render = (source, w, render_opts) ->
   -- l'annotation s'aligne sur la couleur demandée.
   staff_color = render_opts.staff_line_color or M.staff_line_color
   opts.staff_line_color = staff_color if staff_color
+  -- Dimensions nommées (noms Gregorio) transmises telles quelles à exsurge.
+  opts.dimensions = render_opts.dimensions if render_opts.dimensions
   -- Coupures de syllabe (exsurge) : par défaut unisson insécable et
   -- 10/4/4 notes ; ces réglages optionnels rétablissent l'ancien comportement
   -- ou changent les seuils.

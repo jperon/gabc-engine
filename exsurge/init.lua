@@ -27,6 +27,9 @@ applyOptions = function(ctxt, opts)
   if not (opts) then
     return 
   end
+  if opts.dimensions then
+    ctxt:setDimensions(opts.dimensions)
+  end
   if opts.nabcFont then
     ctxt.nabcFonts = {
       require("exsurge.nabc." .. tostring(opts.nabcFont))

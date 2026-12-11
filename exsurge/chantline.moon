@@ -18,7 +18,7 @@ M = require "exsurge.markings"
 S = require "exsurge.signs"
 { :AccidentalType, :Custos, :DoubleBar, :FullBar } = S
 ledger = require "exsurge.ledgerlines"
-{ :custosLedgerLineOverhang, :hasDrawnLedgerLine, :ledgerLineOverhang } = ledger
+{ :hasDrawnLedgerLine } = ledger
 Glyphs = require "exsurge.glyphs"
 
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
@@ -1416,19 +1416,19 @@ ChantLine.finishLayout = (self, ctxt) ->
     self.ledgerLines[#self.ledgerLines + 1] = { x1: x1, x2: x2, staffPosition: staffPosition }
   processElementForLedgerLine = (line) ->
     offsetX = line.element.neume.bounds.x
-    overhang = ctxt.staffInterval * ledgerLineOverhang
+    overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
     x1 = if line.x1 == nil then line.element.bounds.x else line.x1
     x2 = if line.x2 == nil then line.endElem.bounds\right! else line.x2
     addLedgerLine offsetX + x1 - overhang, offsetX + x2 + overhang, line.staffPosition
   processSignForLedgerLine = (notation) ->
     lines = {}
-    overhang = ctxt.staffInterval * ledgerLineOverhang
+    overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
     if notation.isAccidental and not notation.hidden
       for isAbove in *{ false, true }
         if hasDrawnLedgerLine(notation, isAbove)
           lines[#lines + 1] = { x1: notation.bounds.x - overhang, x2: notation.bounds\right! + overhang, isAbove: isAbove }
     elseif isClass notation, Custos
-      custosOverhang = ctxt.staffInterval * custosLedgerLineOverhang
+      custosOverhang = ctxt.staffInterval * ctxt.dimensions.custosledgerlineoverhang
       isAbove = notation.staffPosition >= ledgerLinePosition(ctxt, true)
       if isAbove or notation.staffPosition <= ledgerLinePosition(ctxt, false)
         lines[#lines + 1] = {
@@ -1591,7 +1591,7 @@ ChantLine.startX = (self, startObj) ->
 ChantLine.handleCustomLedgerLines = (self, ctxt, note, customLedgerLines) ->
   openLedgerLines = ctxt.openLedgerLines or {}
   ctxt.openLedgerLines = openLedgerLines
-  extent = (e) -> (if e == "overhang" then ledgerLineOverhang else e) * ctxt.staffInterval
+  extent = (e) -> (if e == "overhang" then ctxt.dimensions.ledgerlineoverhang else e) * ctxt.staffInterval
   for line in *note.customLedgerLines
     side = if line.isAbove then "above" else "below"
     staffPosition = ledgerLinePosition ctxt, line.isAbove
@@ -1678,7 +1678,7 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
   if curr.isDivider
     curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
   if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
-    curr.bounds.x += ctxt.intraNeumeSpacing * ctxt.interVerbalMultiplier
+    curr.bounds.x += ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
   startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex != nil and
     self.score.notations[curr.notationIndex + 1] == curr and self\startsWithClefChangeAt(curr.notationIndex)
   if curr.hasNoWidth or fixedX
