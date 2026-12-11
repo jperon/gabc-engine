@@ -2774,6 +2774,9 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
       if spaceBetweenSyls >= ctxt.hyphenWidth then
         spaceBetweenSyls = 0
       end
+      if pLyrics.forceConnector and spaceBetweenSyls > 0 and spaceBetweenSyls < ctxt.minLyricWordSpacing then
+        spaceBetweenSyls = ctxt.minLyricWordSpacing
+      end
       pLyrics:setConnectorWidth(spaceBetweenSyls)
     end
     i = i - 1

@@ -18,6 +18,12 @@ local function check(ok, label)
     end
 end
 
+-- GABC sans les tirets de liaison forcés : un hiatus ajoute « - » avant le
+-- groupe de notes, sans changer les notes elles-mêmes.
+local function without_connectors(gabc)
+    return (gabc:gsub("%-(%()", "%1"))
+end
+
 -- Suite de notes d'une formule GABC : lettres a-m seules (clefs, ornements,
 -- marques d'accent et de point ôtés), en minuscules.
 local function note_letters(formula)
@@ -187,7 +193,7 @@ local MAGNIFICAT = "/:canticum:/ Magnificat ánima mea Dóminum, * et exsultávi
 local magn_solemn = assert(tones.psalm_verse(MAGNIFICAT, "8", {solemn = true}))
 check(magn_solemn:find("(c4)Ma(g)gni(hg)fi(gj)cat(j)", 1, true) ~= nil,
     "Magnificat 8 solennel : intonation ornée g hg gj (LU p. 113)")
-check(magn_solemn:find("á(j)ni(j)ma(ji) me(jk)a(k)", 1, true) ~= nil,
+check(without_connectors(magn_solemn):find("á(j)ni(j)ma(ji) me(jk)a(k)", 1, true) ~= nil,
     "Magnificat 8 solennel : médiante ornée à partir de la récitation")
 local magn_next = assert(tones.psalm_verse(
     "/:canticum:/ Et exsultávit spíritus meus * in Deo salutári meo.", "8", {solemn = true}))
@@ -250,11 +256,11 @@ local styled = assert(tones.psalm_verse(styled_verse, "8G"))
 -- Positions comparées au rendu jgabc applyPsalmTone (psalmtone.node.js) :
 -- l'accent de la médiante est sur « me », les préparatoires de la terminaison
 -- sur « dex » et « tris », l'accent de la terminaison sur « me ».
-check(styled:find("<b>me</b>(k)o", 1, true) ~= nil,
+check(without_connectors(styled):find("<b>me</b>(k)o", 1, true) ~= nil,
     "8G : accent de la médiante en <b> (jgabc addBoldItalic)")
 check(styled:find("<i>dex</i>(i)<i>tris</i>(j)", 1, true) ~= nil,
     "8G : préparatoires de la terminaison en <i>")
-check(styled:find("<b>me</b>(h)is", 1, true) ~= nil,
+check(without_connectors(styled):find("<b>me</b>(h)is", 1, true) ~= nil,
     "8G : accent de la terminaison en <b>")
 
 local function bare(text)
@@ -310,7 +316,7 @@ end
 -- post-toniques jr puis j, le 2e accent 'i sur « me » et j sur « o ».
 local ps109_7 = assert(tones.psalm_verse(
     "Dixit Dóminus Dómino meo: * Sede a dextris meis.", "7c"))
-check(ps109_7:find("<b>Dó</b>(k)mi(jr)no(j) <b>me</b>(i)o*:(j)", 1, true) ~= nil,
+check(without_connectors(ps109_7):find("<b>Dó</b>(k)mi(jr)no(j) <b>me</b>(i)o*:(j)", 1, true) ~= nil,
     "7c Ps 109 : médiante à deux accents Dó(k) mi(jr) no(j) me(i) o(j)")
 -- Terminaison 5a (Ps 45, antienne 11370 « Adjuvit eam », EUOUAE h h i g h f) :
 -- la formule hr 'i gr 'h fr f place gr sur les deux syllabes post-toniques
@@ -332,6 +338,16 @@ local nunc = assert(tones.psalm_verse(
 check(nunc:find("um,(j)", 1, true) ~= nil and nunc:find("<b>Dó</b>(jr)", 1, true) ~= nil,
     "3 Nunc dimittis : um pleine (j), Dó creuse (jr)")
 check(nunc:find("um,(jr)", 1, true) == nil, "3 Nunc dimittis : um n'est plus creuse")
+-- b) Hiatus voyelle + voyelle : le tiret du Liber est écrit dans le GABC,
+-- pour que le connecteur d'exsurge réserve son espace.
+check(nunc:find("<b>tu</b>-(k)um", 1, true) ~= nil, "hiatus tu-um : tiret à la médiante")
+check(nunc:find("tu-(j)um", 1, true) ~= nil, "hiatus tu-um : tiret à la terminaison")
+local sap = assert(tones.psalm_verse("Sapiéntes viri * in pace", "3"))
+check(sap:find("pi-(hj)", 1, true) ~= nil, "hiatus pi-én : tiret affiché")
+local ok_h, svg_h = pcall(engine.render, nunc, 400, {})
+local at_h = ok_h and svg_h and svg_h:find(">tu</tspan>", 1, true)
+check(at_h ~= nil and svg_h:sub(at_h, at_h + 300):find(">-</tspan>", 1, true) ~= nil,
+    "hiatus tu-um : connecteur rendu entre tu et um")
 
 print(string.format("tones_spec: %d/%d OK", pass, total))
 return assert(pass == total, tostring(total - pass) .. " échecs")

@@ -1061,7 +1061,23 @@ psalm_verse = (text, tone_name, opts) ->
         open, close = style_of s
         punc, space = split_tail s.tail
         punc = trimmed if i == #syls
-        out[#out + 1] = "#{open}#{s.text or ""}#{close}#{s.mark or ""}#{punc}(#{s.notes or tone.tenor})#{space}"
+        -- Hiatus entre deux syllabes d'un même mot (« tu-um », « mi-éntes »,
+        -- « requi-escámus ») : le Liber écrit le trait d'union, qui donne
+        -- aussi son espace à la syllabe suivante. En GABC, un tiret final
+        -- force le connecteur (makeLyric, exsurge/gabc.moon) ; il doit suivre
+        -- la balise de style, sinon la fin du texte est « </b> » et non « - ».
+        connector = ""
+        nxt = syls[i + 1]
+        if nxt and s.word and s.word == nxt.word and
+                (nxt.index or 0) == (s.index or 0) + 1
+            -- gabc_text porte le j consonantique : « cu-ius » n'est pas un
+            -- hiatus, « tu-um » oui.
+            cur_chars = latin.chars_of(s.gabc_text or s.text or "")
+            nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
+            if #cur_chars > 0 and #nxt_chars > 0 and
+                    latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1])
+                connector = "-"
+        out[#out + 1] = "#{open}#{s.text or ""}#{close}#{s.mark or ""}#{punc}#{connector}(#{s.notes or tone.tenor})#{space}"
         out[#out + 1] = "(,)" if s.mark == "†"
         out[#out + 1] = "(;)" if s.mark == "*"
     out[#out + 1] = if med_at < #syls then "(::)" else "(;)"

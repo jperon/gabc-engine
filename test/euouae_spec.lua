@@ -74,7 +74,9 @@ check(tones.difference_of("(c4) al(d)le(fe)lú(k.) (::)", "2") == nil, "sans EUO
 -- 3. Placement des notes : syllabe=notes d'un GABC gravé (balises et
 -- ponctuation retirées), pour vérifier le rôle de chaque syllabe.
 local function pairs_of(s)
-    s = s:gsub("<[^>]*>", ""):gsub("[,;:.?!]", "")
+    -- Le tiret de liaison (forcé par un hiatus) n'est pas une note : il est
+    -- retiré comme les balises et la ponctuation.
+    s = s:gsub("<[^>]*>", ""):gsub("[,;:.?!]", ""):gsub("%-", "")
     local out = {}
     for text, grp in s:gmatch("([%aáéíóúýǽæœ]+)%s*%(([^)]*)%)") do
         out[#out + 1] = text .. "=" .. grp:lower():gsub("[^a-m]", "")
@@ -235,7 +237,7 @@ local function open_groups(gabc)
     return table.concat(out, " ")
 end
 local function raw_has(gabc, pair)
-    local s = gabc:gsub("<[^>]*>", ""):gsub("[,;:.?!]", "")
+    local s = gabc:gsub("<[^>]*>", ""):gsub("[,;:.?!]", ""):gsub("%-", "")
     local out = {}
     for text, grp in s:gmatch("([%aáéíóúýǽæœ]+)%s*%(([^)]*)%)") do
         out[#out + 1] = text .. "=" .. grp:lower()

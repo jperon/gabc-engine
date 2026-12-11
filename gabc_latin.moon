@@ -155,6 +155,8 @@ contains_vowel = (s) ->
         return true if is_vowel c
     false
 
+latin.is_vowel = is_vowel
+
 is_letter = (c) ->
     return true if c\match "^%a$"
     b = c\byte 1

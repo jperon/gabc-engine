@@ -1828,6 +1828,11 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
       prevLyricRight = pLyrics\getRight! - pLyrics.connectorWidth
       spaceBetweenSyls = currLyricLeft - prevLyricRight
       spaceBetweenSyls = 0 if spaceBetweenSyls >= ctxt.hyphenWidth
+      -- Connecteur forcé (tiret écrit dans le GABC) : garder l'espace
+      -- minimal des fins de ligne, au lieu de l'écraser à l'espace restant.
+      if pLyrics.forceConnector and spaceBetweenSyls > 0 and
+          spaceBetweenSyls < ctxt.minLyricWordSpacing
+        spaceBetweenSyls = ctxt.minLyricWordSpacing
       pLyrics\setConnectorWidth spaceBetweenSyls
     i -= 1
   if currRight! + curr.calculatedTrailingSpace < rightNotationBoundary + condensableSpaces.sum + space.condensable and

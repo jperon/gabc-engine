@@ -219,6 +219,7 @@ contains_vowel = function(s)
   end
   return false
 end
+latin.is_vowel = is_vowel
 local is_letter
 is_letter = function(c)
   if c:match("^%a$") then

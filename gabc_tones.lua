@@ -1463,7 +1463,16 @@ psalm_verse = function(text, tone_name, opts)
     if i == #syls then
       punc = trimmed
     end
-    out[#out + 1] = tostring(open) .. tostring(s.text or "") .. tostring(close) .. tostring(s.mark or "") .. tostring(punc) .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(space)
+    local connector = ""
+    local nxt = syls[i + 1]
+    if nxt and s.word and s.word == nxt.word and (nxt.index or 0) == (s.index or 0) + 1 then
+      local cur_chars = latin.chars_of(s.gabc_text or s.text or "")
+      local nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
+      if #cur_chars > 0 and #nxt_chars > 0 and latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1]) then
+        connector = "-"
+      end
+    end
+    out[#out + 1] = tostring(open) .. tostring(s.text or "") .. tostring(close) .. tostring(s.mark or "") .. tostring(punc) .. tostring(connector) .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(space)
     if s.mark == "†" then
       out[#out + 1] = "(,)"
     end
