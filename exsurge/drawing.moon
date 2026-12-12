@@ -683,6 +683,10 @@ ChantContext = oop.extend nil, {
     -- Comme avant les dimensions : l'interligne suit l'échelle brute, pas le
     -- multiplicateur de glyphes (glyphMultiplier ne joue que sur les dessins).
     self.staffInterval = self.glyphPunctumWidth * self.rawGlyphScaling * d.staffsize
+    -- \grechangestaffsize met toute la notation à l'échelle, glyphes compris
+    -- (clés, épisèmes et espacements suivent l'interligne) ; le texte des
+    -- paroles a son propre facteur (textscale).
+    self.glyphScaling = self.rawGlyphScaling * (self.glyphMultiplier or 1) * d.staffsize
     self.staffLineWeight = (math.ceil((5 * self.staffInterval) / 8) / 5) * d.stafflinethickness
     self.neumeLineWeight = self.staffLineWeight
     self.dividerLineWeight = self.neumeLineWeight
