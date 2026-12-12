@@ -993,7 +993,7 @@ ChantLine = oop.extend ChantLayoutElement, {
     self\justifyElements ctxt, self.justify, condensableSpaces
     self\alignHiddenAccidentals!
     self\centerDividers ctxt
-    self\keepWithinStaffRight!
+    self\keepWithinStaffRight ctxt
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
       lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       self.staffRight = lastNotation.bounds\right! if lastNotation
@@ -1084,11 +1084,32 @@ ChantLine.centerDividers = (self, ctxt) ->
             lyricLeft = oldBoundsX + curr.lyrics[1].bounds.x
             minLeft = prevLyricRight + ctxt.minLyricWordSpacing
             if lyricLeft < minLeft
-              shift = minLeft - lyricLeft
-              if js.truthy rightPoint
-                shift = math.min shift, math.max(0, rightPoint - barWidth - curr.bounds.x)
-              curr.bounds.x += shift
-              offset += shift
+              curr.bounds.x += minLeft - lyricLeft
+          -- Ne jamais dépasser le bord droit du système (ni le custos) :
+          -- on reprend à gauche ce qui dépasse, sans descendre sous
+          -- l'espace minimal avec la parole précédente.
+          target = self.staffRight
+          if js.truthy(rightPoint) and rightPoint > curr.bounds.x
+            target = math.min target, rightPoint
+          lyricLeftNow = curr.bounds.x + curr.lyrics[1].bounds.x + offset
+          lyricRightNow = lyricLeftNow + curr.lyrics[1].bounds.width
+          if lyricRightNow > target
+            left = math.min lyricRightNow - target,
+              math.max(0, lyricLeftNow - prevLyricRight - ctxt.minLyricWordSpacing)
+            -- Pas assez de place : comprimer les espaces avant la parole
+            -- précédente pour la décaler à gauche, et reprendre d'autant.
+            extra = (lyricRightNow - target) - left
+            k = i - 1
+            while extra > 0.0001 and k >= self.notationsStartIndex
+              notation = self.score.notations[k + 1]
+              if notation\hasLyrics! and k > self.notationsStartIndex
+                gap = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
+                take = math.min extra, gap
+                notation.bounds.x -= take
+                extra -= take
+                left += take
+              k -= 1
+            curr.bounds.x -= left
           j = #curr.lyrics
           while j >= 1
             curr.lyrics[j].bounds.x += offset
@@ -1106,16 +1127,25 @@ ChantLine.centerDividers = (self, ctxt) ->
 -- rester posée au-delà du bord. On reprend ici l'excédent aux écarts entre
 -- notations, en commençant par le plus proche de la fin (celui de la barre),
 -- et chaque écart retiré décale tout ce qui le suit.
-ChantLine.keepWithinStaffRight = (self) ->
+ChantLine.keepWithinStaffRight = (self, ctxt) ->
   return if self.staffRight == math.huge
   notations = self.score.notations
   lastIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
+  -- Extension : une barre forcée de rester en fin de ligne n'est pas toujours
+  -- comptée dans numNotationsOnLine, et les paroles peuvent dépasser leur
+  -- notation. Désactivé par défaut, l'oracle svg_spec reste amont.
+  if ctxt.keepLyricsWithinStaffRight
+    lastIndex = math.max lastIndex, self.furthestLaidOut
   firstIndex = self.notationsStartIndex + 1
   return if lastIndex < firstIndex
   overIndex = nil
   maxRight = -math.huge
   for i = firstIndex, lastIndex
+    -- Les paroles peuvent dépasser la notation (astérisque de chœur) : elles
+    -- comptent dans le bord droit réel du système.
     right = notations[i].bounds\right!
+    if ctxt.keepLyricsWithinStaffRight and notations[i]\hasLyrics!
+      right = math.max right, LyricArray.getRight(notations[i].lyrics)
     if right > maxRight
       maxRight = right
       overIndex = i
@@ -1127,6 +1157,19 @@ ChantLine.keepWithinStaffRight = (self) ->
   k = overIndex
   while k > firstIndex and wanted > 0.0001
     gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
+    -- Ne jamais manger l'espace minimal entre une parole et la précédente :
+    -- retirer ce gap décale la parole d'autant vers la gauche.
+    if ctxt.keepLyricsWithinStaffRight and notations[k]\hasLyrics!
+      prevLyricRight = 0
+      j = k - 1
+      while j >= firstIndex
+        if notations[j]\hasLyrics!
+          prevLyricRight = LyricArray.getRight notations[j].lyrics
+          break
+        j -= 1
+      if prevLyricRight > 0
+        clearance = LyricArray.getLeft(notations[k].lyrics) - prevLyricRight - ctxt.minLyricWordSpacing
+        gap = math.min gap, math.max(0, clearance)
     take = math.min wanted, gap
     takes[k] = take
     wanted -= take

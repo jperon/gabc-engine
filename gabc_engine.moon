@@ -525,6 +525,9 @@ render = (source, w, render_opts) ->
     -- Espace en tête d'un tspan rendu par une abscisse explicite : MuPDF et
     -- librsvg suppriment cet espace, « Ps. » collait à « Can ».
     explicitSpanSpaces: true
+    -- L'astérisque de chœur agrandi doit rester dans le système : sa largeur
+    -- réelle compte dans le bord droit et dans la compression.
+    keepLyricsWithinStaffRight: true
   }
   -- L'option de rendu prime sur le réglage mémorisé par le visualiseur. Le
   -- noir est transmis aussi : les lignes gardent leur défaut, mais

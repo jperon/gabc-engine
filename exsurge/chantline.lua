@@ -1378,7 +1378,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     self:justifyElements(ctxt, self.justify, condensableSpaces)
     self:alignHiddenAccidentals()
     self:centerDividers(ctxt)
-    self:keepWithinStaffRight()
+    self:keepWithinStaffRight(ctxt)
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines ~= true then
       local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       if lastNotation then
@@ -1517,13 +1517,31 @@ ChantLine.centerDividers = function(self, ctxt)
             local lyricLeft = oldBoundsX + curr.lyrics[1].bounds.x
             local minLeft = prevLyricRight + ctxt.minLyricWordSpacing
             if lyricLeft < minLeft then
-              local shift = minLeft - lyricLeft
-              if js.truthy(rightPoint) then
-                shift = math.min(shift, math.max(0, rightPoint - barWidth - curr.bounds.x))
-              end
-              curr.bounds.x = curr.bounds.x + shift
-              offset = offset + shift
+              curr.bounds.x = curr.bounds.x + (minLeft - lyricLeft)
             end
+          end
+          local target = self.staffRight
+          if js.truthy(rightPoint) and rightPoint > curr.bounds.x then
+            target = math.min(target, rightPoint)
+          end
+          local lyricLeftNow = curr.bounds.x + curr.lyrics[1].bounds.x + offset
+          local lyricRightNow = lyricLeftNow + curr.lyrics[1].bounds.width
+          if lyricRightNow > target then
+            local left = math.min(lyricRightNow - target, math.max(0, lyricLeftNow - prevLyricRight - ctxt.minLyricWordSpacing))
+            local extra = (lyricRightNow - target) - left
+            k = i - 1
+            while extra > 0.0001 and k >= self.notationsStartIndex do
+              local notation = self.score.notations[k + 1]
+              if notation:hasLyrics() and k > self.notationsStartIndex then
+                local gap = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
+                local take = math.min(extra, gap)
+                notation.bounds.x = notation.bounds.x - take
+                extra = extra - take
+                left = left + take
+              end
+              k = k - 1
+            end
+            curr.bounds.x = curr.bounds.x - left
           end
           local j = #curr.lyrics
           while j >= 1 do
@@ -1542,7 +1560,7 @@ ChantLine.centerDividers = function(self, ctxt)
     end
   end
 end
-ChantLine.keepWithinStaffRight = function(self)
+ChantLine.keepWithinStaffRight = function(self, ctxt)
   if self.staffRight == math.huge then
     return 
   end
@@ -1553,6 +1571,9 @@ ChantLine.keepWithinStaffRight = function(self)
   else
     lastIndex = self.extraTextOnlyIndex
   end
+  if ctxt.keepLyricsWithinStaffRight then
+    lastIndex = math.max(lastIndex, self.furthestLaidOut)
+  end
   local firstIndex = self.notationsStartIndex + 1
   if lastIndex < firstIndex then
     return 
@@ -1561,6 +1582,9 @@ ChantLine.keepWithinStaffRight = function(self)
   local maxRight = -math.huge
   for i = firstIndex, lastIndex do
     local right = notations[i].bounds:right()
+    if ctxt.keepLyricsWithinStaffRight and notations[i]:hasLyrics() then
+      right = math.max(right, LyricArray.getRight(notations[i].lyrics))
+    end
     if right > maxRight then
       maxRight = right
       overIndex = i
@@ -1575,6 +1599,21 @@ ChantLine.keepWithinStaffRight = function(self)
   local k = overIndex
   while k > firstIndex and wanted > 0.0001 do
     local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
+    if ctxt.keepLyricsWithinStaffRight and notations[k]:hasLyrics() then
+      local prevLyricRight = 0
+      local j = k - 1
+      while j >= firstIndex do
+        if notations[j]:hasLyrics() then
+          prevLyricRight = LyricArray.getRight(notations[j].lyrics)
+          break
+        end
+        j = j - 1
+      end
+      if prevLyricRight > 0 then
+        local clearance = LyricArray.getLeft(notations[k].lyrics) - prevLyricRight - ctxt.minLyricWordSpacing
+        gap = math.min(gap, math.max(0, clearance))
+      end
+    end
     local take = math.min(wanted, gap)
     takes[k] = take
     wanted = wanted - take

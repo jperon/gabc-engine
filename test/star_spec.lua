@@ -3,6 +3,9 @@ require("gabc_env").set(require("gabc_pure"))
 local source = [[name: T;
 %%
 (c3) no(ji)vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
+local gapSource = [[name: T;
+%%
+(c3) no(ji) / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
 local findText
 findText = function(svg, groupClass, needle)
   local pattern = '<g class="ChantNotationElement ' .. groupClass .. '" transform="translate%(([%d%.%-]+),0%)" ><text[^>]- x="([%d%.%-]+)"[^>]-font%-size="([%d%.]+)"[^>]->(.-)</text>'
@@ -47,7 +50,7 @@ checkSize("grande taille", 40.889, 61.333)
 local checkGap
 checkGap = function(label, staff, text)
   Engine.set_base_sizes(staff, text)
-  local svg, _, err = Engine.render(source, 420)
+  local svg, _, err = Engine.render(gapSource, 475)
   assert(svg, "rendu impossible : " .. tostring(label) .. " (" .. tostring(err) .. ")")
   local vx, vtx, vsize = findText(svg, "Podatus", "vum :")
   assert(vx, "« vum : » introuvable : " .. tostring(label))
@@ -55,8 +58,10 @@ checkGap = function(label, staff, text)
   assert(bx, "astérisque introuvable : " .. tostring(label))
   local vright = vx + vtx + 5 * vsize / 2
   local astleft = bx + btx
-  local margin = bsize / 6
-  return assert(astleft >= vright + margin, tostring(label) .. " : astérisque à " .. tostring(astleft) .. ", « vum : » finit à " .. tostring(vright) .. " (marge " .. tostring(margin) .. ")")
+  local astright = astleft + effectiveSize(bsize, body) / 2
+  local margin = bsize / 2
+  assert(astleft >= vright + margin, tostring(label) .. " : astérisque à " .. tostring(astleft) .. ", « vum : » finit à " .. tostring(vright) .. " (marge " .. tostring(margin) .. ")")
+  return assert(astright <= 475 + 0.0001, tostring(label) .. " : astérisque déborde du système (" .. tostring(astright) .. " > 475)")
 end
 checkGap("taille par défaut", nil, nil)
 checkGap("grande taille", 40.889, 61.333)

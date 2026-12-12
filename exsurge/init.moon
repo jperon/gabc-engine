@@ -40,6 +40,9 @@ applyOptions = (ctxt, opts) ->
   -- Apparence de l'astérisque de chœur (taille, descente) : {} rétablit le
   -- caractère brut de la police du texte, comme exsurge amont.
   ctxt.asteriskProperties = opts.asteriskProperties if opts.asteriskProperties != nil
+  -- Extension locale : la largeur réelle des paroles (astérisque de chœur)
+  -- compte dans le bord droit du système et dans les espaces compressibles.
+  ctxt.keepLyricsWithinStaffRight = opts.keepLyricsWithinStaffRight if opts.keepLyricsWithinStaffRight != nil
   -- Extension locale : espace minimal « // » avant les barres de division.
   -- Absent = false, soit le rendu d'exsurge amont à l'identique.
   ctxt.minimumDividerSpace = opts.minimumDividerSpace if opts.minimumDividerSpace != nil
