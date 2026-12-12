@@ -72,6 +72,12 @@ local defs = {
     kind = "length",
     description = "espace autour de la lettrine"
   },
+  initialscale = {
+    gregorio = nil,
+    default = 4,
+    kind = "ratio",
+    description = "taille de la lettrine texte, en multiple de la taille du texte"
+  },
   annotationpadding = {
     gregorio = nil,
     default = 1,

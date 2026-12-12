@@ -107,7 +107,7 @@ textTypeDefinitions = {
   }
   dropCap: {
     display: "Drop Cap"
-    defaultSize: (size) -> size * 4
+    defaultSize: (size, self) -> size * self.dimensions.initialscale
     containedInScore: (score) -> js.truthy score.dropCap
     getFromScore: (score) -> score.dropCap
   }
@@ -544,6 +544,7 @@ ChantContext = oop.extend nil, {
   -- Exsurge.Drawing.ts:1729
   setFont: (self, font, size, baseStyle, fontDictionary) ->
     size = 16 if size == nil
+    self.baseTextSize = size
     baseStyle = {} if baseStyle == nil
     for key in *textTypeOrder
       textType = TextTypes[key]
@@ -716,6 +717,8 @@ ChantContext = oop.extend nil, {
       textType = TextTypes[key]
       if textType.size and self.textStyles[key]
         self.textStyles[key].size = textType.size self
+      elseif textType.defaultSize and self.textStyles[key] and self.baseTextSize
+        self.textStyles[key].size = textType.defaultSize self.baseTextSize, self
     for i = 1, #self.makeDefs
       self.makeDefs[i]!
     self\updateHyphenWidth!

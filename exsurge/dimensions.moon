@@ -100,6 +100,13 @@ defs = {
     kind: "length"
     description: "espace autour de la lettrine"
   }
+  -- Pas de nom Gregorio : échelle de la lettrine texte.
+  initialscale: {
+    gregorio: nil
+    default: 4
+    kind: "ratio"
+    description: "taille de la lettrine texte, en multiple de la taille du texte"
+  }
   -- Pas de nom Gregorio : marge de l'annotation du mode.
   annotationpadding: {
     gregorio: nil

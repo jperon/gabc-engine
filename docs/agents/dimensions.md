@@ -38,6 +38,7 @@ lignes de la portée), comme les dimensions « scalable » de Gregorio.
 | `spaceabovelines` | `spaceabovelines` | `minSpaceAboveStaff` | 2 | interligne |
 | `spacelinestext` | `spacelinestext` | `minSpaceBelowStaff` | 1 | interligne |
 | `afterinitialshift` | `afterinitialshift` | `textStyles.dropCap.padding` | 1 | interligne |
+| — | `initialscale` | `textStyles.dropCap.size` | 4 | × |
 | `annotationseparation` | `annotationseparation` | `textStyles.annotation.separation` | 0.25 | interligne |
 | `bar@virgula` | `bar@virgula` | espace autour de `` ` `` | 1.2696 | interligne |
 | `bar@virgula@short` | `bar@virgula@short` | idem, notes graves | 0.9054 | interligne |
@@ -105,6 +106,15 @@ régénèrent avec `GABC_BLESS_REFERENCE=1 sh test/run.sh svg_spec.lua`, puis se
 vérifient en relançant `svg_spec` sans la variable ; le message de commit doit
 justifier l'écart à l'oracle.
 
+## Lettrine
+
+`initialscale` donne la taille de la lettrine texte en multiple de la taille
+du texte (défaut 4, rendu historique). Quand la lettrine s'étend sur
+plusieurs lignes, elle est ensuite ajustée à la hauteur des lignes
+(`fitDropCap`) : le facteur joue surtout sur une lettrine d'une ligne, et sur
+la position de l'annotation au-dessus d'elle, qui se place d'après le haut de
+la lettrine.
+
 ## Constantes relevées, non exposées
 
 Ces valeurs restent codées en dur ; elles sont soit géométriques (liées au
@@ -114,7 +124,7 @@ dessin d'un glyphe), soit déjà réglées par une autre option.
 | --- | --- | --- | --- |
 | `staffLineCount = 4` | `exsurge/drawing.moon`, `exsurge/chant.moon` | en-tête GABC `staff-lines` | nombre de lignes, pas une dimension |
 | `neumeSpaceMultipliers = { "/0": 0.5, "/!": 1, "/": 1, "//": 2, " ": 2 }` | `exsurge/drawing.moon` | espaces neumatiques explicites du GABC | pas des barres : les barres ont leurs `bar@...` ci-dessus |
-| tailles de texte (lyric 0,9 ; translation 0,75 ; annotation 2/3 ; dropCap 4 ; title 3/2) | `textTypeDefinitions`, `exsurge/drawing.moon` | tailles de police Gregorio | réglées par `text_scale` / la police |
+| tailles de texte (lyric 0,9 ; translation 0,75 ; annotation 2/3 ; title 3/2) | `textTypeDefinitions`, `exsurge/drawing.moon` | tailles de police Gregorio | réglées par `text_scale` / la police |
 | `lineHeight` des paroles (× 1,1) | `exsurge/chantline.moon` | `spacelinestext`/`baselineskip` | interligne du texte, lié à la police |
 | `NabcDimensions` (`interElementSpace` 0,06927 cm, `largerSpace` 0,10938 cm, `aboveLinesRaise` 0,17351 cm, `aboveLinesHeight` 0,3 cm, `belowLinesHeight` 0,6 cm) | `exsurge/drawing.moon` | `nabcinterelementspace`, `nabclargerspace`, `abovelinesnabcraise`, `abovelinesnabcheight`, `belowlinesnabcheight` | dimensions propres au NABC, à exposer séparément |
 | marges et décalages des signes (`minDistanceAway` 0,25 ; 0,2/0,75/1,75…) | `exsurge/markings.moon`, `exsurge/signs.moon` | `choralsigndownshift`, `choralsignupshift`, `spacebeforesigns`… | géométrie des glyphes |

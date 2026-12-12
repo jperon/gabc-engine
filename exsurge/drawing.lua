@@ -176,8 +176,8 @@ local textTypeDefinitions = {
   },
   dropCap = {
     display = "Drop Cap",
-    defaultSize = function(size)
-      return size * 4
+    defaultSize = function(size, self)
+      return size * self.dimensions.initialscale
     end,
     containedInScore = function(score)
       return js.truthy(score.dropCap)
@@ -764,6 +764,7 @@ local ChantContext = oop.extend(nil, {
     if size == nil then
       size = 16
     end
+    self.baseTextSize = size
     if baseStyle == nil then
       baseStyle = { }
     end
@@ -978,6 +979,8 @@ local ChantContext = oop.extend(nil, {
       local textType = TextTypes[key]
       if textType.size and self.textStyles[key] then
         self.textStyles[key].size = textType.size(self)
+      elseif textType.defaultSize and self.textStyles[key] and self.baseTextSize then
+        self.textStyles[key].size = textType.defaultSize(self.baseTextSize, self)
       end
     end
     for i = 1, #self.makeDefs do

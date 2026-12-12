@@ -54,4 +54,20 @@ assert not ok and err\match "dimension inconnue" and err\match "inconnue"
 ok, err = pcall -> ctxt\setDimensions { interglyphspace: "3zz" }
 assert not ok and err\match "unité inconnue" and err\match "interglyphspace"
 
+-- 7. Lettrine texte : initialscale est le multiple de la taille du texte
+-- (défaut 4, rendu inchangé) ; l'annotation au-dessus de la lettrine suit sa
+-- hauteur (y croît vers le bas : facteur 3 la place plus bas).
+dropcap_font_size = (svg) -> tonumber svg\match '%.dropCap{[^}]-font%-size:([%d%.]+)px'
+annotation_y = (svg) -> tonumber svg\match 'y="([%d%.%-]+)"[^>]-class="annotation"'
+one_line_dropcap = (dimensions) ->
+  render { useDropCap: true, dropCapLines: 1, annotation: "VIII", :dimensions }
+default_dropcap = one_line_dropcap!
+scaled_dropcap = one_line_dropcap { initialscale: 3 }
+assert dropcap_font_size(default_dropcap) == 64
+assert dropcap_font_size(scaled_dropcap) == 48
+assert annotation_y(scaled_dropcap) > annotation_y(default_dropcap)
+ctxt = D.ChantContext.new!
+ctxt\setDimensions { initialscale: 3 }
+assert ctxt.textStyles.dropCap.size == 48
+
 print "dimensions_spec: ok"

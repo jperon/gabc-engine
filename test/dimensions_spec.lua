@@ -70,4 +70,33 @@ ok, err = pcall(function()
   })
 end)
 assert(not ok and err:match("unité inconnue" and err:match("interglyphspace")))
+local dropcap_font_size
+dropcap_font_size = function(svg)
+  return tonumber(svg:match('%.dropCap{[^}]-font%-size:([%d%.]+)px'))
+end
+local annotation_y
+annotation_y = function(svg)
+  return tonumber(svg:match('y="([%d%.%-]+)"[^>]-class="annotation"'))
+end
+local one_line_dropcap
+one_line_dropcap = function(dimensions)
+  return render({
+    useDropCap = true,
+    dropCapLines = 1,
+    annotation = "VIII",
+    dimensions = dimensions
+  })
+end
+local default_dropcap = one_line_dropcap()
+local scaled_dropcap = one_line_dropcap({
+  initialscale = 3
+})
+assert(dropcap_font_size(default_dropcap) == 64)
+assert(dropcap_font_size(scaled_dropcap) == 48)
+assert(annotation_y(scaled_dropcap) > annotation_y(default_dropcap))
+ctxt = D.ChantContext.new()
+ctxt:setDimensions({
+  initialscale = 3
+})
+assert(ctxt.textStyles.dropCap.size == 48)
 return print("dimensions_spec: ok")
