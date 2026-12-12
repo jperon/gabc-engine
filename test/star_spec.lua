@@ -5,7 +5,7 @@ local source = [[name: T;
 (c3) no(ji)vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
 local gapSource = [[name: T;
 %%
-(c3) no(ji) / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
+(c3) no(ji) / / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
 local findText
 findText = function(svg, groupClass, needle)
   local pattern = '<g class="ChantNotationElement ' .. groupClass .. '" transform="translate%(([%d%.%-]+),0%)" ><text[^>]- x="([%d%.%-]+)"[^>]-font%-size="([%d%.]+)"[^>]->(.-)</text>'
@@ -33,6 +33,41 @@ effectiveSize = function(size, body)
     return size
   end
 end
+local lyricBoxes
+lyricBoxes = function(line)
+  local boxes = { }
+  local pattern = '<g class="ChantNotationElement [^"]*" transform="translate%(([%d%.%-]+),0%)" ><text[^>]- x="([%d%.%-]+)" y="([%d%.%-]+)"[^>]-font%-size="([%d%.]+)"[^>]->(.-)</text>'
+  for gx, tx, ty, size, body in line:gmatch(pattern) do
+    local text = body:gsub('<tspan[^>]->', ''):gsub('</tspan>', '')
+    local left = tonumber(gx) + tonumber(tx)
+    boxes[#boxes + 1] = {
+      left = left,
+      right = left + #text * tonumber(size) / 2,
+      y = tonumber(ty)
+    }
+  end
+  return boxes
+end
+local checkNoOverlap
+checkNoOverlap = function(svg, label)
+  local pos = 1
+  while true do
+    local start = svg:find('<g class="chantLine"', pos, true)
+    if not (start) then
+      break
+    end
+    local nextStart = svg:find('<g class="chantLine"', start + 1, true)
+    local chunk = svg:sub(start, (nextStart or #svg + 1) - 1)
+    local boxes = lyricBoxes(chunk)
+    for j = 1, #boxes - 1 do
+      local a, b = boxes[j], boxes[j + 1]
+      if a.y == b.y then
+        assert(a.right <= b.left + 0.0001, tostring(label) .. " : paroles chevauchées (" .. tostring(a.right) .. " > " .. tostring(b.left) .. ")")
+      end
+    end
+    pos = nextStart or #svg + 1
+  end
+end
 local checkSize
 checkSize = function(label, staff, text)
   Engine.set_base_sizes(staff, text)
@@ -52,6 +87,9 @@ checkGap = function(label, staff, text)
   Engine.set_base_sizes(staff, text)
   local svg, _, err = Engine.render(gapSource, 475)
   assert(svg, "rendu impossible : " .. tostring(label) .. " (" .. tostring(err) .. ")")
+  if staff then
+    checkNoOverlap(svg, label)
+  end
   local vx, vtx, vsize = findText(svg, "Podatus", "vum :")
   assert(vx, "« vum : » introuvable : " .. tostring(label))
   local bx, btx, bsize, body = findText(svg, "FullBar", ">*<")

@@ -1527,21 +1527,47 @@ ChantLine.centerDividers = function(self, ctxt)
           local lyricLeftNow = curr.bounds.x + curr.lyrics[1].bounds.x + offset
           local lyricRightNow = lyricLeftNow + curr.lyrics[1].bounds.width
           if lyricRightNow > target then
-            local left = math.min(lyricRightNow - target, math.max(0, lyricLeftNow - prevLyricRight - ctxt.minLyricWordSpacing))
-            local extra = (lyricRightNow - target) - left
+            local over = lyricRightNow - target
+            local gap = lyricLeftNow - prevLyricRight
+            local reduce = math.min(over, math.max(0, gap - ctxt.minLyricWordSpacing))
+            curr.bounds.x = curr.bounds.x - reduce
+            over = over - reduce
             k = i - 1
-            while extra > 0.0001 and k >= self.notationsStartIndex do
+            while over > 0.0001 and k >= self.notationsStartIndex do
               local notation = self.score.notations[k + 1]
-              if notation:hasLyrics() and k > self.notationsStartIndex then
-                local gap = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
-                local take = math.min(extra, gap)
-                notation.bounds.x = notation.bounds.x - take
-                extra = extra - take
-                left = left + take
+              if k > self.notationsStartIndex then
+                local limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
+                if notation:hasLyrics() then
+                  local prevLyric = nil
+                  local j = k
+                  while j >= self.notationsStartIndex do
+                    if self.score.notations[j + 1]:hasLyrics() then
+                      prevLyric = self.score.notations[j + 1].lyrics[1]
+                      break
+                    end
+                    j = j - 1
+                  end
+                  if prevLyric then
+                    local required
+                    if prevLyric:allowsConnector() then
+                      required = ctxt.hyphenWidth
+                    else
+                      required = ctxt.minLyricWordSpacing
+                    end
+                    limit = math.min(limit, math.max(0, LyricArray.getLeft(notation.lyrics) - prevLyric:getRight() - required))
+                  end
+                end
+                local take = math.min(over, limit)
+                if take > 0.0001 then
+                  for m = k + 1, i + 1 do
+                    local _update_0 = m
+                    self.score.notations[_update_0].bounds.x = self.score.notations[_update_0].bounds.x - take
+                  end
+                  over = over - take
+                end
               end
               k = k - 1
             end
-            curr.bounds.x = curr.bounds.x - left
           end
           local j = #curr.lyrics
           while j >= 1 do

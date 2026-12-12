@@ -11,7 +11,7 @@ source = [[name: T;
 -- se comprimer quand la barre « * » termine la ligne.
 gapSource = [[name: T;
 %%
-(c3) no(ji) / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
+(c3) no(ji) / / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
 
 -- Abscisse du groupe, abscisse du <text> qu'il porte, taille de police et
 -- contenu des tspans, pour le premier groupe `groupClass` dont le texte
@@ -33,6 +33,38 @@ effectiveSize = (size, body) ->
   return size * tonumber(pct) / 100 if pct
   px = body\match "font%-size:%s*([%d%.]+)px"
   if px then tonumber px else size
+
+-- Boîtes des paroles d'un système, dans l'ordre du document : abscisse
+-- absolue (groupe + texte) et largeur en police factice (0,5 em par unité).
+lyricBoxes = (line) ->
+  boxes = {}
+  pattern = '<g class="ChantNotationElement [^"]*" transform="translate%(([%d%.%-]+),0%)" ><text[^>]- x="([%d%.%-]+)" y="([%d%.%-]+)"[^>]-font%-size="([%d%.]+)"[^>]->(.-)</text>'
+  for gx, tx, ty, size, body in line\gmatch pattern
+    text = body\gsub('<tspan[^>]->', '')\gsub('</tspan>', '')
+    left = tonumber(gx) + tonumber(tx)
+    boxes[#boxes + 1] = {
+      :left
+      right: left + #text * tonumber(size) / 2
+      y: tonumber ty
+    }
+  boxes
+
+-- Aucune paire de paroles consécutives d'un même système (même ligne de
+-- paroles) ne se chevauche.
+checkNoOverlap = (svg, label) ->
+  pos = 1
+  while true
+    start = svg\find '<g class="chantLine"', pos, true
+    break unless start
+    nextStart = svg\find '<g class="chantLine"', start + 1, true
+    chunk = svg\sub start, (nextStart or #svg + 1) - 1
+    boxes = lyricBoxes chunk
+    for j = 1, #boxes - 1
+      a, b = boxes[j], boxes[j + 1]
+      if a.y == b.y
+        assert a.right <= b.left + 0.0001,
+          "#{label} : paroles chevauchées (#{a.right} > #{b.left})"
+    pos = nextStart or #svg + 1
 
 -- 1. L'astérisque est nettement plus grand que les paroles (≥ 130 %) et
 -- descendu (dy), à la taille par défaut comme à grande taille.
@@ -57,6 +89,7 @@ checkGap = (label, staff, text) ->
   Engine.set_base_sizes staff, text
   svg, _, err = Engine.render gapSource, 475
   assert svg, "rendu impossible : #{label} (#{err})"
+  checkNoOverlap svg, label if staff
   vx, vtx, vsize = findText svg, "Podatus", "vum :"
   assert vx, "« vum : » introuvable : #{label}"
   bx, btx, bsize, body = findText svg, "FullBar", ">*<"

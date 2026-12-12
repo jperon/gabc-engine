@@ -1094,22 +1094,38 @@ ChantLine.centerDividers = (self, ctxt) ->
           lyricLeftNow = curr.bounds.x + curr.lyrics[1].bounds.x + offset
           lyricRightNow = lyricLeftNow + curr.lyrics[1].bounds.width
           if lyricRightNow > target
-            left = math.min lyricRightNow - target,
-              math.max(0, lyricLeftNow - prevLyricRight - ctxt.minLyricWordSpacing)
-            -- Pas assez de place : comprimer les espaces avant la parole
-            -- précédente pour la décaler à gauche, et reprendre d'autant.
-            extra = (lyricRightNow - target) - left
+            over = lyricRightNow - target
+            -- 1. Réduire l'écart avec la parole précédente jusqu'au minimum.
+            gap = lyricLeftNow - prevLyricRight
+            reduce = math.min over, math.max(0, gap - ctxt.minLyricWordSpacing)
+            curr.bounds.x -= reduce
+            over -= reduce
+            -- 2. Comprimer les espaces antérieurs en cascade : chaque recul
+            -- décale aussi les notations qui le suivent (jusqu'à la barre),
+            -- donc les paroles gardent leurs écarts entre elles.
             k = i - 1
-            while extra > 0.0001 and k >= self.notationsStartIndex
+            while over > 0.0001 and k >= self.notationsStartIndex
               notation = self.score.notations[k + 1]
-              if notation\hasLyrics! and k > self.notationsStartIndex
-                gap = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
-                take = math.min extra, gap
-                notation.bounds.x -= take
-                extra -= take
-                left += take
+              if k > self.notationsStartIndex
+                limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
+                if notation\hasLyrics!
+                  prevLyric = nil
+                  j = k
+                  while j >= self.notationsStartIndex
+                    if self.score.notations[j + 1]\hasLyrics!
+                      prevLyric = self.score.notations[j + 1].lyrics[1]
+                      break
+                    j -= 1
+                  if prevLyric
+                    required = if prevLyric\allowsConnector! then ctxt.hyphenWidth else ctxt.minLyricWordSpacing
+                    limit = math.min limit,
+                      math.max(0, LyricArray.getLeft(notation.lyrics) - prevLyric\getRight! - required)
+                take = math.min over, limit
+                if take > 0.0001
+                  for m = k + 1, i + 1
+                    self.score.notations[m].bounds.x -= take
+                  over -= take
               k -= 1
-            curr.bounds.x -= left
           j = #curr.lyrics
           while j >= 1
             curr.lyrics[j].bounds.x += offset
