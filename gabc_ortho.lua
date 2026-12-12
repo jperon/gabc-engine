@@ -1,4 +1,4 @@
-local AE, OE, DIA, OPAQUE, BASE, add_bases, ACUTE_IN, ACUTE_OUT, ACUTE_UP, display_char, is_upper, is_letter, canon_char, shape, insert_raw, lcs_align, plain_of, span_of, all_upper, align_replace, replace_span, first_letter, last_letter, replace_any, replace_start, replace_whole, replace_cond, COMPOUND_PREFIXES, replace_compound, expand, START_RULES, ANY_RULES, TREMA_RULES, start_rule, any_rule, RULES, char_length, parse_units, convert_units, convert_word, convert_parts, split_verses, convert_syllables, split_body, close_group, convert_body, apply, M
+local AE, OE, DIA, OPAQUE, BASE, add_bases, ACUTE_FORMS, ACUTE_IN, ACUTE_OUT, ACUTE_UP, UPPER_FORMS, ACUTE_MARK, COMPOSE, CANON_UPPER, display_char, is_upper, is_letter, canon_char, shape, insert_raw, lcs_align, plain_of, span_of, all_upper, align_replace, replace_span, first_letter, last_letter, replace_any, replace_start, replace_whole, replace_cond, trema_target, replace_trema, replace_start_trema, ligature_rule, COMPOUND_PREFIXES, replace_compound, expand, START_RULES, ANY_RULES, TREMA_RULES, START_TREMA_RULES, start_rule, start_trema_rule, trema_rule, any_rule, RULES, char_length, parse_units, convert_units, convert_word, convert_parts, split_verses, convert_syllables, split_body, close_group, convert_body, apply, M
 AE = "\1"
 OE = "\2"
 DIA = "\3"
@@ -63,38 +63,102 @@ add_bases("c", {
 add_bases("n", {
   "ñ"
 })
+ACUTE_FORMS = {
+  {
+    "á",
+    "Á",
+    "a"
+  },
+  {
+    "é",
+    "É",
+    "e"
+  },
+  {
+    "í",
+    "Í",
+    "i"
+  },
+  {
+    "ó",
+    "Ó",
+    "o"
+  },
+  {
+    "ú",
+    "Ú",
+    "u"
+  },
+  {
+    "ý",
+    "Ý",
+    "y"
+  },
+  {
+    "ǽ",
+    "Ǽ",
+    AE
+  },
+  {
+    "œ́",
+    "Œ́",
+    OE
+  }
+}
 ACUTE_IN = { }
-local _list_0 = {
-  "á",
-  "é",
-  "í",
-  "ó",
-  "ú",
-  "ý",
-  "ǽ"
-}
+ACUTE_OUT = { }
+ACUTE_UP = { }
+UPPER_FORMS = { }
+local _list_0 = ACUTE_FORMS
 for _index_0 = 1, #_list_0 do
-  local c = _list_0[_index_0]
-  ACUTE_IN[c] = BASE[c] or c
-  ACUTE_IN[c:upper()] = BASE[c] or c
+  local form = _list_0[_index_0]
+  local lower, upper, replacement = form[1], form[2], form[3]
+  ACUTE_IN[lower] = replacement
+  ACUTE_IN[upper] = replacement
+  ACUTE_OUT[replacement] = lower
+  ACUTE_UP[lower] = upper
+  UPPER_FORMS[upper] = true
 end
-ACUTE_OUT = {
-  a = "á",
-  e = "é",
-  i = "í",
-  o = "ó",
-  u = "ú",
-  y = "ý",
-  [AE] = "ǽ"
+local _list_1 = {
+  "Æ",
+  "Œ",
+  "Ë"
 }
-ACUTE_UP = {
-  ["á"] = "Á",
-  ["é"] = "É",
-  ["í"] = "Í",
-  ["ó"] = "Ó",
-  ["ú"] = "Ú",
-  ["ý"] = "Ý",
-  ["ǽ"] = "Ǽ"
+for _index_0 = 1, #_list_1 do
+  local c = _list_1[_index_0]
+  UPPER_FORMS[c] = true
+end
+ACUTE_MARK = "\204\129"
+COMPOSE = {
+  a = "á",
+  A = "Á",
+  e = "é",
+  E = "É",
+  i = "í",
+  I = "Í",
+  o = "ó",
+  O = "Ó",
+  u = "ú",
+  U = "Ú",
+  y = "ý",
+  Y = "Ý",
+  ["æ"] = "ǽ",
+  ["Æ"] = "Ǽ",
+  ["œ"] = "œ́",
+  ["Œ"] = "Œ́"
+}
+CANON_UPPER = {
+  ["Æ"] = AE,
+  ["Œ"] = OE,
+  ["Ë"] = DIA,
+  ["Ǽ"] = AE,
+  ["Œ́"] = OE,
+  ["Á"] = "a",
+  ["É"] = "e",
+  ["Í"] = "i",
+  ["Ó"] = "o",
+  ["Ú"] = "u",
+  ["Ý"] = "y"
 }
 display_char = function(canon, upper)
   if canon == AE then
@@ -110,17 +174,21 @@ display_char = function(canon, upper)
   end
 end
 is_upper = function(raw)
-  return (raw:lower()) ~= raw
+  return UPPER_FORMS[raw] or (raw:lower()) ~= raw
 end
 is_letter = function(canon)
   return (canon:match("^[a-z]$")) ~= nil or canon == AE or canon == OE or canon == DIA
 end
 canon_char = function(c)
+  local upper = CANON_UPPER[c]
+  if upper then
+    return upper
+  end
   local lower = c:lower()
   if lower == "æ" or lower == "ǽ" then
     return AE
   end
-  if lower == "œ" then
+  if lower == "œ" or lower == "œ́" then
     return OE
   end
   if lower == "ë" then
@@ -333,9 +401,9 @@ replace_span = function(tokens, first, last, replacement)
   for k = 1, first - 1 do
     out[#out + 1] = tokens[k]
   end
-  local _list_1 = align_replace(span_of(tokens, first, last), replacement)
-  for _index_0 = 1, #_list_1 do
-    local token = _list_1[_index_0]
+  local _list_2 = align_replace(span_of(tokens, first, last), replacement)
+  for _index_0 = 1, #_list_2 do
+    local token = _list_2[_index_0]
     out[#out + 1] = token
   end
   for k = last + 1, #tokens do
@@ -385,9 +453,9 @@ replace_any = function(tokens, pattern, replacement)
     for k = cursor, first - 1 do
       out[#out + 1] = tokens[k]
     end
-    local _list_1 = align_replace(span_of(tokens, first, last), replacement)
-    for _index_1 = 1, #_list_1 do
-      local token = _list_1[_index_1]
+    local _list_2 = align_replace(span_of(tokens, first, last), replacement)
+    for _index_1 = 1, #_list_2 do
+      local token = _list_2[_index_1]
       out[#out + 1] = token
     end
     cursor = last + 1
@@ -435,6 +503,62 @@ replace_cond = function(tokens, pattern, allowed, replacement)
       return replace_span(tokens, first, last, replacement)
     end
     pos = first + 1
+  end
+  return tokens
+end
+trema_target = function(token)
+  return token and (token.raw:lower() == "e" or token.canon == DIA)
+end
+replace_trema = function(tokens, pattern, replacement)
+  local epos = pattern:find("e", 1, true)
+  if not (epos) then
+    return tokens
+  end
+  local plain = plain_of(tokens)
+  local pos = 1
+  while true do
+    local first = plain:find(pattern, pos, true)
+    if not (first) then
+      break
+    end
+    if trema_target(tokens[first + epos - 1]) then
+      return replace_span(tokens, first, first + #pattern - 1, replacement)
+    end
+    pos = first + 1
+  end
+  return tokens
+end
+replace_start_trema = function(tokens, pattern, replacement)
+  local first = first_letter(tokens)
+  if not (first) then
+    return tokens
+  end
+  for k = 0, #pattern - 1 do
+    local token = tokens[first + k]
+    if not (token and token.canon == pattern:sub(k + 1, k + 1)) then
+      return tokens
+    end
+  end
+  local epos = pattern:find("e", 1, true)
+  if not (epos and trema_target(tokens[first + epos - 1])) then
+    return tokens
+  end
+  return replace_span(tokens, first, first + #pattern - 1, replacement)
+end
+ligature_rule = function(tokens)
+  local i = 1
+  while i < #tokens do
+    local first, second = tokens[i], tokens[i + 1]
+    if (first.canon == "a" or first.canon == "o") and second.canon == "e" and second.raw:lower() == "e" and (not first.syllable or not second.syllable or first.syllable == second.syllable) then
+      local replacement
+      if first.canon == "a" then
+        replacement = AE
+      else
+        replacement = OE
+      end
+      tokens = replace_span(tokens, i, i + 1, replacement)
+    end
+    i = i + 1
   end
   return tokens
 end
@@ -772,33 +896,67 @@ ANY_RULES = {
 }
 TREMA_RULES = {
   {
-    "isra!l",
-    "israel"
+    "israel",
+    "isra!l"
   },
   {
-    "micha!l",
-    "michael"
+    "michael",
+    "micha!l"
   },
   {
-    "rapha!l",
-    "raphael"
+    "raphael",
+    "rapha!l"
   },
   {
-    "gabri!l",
-    "gabriel"
+    "gabriel",
+    "gabri!l"
   },
   {
-    "no!",
-    "noe"
+    "ioel",
+    "io!l"
   },
   {
-    "a!r",
-    "aer"
+    "ismael",
+    "isma!l"
+  },
+  {
+    "misael",
+    "misa!l"
+  },
+  {
+    "noe",
+    "no!"
+  },
+  {
+    "poeta",
+    "po!ta"
+  },
+  {
+    "poema",
+    "po!ma"
+  }
+}
+START_TREMA_RULES = {
+  {
+    "aer",
+    "a!r"
   }
 }
 start_rule = function(pattern, replacement)
   return function(tokens)
     return replace_start(tokens, pattern, replacement)
+  end
+end
+start_trema_rule = function(pattern, replacement)
+  local expanded_pattern, expanded_replacement = expand(pattern), expand(replacement)
+  return function(tokens)
+    return replace_start_trema(tokens, expanded_pattern, expanded_replacement)
+  end
+end
+trema_rule = function(pattern, replacement)
+  local expanded_pattern, expanded_replacement = expand(pattern), expand(replacement)
+  return function(tokens)
+    return replace_trema(tokens, expanded_pattern, expanded_replacement)
   end
 end
 any_rule = function(pattern, replacement)
@@ -812,14 +970,25 @@ RULES = {
     return replace_any(tokens, "j", "i")
   end
 }
-local _list_1 = START_RULES
-for _index_0 = 1, #_list_1 do
-  local pair = _list_1[_index_0]
-  RULES[#RULES + 1] = start_rule(pair[1], pair[2])
-end
-local _list_2 = ANY_RULES
+local _list_2 = TREMA_RULES
 for _index_0 = 1, #_list_2 do
   local pair = _list_2[_index_0]
+  RULES[#RULES + 1] = trema_rule(pair[1], pair[2])
+end
+local _list_3 = START_TREMA_RULES
+for _index_0 = 1, #_list_3 do
+  local pair = _list_3[_index_0]
+  RULES[#RULES + 1] = start_trema_rule(pair[1], pair[2])
+end
+RULES[#RULES + 1] = ligature_rule
+local _list_4 = START_RULES
+for _index_0 = 1, #_list_4 do
+  local pair = _list_4[_index_0]
+  RULES[#RULES + 1] = start_rule(pair[1], pair[2])
+end
+local _list_5 = ANY_RULES
+for _index_0 = 1, #_list_5 do
+  local pair = _list_5[_index_0]
   RULES[#RULES + 1] = any_rule(pair[1], pair[2])
 end
 RULES[#RULES + 1] = function(tokens)
@@ -837,11 +1006,6 @@ RULES[#RULES + 1] = function(tokens)
 end
 RULES[#RULES + 1] = function(tokens)
   return replace_whole(tokens, "quatuor", "quattuor")
-end
-local _list_3 = TREMA_RULES
-for _index_0 = 1, #_list_3 do
-  local pair = _list_3[_index_0]
-  RULES[#RULES + 1] = any_rule(pair[1], pair[2])
 end
 char_length = function(byte)
   if byte < 0x80 then
@@ -916,6 +1080,10 @@ parse_units = function(text, syllable)
     else
       local length = char_length(text:byte(i))
       local chunk = text:sub(i, math.min(i + length - 1, n))
+      if text:sub(i + length, i + length + 1) == ACUTE_MARK and COMPOSE[chunk] then
+        chunk = COMPOSE[chunk]
+        length = length + 2
+      end
       units[#units + 1] = {
         kind = "char",
         raw = chunk,
@@ -933,7 +1101,8 @@ convert_units = function(units)
       sequence[#sequence + 1] = {
         unit = index,
         raw = unit.raw,
-        canon = canon_char(unit.raw)
+        canon = canon_char(unit.raw),
+        syllable = unit.syllable
       }
     end
   end
@@ -963,9 +1132,9 @@ convert_units = function(units)
   else
     first_syllable = 1
   end
-  local _list_4 = inserted[0] or { }
-  for _index_0 = 1, #_list_4 do
-    local raw = _list_4[_index_0]
+  local _list_6 = inserted[0] or { }
+  for _index_0 = 1, #_list_6 do
+    local raw = _list_6[_index_0]
     out[#out + 1] = {
       kind = "char",
       raw = raw,
@@ -984,9 +1153,9 @@ convert_units = function(units)
           syllable = unit.syllable
         }
       end
-      local _list_5 = inserted[index] or { }
-      for _index_0 = 1, #_list_5 do
-        local extra = _list_5[_index_0]
+      local _list_7 = inserted[index] or { }
+      for _index_0 = 1, #_list_7 do
+        local extra = _list_7[_index_0]
         out[#out + 1] = {
           kind = "char",
           raw = extra,
@@ -1013,9 +1182,9 @@ end
 convert_parts = function(texts)
   local units = { }
   for syllable, text in ipairs(texts) do
-    local _list_4 = parse_units(text, syllable)
-    for _index_0 = 1, #_list_4 do
-      local unit = _list_4[_index_0]
+    local _list_6 = parse_units(text, syllable)
+    for _index_0 = 1, #_list_6 do
+      local unit = _list_6[_index_0]
       units[#units + 1] = unit
     end
   end

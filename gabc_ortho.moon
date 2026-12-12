@@ -20,10 +20,13 @@
 --      solenn -> sollemn, redemt -> redempt, temtat -> temptat,
 --      contemt -> contempt, (as|con|re|de)sumt -> sumpt,
 --      autorit -> auctorit, connubi -> conubi ;
---   e. trémas des noms hébreux : Israël, Michaël, Raphaël, Gabriël, Noë, aër.
+--   e. trémas des hiatus et des noms hébreux : Israël, Michaël, Raphaël,
+--      Gabriël, Noë, aër, Ioël, Ismaël, Misaël, poëta, poëma ;
+--   f. diphtongues restantes : ae -> æ, oe -> œ (áe -> ǽ, óe -> œ́), après les
+--      trémas ; œ suivi de U+0301 forme une seule unité accentuée.
 --
--- Chaque règle tolère la voyelle accentuée correspondante (á é í ó ú ý, ǽ) :
--- la comparaison se fait sur une forme canonique d'un octet par caractère.
+-- Chaque règle tolère la voyelle accentuée correspondante (á é í ó ú ý, ǽ,
+-- œ́) : la comparaison se fait sur une forme canonique d'un octet par caractère.
 -- La casse et l'accent aigu sont conservés lors des substitutions.
 --
 -- Application syllabique : les paroles d'un mot sont réparties sur plusieurs
@@ -61,17 +64,46 @@ add_bases "n", { "ñ" }
 -- æ/œ ont un marqueur d'un octet (AE/OE), pas leur forme UTF-8.
 
 -- Voyelles aiguës : l'accent est reporté sur la lettre de remplacement.
-ACUTE_IN = {}
-for c in *{ "á", "é", "í", "ó", "ú", "ý", "ǽ" }
-  ACUTE_IN[c] = BASE[c] or c
-  ACUTE_IN[c\upper!] = BASE[c] or c
-
-ACUTE_OUT = {
-  a: "á", e: "é", i: "í", o: "ó", u: "ú", y: "ý", [AE]: "ǽ"
+-- Chaque entrée : minuscule, majuscule, marqueur canonique de remplacement.
+-- œ́ n'a pas de forme précomposée : c'est œ suivi de U+0301.
+ACUTE_FORMS = {
+  { "á", "Á", "a" }
+  { "é", "É", "e" }
+  { "í", "Í", "i" }
+  { "ó", "Ó", "o" }
+  { "ú", "Ú", "u" }
+  { "ý", "Ý", "y" }
+  { "ǽ", "Ǽ", AE }
+  { "œ́", "Œ́", OE }
 }
 
-ACUTE_UP = {
-  ["á"]: "Á", ["é"]: "É", ["í"]: "Í", ["ó"]: "Ó", ["ú"]: "Ú", ["ý"]: "Ý", ["ǽ"]: "Ǽ"
+ACUTE_IN = {}
+ACUTE_OUT = {}
+ACUTE_UP = {}
+UPPER_FORMS = {}
+for form in *ACUTE_FORMS
+  lower, upper, replacement = form[1], form[2], form[3]
+  ACUTE_IN[lower] = replacement
+  ACUTE_IN[upper] = replacement
+  ACUTE_OUT[replacement] = lower
+  ACUTE_UP[lower] = upper
+  UPPER_FORMS[upper] = true
+-- Ligatures et tréma majuscules : pas de minuscule UTF-8 via string.lower.
+for c in *{ "Æ", "Œ", "Ë" }
+  UPPER_FORMS[c] = true
+
+-- Accent combinant U+0301, rattaché à la voyelle qui le précède.
+ACUTE_MARK = "\204\129"
+COMPOSE = {
+  a: "á", A: "Á", e: "é", E: "É", i: "í", I: "Í"
+  o: "ó", O: "Ó", u: "ú", U: "Ú", y: "ý", Y: "Ý"
+  ["æ"]: "ǽ", ["Æ"]: "Ǽ", ["œ"]: "œ́", ["Œ"]: "Œ́"
+}
+
+-- Formes majuscules que canon_char ne peut pas déduire par string.lower.
+CANON_UPPER = {
+  ["Æ"]: AE, ["Œ"]: OE, ["Ë"]: DIA, ["Ǽ"]: AE, ["Œ́"]: OE
+  ["Á"]: "a", ["É"]: "e", ["Í"]: "i", ["Ó"]: "o", ["Ú"]: "u", ["Ý"]: "y"
 }
 
 -- Forme affichable d'un marqueur canonique.
@@ -87,16 +119,18 @@ display_char = (canon, upper) ->
   else
     canon
 
-is_upper = (raw) -> (raw\lower!) != raw
+is_upper = (raw) -> UPPER_FORMS[raw] or (raw\lower!) != raw
 
 is_letter = (canon) ->
   (canon\match "^[a-z]$") != nil or canon == AE or canon == OE or canon == DIA
 
 -- Forme canonique d'un caractère : un seul octet, minuscule, sans accent.
 canon_char = (c) ->
+  upper = CANON_UPPER[c]
+  return upper if upper
   lower = c\lower!
   return AE if lower == "æ" or lower == "ǽ"
-  return OE if lower == "œ"
+  return OE if lower == "œ" or lower == "œ́"
   return DIA if lower == "ë"
   base = BASE[lower]
   return base if base
@@ -287,6 +321,49 @@ replace_cond = (tokens, pattern, allowed, replacement) ->
     pos = first + 1
   tokens
 
+-- Tréma : seulement sur un e non accentué (ou déjà ë). Un é marque déjà le
+-- hiatus et ne doit pas perdre son accent (poéta, Michaélis).
+trema_target = (token) ->
+  token and (token.raw\lower! == "e" or token.canon == DIA)
+
+replace_trema = (tokens, pattern, replacement) ->
+  epos = pattern\find "e", 1, true
+  return tokens unless epos
+  plain = plain_of tokens
+  pos = 1
+  while true
+    first = plain\find pattern, pos, true
+    break unless first
+    if trema_target tokens[first + epos - 1]
+      return replace_span tokens, first, first + #pattern - 1, replacement
+    pos = first + 1
+  tokens
+
+replace_start_trema = (tokens, pattern, replacement) ->
+  first = first_letter tokens
+  return tokens unless first
+  for k = 0, #pattern - 1
+    token = tokens[first + k]
+    return tokens unless token and token.canon == pattern\sub(k + 1, k + 1)
+  epos = pattern\find "e", 1, true
+  return tokens unless epos and trema_target tokens[first + epos - 1]
+  replace_span tokens, first, first + #pattern - 1, replacement
+
+-- f. Diphtongues restantes : ae -> æ, oe -> œ. Le e ne doit pas porter
+-- l'accent (poéta est un hiatus) et les deux lettres doivent être dans la
+-- même syllabe : « a|e » coupé par la syllabation est un hiatus de fait.
+ligature_rule = (tokens) ->
+  i = 1
+  while i < #tokens
+    first, second = tokens[i], tokens[i + 1]
+    if (first.canon == "a" or first.canon == "o") and second.canon == "e" and
+        second.raw\lower! == "e" and
+        (not first.syllable or not second.syllable or first.syllable == second.syllable)
+      replacement = if first.canon == "a" then AE else OE
+      tokens = replace_span tokens, i, i + 1, replacement
+    i += 1
+  tokens
+
 -- a. (ab|ad|con|de|e|in|ob|pro|re|sub|tra)jic -> \1ic
 COMPOUND_PREFIXES = { "ab", "ad", "con", "de", "e", "in", "ob", "pro", "re", "sub", "tra" }
 
@@ -385,17 +462,36 @@ ANY_RULES = {
   { "connubi", "conubi" }
 }
 
+-- Hiatus : tréma sur la seconde voyelle, avant toute ligature.
 TREMA_RULES = {
-  { "isra!l", "israel" }
-  { "micha!l", "michael" }
-  { "rapha!l", "raphael" }
-  { "gabri!l", "gabriel" }
-  { "no!", "noe" }
-  { "a!r", "aer" }
+  { "israel", "isra!l" }
+  { "michael", "micha!l" }
+  { "raphael", "rapha!l" }
+  { "gabriel", "gabri!l" }
+  { "ioel", "io!l" }
+  { "ismael", "isma!l" }
+  { "misael", "misa!l" }
+  { "noe", "no!" }
+  { "poeta", "po!ta" }
+  { "poema", "po!ma" }
+}
+
+-- « aer » n'est un hiatus qu'en tête de mot : quaerere, haeresis gardent
+-- leur diphtongue.
+START_TREMA_RULES = {
+  { "aer", "a!r" }
 }
 
 start_rule = (pattern, replacement) ->
   (tokens) -> replace_start tokens, pattern, replacement
+
+start_trema_rule = (pattern, replacement) ->
+  expanded_pattern, expanded_replacement = expand(pattern), expand(replacement)
+  (tokens) -> replace_start_trema tokens, expanded_pattern, expanded_replacement
+
+trema_rule = (pattern, replacement) ->
+  expanded_pattern, expanded_replacement = expand(pattern), expand(replacement)
+  (tokens) -> replace_trema tokens, expanded_pattern, expanded_replacement
 
 any_rule = (pattern, replacement) ->
   (tokens) -> replace_any tokens, expand(pattern), expand(replacement)
@@ -404,6 +500,15 @@ RULES = {
   replace_compound
   (tokens) -> replace_any tokens, "j", "i"
 }
+
+for pair in *TREMA_RULES
+  RULES[#RULES + 1] = trema_rule pair[1], pair[2]
+
+for pair in *START_TREMA_RULES
+  RULES[#RULES + 1] = start_trema_rule pair[1], pair[2]
+
+-- La ligature passe avant les règles ~/^ pour que « coeli » -> cœli -> cæli.
+RULES[#RULES + 1] = ligature_rule
 
 for pair in *START_RULES
   RULES[#RULES + 1] = start_rule pair[1], pair[2]
@@ -414,9 +519,6 @@ for pair in *ANY_RULES
 RULES[#RULES + 1] = (tokens) -> replace_cond tokens, "c" .. OE .. "n", { a: true, i: true, [AE]: true }, "cen"
 RULES[#RULES + 1] = (tokens) -> replace_cond tokens, "adsum", { p: true, e: true }, "assum"
 RULES[#RULES + 1] = (tokens) -> replace_whole tokens, "quatuor", "quattuor"
-
-for pair in *TREMA_RULES
-  RULES[#RULES + 1] = any_rule pair[1], pair[2]
 
 -- Une unité est un caractère convertible ou un fragment opaque (balise,
 -- traduction, commentaire) conservé tel quel.
@@ -465,6 +567,10 @@ parse_units = (text, syllable) ->
     else
       length = char_length text\byte i
       chunk = text\sub i, math.min(i + length - 1, n)
+      -- œ (ou une voyelle) suivie de U+0301 : une seule unité accentuée.
+      if text\sub(i + length, i + length + 1) == ACUTE_MARK and COMPOSE[chunk]
+        chunk = COMPOSE[chunk]
+        length += 2
       units[#units + 1] = { kind: "char", raw: chunk, syllable: syllable }
       i += length
   units
@@ -475,7 +581,7 @@ convert_units = (units) ->
   sequence = {}
   for index, unit in ipairs units
     if unit.kind == "char"
-      sequence[#sequence + 1] = { unit: index, raw: unit.raw, canon: canon_char unit.raw }
+      sequence[#sequence + 1] = { unit: index, raw: unit.raw, canon: canon_char(unit.raw), syllable: unit.syllable }
   return units if #sequence == 0
   for rule in *RULES
     sequence = rule sequence
