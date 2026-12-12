@@ -127,6 +127,10 @@ local cases = {
     -- déjà correct : rien ne change
     {"Israël", "Israël"},
     {"aër", "aër"},
+    -- un é marque déjà le hiatus : pas de tréma, pas d'accent perdu
+    {"poéta", "poéta"},
+    {"Michaélis", "Michaélis"},
+    {"Raphaélem", "Raphaélem"},
     -- f. diphtongues : ae/oe -> æ/œ, l'accent est reporté
     {"aes", "æs"},
     {"foedus", "fœdus"},

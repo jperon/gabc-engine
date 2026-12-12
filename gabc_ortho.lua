@@ -1,4 +1,4 @@
-local AE, OE, DIA, OPAQUE, BASE, add_bases, ACUTE_FORMS, ACUTE_IN, ACUTE_OUT, ACUTE_UP, UPPER_FORMS, ACUTE_MARK, COMPOSE, CANON_UPPER, display_char, is_upper, is_letter, canon_char, shape, insert_raw, lcs_align, plain_of, span_of, all_upper, align_replace, replace_span, first_letter, last_letter, replace_any, replace_start, replace_whole, replace_cond, ligature_rule, COMPOUND_PREFIXES, replace_compound, expand, START_RULES, ANY_RULES, TREMA_RULES, START_TREMA_RULES, start_rule, start_trema_rule, any_rule, RULES, char_length, parse_units, convert_units, convert_word, convert_parts, split_verses, convert_syllables, split_body, close_group, convert_body, apply, M
+local AE, OE, DIA, OPAQUE, BASE, add_bases, ACUTE_FORMS, ACUTE_IN, ACUTE_OUT, ACUTE_UP, UPPER_FORMS, ACUTE_MARK, COMPOSE, CANON_UPPER, display_char, is_upper, is_letter, canon_char, shape, insert_raw, lcs_align, plain_of, span_of, all_upper, align_replace, replace_span, first_letter, last_letter, replace_any, replace_start, replace_whole, replace_cond, trema_target, replace_trema, replace_start_trema, ligature_rule, COMPOUND_PREFIXES, replace_compound, expand, START_RULES, ANY_RULES, TREMA_RULES, START_TREMA_RULES, start_rule, start_trema_rule, trema_rule, any_rule, RULES, char_length, parse_units, convert_units, convert_word, convert_parts, split_verses, convert_syllables, split_body, close_group, convert_body, apply, M
 AE = "\1"
 OE = "\2"
 DIA = "\3"
@@ -506,6 +506,45 @@ replace_cond = function(tokens, pattern, allowed, replacement)
   end
   return tokens
 end
+trema_target = function(token)
+  return token and (token.raw:lower() == "e" or token.canon == DIA)
+end
+replace_trema = function(tokens, pattern, replacement)
+  local epos = pattern:find("e", 1, true)
+  if not (epos) then
+    return tokens
+  end
+  local plain = plain_of(tokens)
+  local pos = 1
+  while true do
+    local first = plain:find(pattern, pos, true)
+    if not (first) then
+      break
+    end
+    if trema_target(tokens[first + epos - 1]) then
+      return replace_span(tokens, first, first + #pattern - 1, replacement)
+    end
+    pos = first + 1
+  end
+  return tokens
+end
+replace_start_trema = function(tokens, pattern, replacement)
+  local first = first_letter(tokens)
+  if not (first) then
+    return tokens
+  end
+  for k = 0, #pattern - 1 do
+    local token = tokens[first + k]
+    if not (token and token.canon == pattern:sub(k + 1, k + 1)) then
+      return tokens
+    end
+  end
+  local epos = pattern:find("e", 1, true)
+  if not (epos and trema_target(tokens[first + epos - 1])) then
+    return tokens
+  end
+  return replace_span(tokens, first, first + #pattern - 1, replacement)
+end
 ligature_rule = function(tokens)
   local i = 1
   while i < #tokens do
@@ -911,7 +950,13 @@ end
 start_trema_rule = function(pattern, replacement)
   local expanded_pattern, expanded_replacement = expand(pattern), expand(replacement)
   return function(tokens)
-    return replace_start(tokens, expanded_pattern, expanded_replacement)
+    return replace_start_trema(tokens, expanded_pattern, expanded_replacement)
+  end
+end
+trema_rule = function(pattern, replacement)
+  local expanded_pattern, expanded_replacement = expand(pattern), expand(replacement)
+  return function(tokens)
+    return replace_trema(tokens, expanded_pattern, expanded_replacement)
   end
 end
 any_rule = function(pattern, replacement)
@@ -928,7 +973,7 @@ RULES = {
 local _list_2 = TREMA_RULES
 for _index_0 = 1, #_list_2 do
   local pair = _list_2[_index_0]
-  RULES[#RULES + 1] = any_rule(pair[1], pair[2])
+  RULES[#RULES + 1] = trema_rule(pair[1], pair[2])
 end
 local _list_3 = START_TREMA_RULES
 for _index_0 = 1, #_list_3 do

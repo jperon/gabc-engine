@@ -321,6 +321,34 @@ replace_cond = (tokens, pattern, allowed, replacement) ->
     pos = first + 1
   tokens
 
+-- Tréma : seulement sur un e non accentué (ou déjà ë). Un é marque déjà le
+-- hiatus et ne doit pas perdre son accent (poéta, Michaélis).
+trema_target = (token) ->
+  token and (token.raw\lower! == "e" or token.canon == DIA)
+
+replace_trema = (tokens, pattern, replacement) ->
+  epos = pattern\find "e", 1, true
+  return tokens unless epos
+  plain = plain_of tokens
+  pos = 1
+  while true
+    first = plain\find pattern, pos, true
+    break unless first
+    if trema_target tokens[first + epos - 1]
+      return replace_span tokens, first, first + #pattern - 1, replacement
+    pos = first + 1
+  tokens
+
+replace_start_trema = (tokens, pattern, replacement) ->
+  first = first_letter tokens
+  return tokens unless first
+  for k = 0, #pattern - 1
+    token = tokens[first + k]
+    return tokens unless token and token.canon == pattern\sub(k + 1, k + 1)
+  epos = pattern\find "e", 1, true
+  return tokens unless epos and trema_target tokens[first + epos - 1]
+  replace_span tokens, first, first + #pattern - 1, replacement
+
 -- f. Diphtongues restantes : ae -> æ, oe -> œ. Le e ne doit pas porter
 -- l'accent (poéta est un hiatus) et les deux lettres doivent être dans la
 -- même syllabe : « a|e » coupé par la syllabation est un hiatus de fait.
@@ -459,7 +487,11 @@ start_rule = (pattern, replacement) ->
 
 start_trema_rule = (pattern, replacement) ->
   expanded_pattern, expanded_replacement = expand(pattern), expand(replacement)
-  (tokens) -> replace_start tokens, expanded_pattern, expanded_replacement
+  (tokens) -> replace_start_trema tokens, expanded_pattern, expanded_replacement
+
+trema_rule = (pattern, replacement) ->
+  expanded_pattern, expanded_replacement = expand(pattern), expand(replacement)
+  (tokens) -> replace_trema tokens, expanded_pattern, expanded_replacement
 
 any_rule = (pattern, replacement) ->
   (tokens) -> replace_any tokens, expand(pattern), expand(replacement)
@@ -470,7 +502,7 @@ RULES = {
 }
 
 for pair in *TREMA_RULES
-  RULES[#RULES + 1] = any_rule pair[1], pair[2]
+  RULES[#RULES + 1] = trema_rule pair[1], pair[2]
 
 for pair in *START_TREMA_RULES
   RULES[#RULES + 1] = start_trema_rule pair[1], pair[2]
