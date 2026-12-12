@@ -495,6 +495,13 @@ ChantContext = oop.extend nil, {
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
     self.barBreakPreference = 1
+    -- Tirets de syllabe : par défaut exsurge supprime le connecteur quand
+    -- les deux syllabes se touchent ; l'option force le tiret (et l'espace
+    -- qu'il occupe), comme Gregorio.
+    self.alwaysDrawConnector = false
+    -- Espace en tête d'un tspan : par défaut il reste dans le texte (les
+    -- rendeurs SVG le suppriment) ; l'option le remplace par une abscisse.
+    self.explicitSpanSpaces = false
     self.unisonBreakBehavior = "unbreakable"
     self.unbreakableSyllableNotes = 10
     self.unbreakableInitialNotes = 4
@@ -1971,9 +1978,24 @@ TextElement = oop.extend ChantLayoutElement, {
   -- Drawing.ts:4434
   createSvgFragment: (self, ctxt) ->
     spans = {}
+    position = 0
+    firstLine = true
     for span in *self.spans
       options = self\getSpanOptions span, ctxt
-      spans[#spans + 1] = QuickSvg.createFragment "tspan", options, escapeForTspan(span.text)
+      text = span.text
+      -- Un espace en tête de tspan disparaît au rendu (MuPDF, librsvg) :
+      -- on le retire du texte et on pose le tspan à l'abscisse qu'il occupe,
+      -- pour que « Ps. » et « Can » ne se collent pas. Seule la première
+      -- ligne est traitée : les suivantes ont déjà leur dy/x de continuation.
+      if ctxt.explicitSpanSpaces and firstLine and self.textAnchor == "start" and
+          position > 0 and not js.truthy(span.newLine)
+        leading = text\match "^ +"
+        if leading and text\match "[^ ]"
+          put options, "x", self.bounds.x + self\measureSubstring(ctxt, position + #leading)
+          text = text\sub #leading + 1
+      spans[#spans + 1] = QuickSvg.createFragment "tspan", options, escapeForTspan(text)
+      position += js.length16 span.text
+      firstLine = false if js.truthy span.newLine
     options = self\getSvgProps!
     extraStyleProperties = self\getExtraStyleProperties ctxt
     put options, "style", getCssForProperties(extraStyleProperties)

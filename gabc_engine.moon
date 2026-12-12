@@ -518,6 +518,13 @@ render = (source, w, render_opts) ->
     -- d'une grande coupure neumatique (« // ») après la notation précédente.
     -- Désactivé par défaut dans exsurge, donc l'oracle svg_spec reste amont.
     minimumDividerSpace: true
+    -- Tiret de syllabe toujours tracé entre deux syllabes d'un même mot
+    -- (exsurge le supprime quand elles se touchent) : la taille du texte ne
+    -- doit pas décider si un tiret apparaît.
+    alwaysDrawConnector: true
+    -- Espace en tête d'un tspan rendu par une abscisse explicite : MuPDF et
+    -- librsvg suppriment cet espace, « Ps. » collait à « Can ».
+    explicitSpanSpaces: true
   }
   -- L'option de rendu prime sur le réglage mémorisé par le visualiseur. Le
   -- noir est transmis aussi : les lignes gardent leur défaut, mais

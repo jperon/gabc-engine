@@ -2767,7 +2767,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
             condensableSpaceSincePrevLyric = extraSpace
           end
         else
-          if prevLyricRight + 0.1 > currLyricLeft - condensableSpacesSincePrevLyric.sum - space.condensable then
+          if not ctxt.alwaysDrawConnector and prevLyricRight + 0.1 > currLyricLeft - condensableSpacesSincePrevLyric.sum - space.condensable then
             local shift = prevLyricRight - currLyricLeft
             if shift < -0.1 then
               local multiplier = shift / (condensableSpacesSincePrevLyric.sum + space.condensable)

@@ -719,6 +719,8 @@ local ChantContext = oop.extend(nil, {
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
     self.barBreakPreference = 1
+    self.alwaysDrawConnector = false
+    self.explicitSpanSpaces = false
     self.unisonBreakBehavior = "unbreakable"
     self.unbreakableSyllableNotes = 10
     self.unbreakableInitialNotes = 4
@@ -2682,11 +2684,25 @@ local TextElement = oop.extend(ChantLayoutElement, {
   end,
   createSvgFragment = function(self, ctxt)
     local spans = { }
+    local position = 0
+    local firstLine = true
     local _list_0 = self.spans
     for _index_0 = 1, #_list_0 do
       local span = _list_0[_index_0]
       local options = self:getSpanOptions(span, ctxt)
-      spans[#spans + 1] = QuickSvg.createFragment("tspan", options, escapeForTspan(span.text))
+      local text = span.text
+      if ctxt.explicitSpanSpaces and firstLine and self.textAnchor == "start" and position > 0 and not js.truthy(span.newLine) then
+        local leading = text:match("^ +")
+        if leading and text:match("[^ ]") then
+          put(options, "x", self.bounds.x + self:measureSubstring(ctxt, position + #leading))
+          text = text:sub(#leading + 1)
+        end
+      end
+      spans[#spans + 1] = QuickSvg.createFragment("tspan", options, escapeForTspan(text))
+      position = position + js.length16(span.text)
+      if js.truthy(span.newLine) then
+        firstLine = false
+      end
     end
     local options = self:getSvgProps()
     local extraStyleProperties = self:getExtraStyleProperties(ctxt)
