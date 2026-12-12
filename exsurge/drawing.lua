@@ -177,7 +177,7 @@ local textTypeDefinitions = {
   dropCap = {
     display = "Drop Cap",
     defaultSize = function(size, self)
-      return size * self.dimensions.initialscale
+      return size * self.dimensions.dropcapscale
     end,
     containedInScore = function(score)
       return js.truthy(score.dropCap)

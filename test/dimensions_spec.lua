@@ -89,14 +89,14 @@ one_line_dropcap = function(dimensions)
 end
 local default_dropcap = one_line_dropcap()
 local scaled_dropcap = one_line_dropcap({
-  initialscale = 3
+  dropcapscale = 3
 })
 assert(dropcap_font_size(default_dropcap) == 64)
 assert(dropcap_font_size(scaled_dropcap) == 48)
 assert(annotation_y(scaled_dropcap) > annotation_y(default_dropcap))
 ctxt = D.ChantContext.new()
 ctxt:setDimensions({
-  initialscale = 3
+  dropcapscale = 3
 })
 assert(ctxt.textStyles.dropCap.size == 48)
 return print("dimensions_spec: ok")

@@ -107,7 +107,7 @@ textTypeDefinitions = {
   }
   dropCap: {
     display: "Drop Cap"
-    defaultSize: (size, self) -> size * self.dimensions.initialscale
+    defaultSize: (size, self) -> size * self.dimensions.dropcapscale
     containedInScore: (score) -> js.truthy score.dropCap
     getFromScore: (score) -> score.dropCap
   }

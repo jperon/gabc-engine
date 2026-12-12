@@ -38,7 +38,7 @@ lignes de la portée), comme les dimensions « scalable » de Gregorio.
 | `spaceabovelines` | `spaceabovelines` | `minSpaceAboveStaff` | 2 | interligne |
 | `spacelinestext` | `spacelinestext` | `minSpaceBelowStaff` | 1 | interligne |
 | `afterinitialshift` | `afterinitialshift` | `textStyles.dropCap.padding` | 1 | interligne |
-| — | `initialscale` | `textStyles.dropCap.size` | 4 | × |
+| — | `dropcapscale` | `textStyles.dropCap.size` | 4 | × |
 | `annotationseparation` | `annotationseparation` | `textStyles.annotation.separation` | 0.25 | interligne |
 | `bar@virgula` | `bar@virgula` | espace autour de `` ` `` | 1.2696 | interligne |
 | `bar@virgula@short` | `bar@virgula@short` | idem, notes graves | 0.9054 | interligne |
@@ -108,7 +108,7 @@ justifier l'écart à l'oracle.
 
 ## Lettrine
 
-`initialscale` donne la taille de la lettrine texte en multiple de la taille
+`dropcapscale` donne la taille de la lettrine texte en multiple de la taille
 du texte (défaut 4, rendu historique). Quand la lettrine s'étend sur
 plusieurs lignes, elle est ensuite ajustée à la hauteur des lignes
 (`fitDropCap`) : le facteur joue surtout sur une lettrine d'une ligne, et sur

@@ -72,7 +72,7 @@ local defs = {
     kind = "length",
     description = "espace autour de la lettrine"
   },
-  initialscale = {
+  dropcapscale = {
     gregorio = nil,
     default = 4,
     kind = "ratio",

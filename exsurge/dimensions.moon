@@ -101,7 +101,7 @@ defs = {
     description: "espace autour de la lettrine"
   }
   -- Pas de nom Gregorio : échelle de la lettrine texte.
-  initialscale: {
+  dropcapscale: {
     gregorio: nil
     default: 4
     kind: "ratio"
