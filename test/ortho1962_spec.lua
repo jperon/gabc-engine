@@ -119,13 +119,29 @@ local cases = {
     {"desumt", "desumpt"},
     {"autoritas", "auctoritas"},
     {"connubium", "conubium"},
-    -- e. trémas
-    {"Israël", "Israel"},
-    {"Michaël", "Michael"},
-    {"Raphaël", "Raphael"},
-    {"Gabriël", "Gabriel"},
-    {"Noë", "Noe"},
-    {"aër", "aer"},
+    -- e. trémas : le hiatus reçoit le tréma (jamais de ligature)
+    {"aer", "aër"},
+    {"Israel", "Israël"},
+    {"poeta", "poëta"},
+    {"Noe", "Noë"},
+    -- déjà correct : rien ne change
+    {"Israël", "Israël"},
+    {"aër", "aër"},
+    -- f. diphtongues : ae/oe -> æ/œ, l'accent est reporté
+    {"aes", "æs"},
+    {"foedus", "fœdus"},
+    {"aetérnae", "ætérnæ"},
+    {"áes", "ǽs"},
+    {"fóedus", "fœ́dus"},
+    -- coeli passe par la règle existante c~l -> c^l
+    {"coeli", "cæli"},
+    -- cœ + U+0301 est une seule unité accentuée
+    {"cœ́li", "cǽli"},
+    -- casse conservée
+    {"Aegýptus", "Ægýptus"},
+    {"Oedipus", "Œdipus"},
+    {"Áes", "Ǽs"},
+    {"Óe", "Œ́"},
     -- accent aigu et casse préservés
     {"eúmdem", "eúndem"},
     {"Ejus", "Eius"},
@@ -145,7 +161,11 @@ local syllable_cases = {
     { {"qua", "tu", "or"}, {"quat", "tu", "or"} },
     { {"e", "jí", "ce", "re"}, {"e", "í", "ce", "re"} },
     { {"cœ", "lé", "stis"}, {"cæ", "lé", "stis"} },
-    { {"Is", "ra", "ël"}, {"Is", "ra", "el"} },
+    { {"Is", "ra", "ël"}, {"Is", "ra", "ël"} },
+    { {"Is", "ra", "el"}, {"Is", "ra", "ël"} },
+    { {"ae", "tér", "nae"}, {"æ", "tér", "næ"} },
+    -- diphtongue coupée par la syllabation : hiatus de fait, pas de ligature
+    { {"a", "e"}, {"a", "e"} },
     { {"re", "demp", "ti", "o"}, {"re", "demp", "ti", "o"} },
 }
 for _, case in ipairs(syllable_cases) do
