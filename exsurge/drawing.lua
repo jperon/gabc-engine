@@ -955,6 +955,7 @@ local ChantContext = oop.extend(nil, {
   applyStaffMetrics = function(self)
     local d = self.dimensions
     self.staffInterval = self.glyphPunctumWidth * self.rawGlyphScaling * d.staffsize
+    self.glyphScaling = self.rawGlyphScaling * (self.glyphMultiplier or 1) * d.staffsize
     self.staffLineWeight = (math.ceil((5 * self.staffInterval) / 8) / 5) * d.stafflinethickness
     self.neumeLineWeight = self.staffLineWeight
     self.dividerLineWeight = self.neumeLineWeight
