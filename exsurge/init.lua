@@ -50,6 +50,12 @@ applyOptions = function(ctxt, opts)
   if opts.barBreakPreference ~= nil then
     ctxt.barBreakPreference = opts.barBreakPreference
   end
+  if opts.alwaysDrawConnector ~= nil then
+    ctxt.alwaysDrawConnector = opts.alwaysDrawConnector
+  end
+  if opts.explicitSpanSpaces ~= nil then
+    ctxt.explicitSpanSpaces = opts.explicitSpanSpaces
+  end
   if opts.minimumDividerSpace ~= nil then
     ctxt.minimumDividerSpace = opts.minimumDividerSpace
   end

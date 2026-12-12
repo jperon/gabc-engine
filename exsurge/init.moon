@@ -35,6 +35,8 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
   ctxt.barBreakPreference = opts.barBreakPreference if opts.barBreakPreference != nil
+  ctxt.alwaysDrawConnector = opts.alwaysDrawConnector if opts.alwaysDrawConnector != nil
+  ctxt.explicitSpanSpaces = opts.explicitSpanSpaces if opts.explicitSpanSpaces != nil
   -- Extension locale : espace minimal « // » avant les barres de division.
   -- Absent = false, soit le rendu d'exsurge amont à l'identique.
   ctxt.minimumDividerSpace = opts.minimumDividerSpace if opts.minimumDividerSpace != nil
