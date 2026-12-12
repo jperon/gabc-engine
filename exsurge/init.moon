@@ -50,6 +50,12 @@ applyOptions = (ctxt, opts) ->
     color = opts.staff_line_color
     ctxt.staffLineColor = color if color != "#000" and color != "#000000"
     ctxt\setAccentColor color
+  -- Couleur de l'annotation seule (« 8 » du mode au-dessus de la lettrine) :
+  -- lignes de portée, rubriques et astérisques gardent leur couleur. Après
+  -- staff_line_color, elle l'emporte sur l'accent qu'il aurait posé.
+  if opts.annotation_color
+    ctxt.annotationColor = opts.annotation_color
+    ctxt\clearTextCache!
   ctxt.dropCapLines = opts.dropCapLines if opts.dropCapLines != nil
   -- Lettrine image : image déjà décodée par l'hôte ({ width, height, rows,
   -- href }), hauteur facultative en lignes et marge en interlignes de portée.
@@ -106,6 +112,8 @@ line_extents = (score) ->
 --   mode_modifier, mode_differentia  suffixes du mode (voir Gabc.modeText)
 --   mode_number_system  « arabic » pour des chiffres arabes (défaut exsurge : romain)
 --   staff_line_color  couleur CSS des lignes de portée et supplémentaires
+--   annotation_color  couleur CSS de l'annotation seule (mode au-dessus de
+--                   la lettrine), sans toucher aux lignes ni aux accents
 --   dimensions      dimensions nommées, noms GregorioTeX (voir
 --                   exsurge/dimensions.moon et docs/agents/dimensions.md)
 -- Sans opts, le rendu suit les défauts du port (police factice) ; les

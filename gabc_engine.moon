@@ -524,6 +524,9 @@ render = (source, w, render_opts) ->
   -- l'annotation s'aligne sur la couleur demandée.
   staff_color = render_opts.staff_line_color or M.staff_line_color
   opts.staff_line_color = staff_color if staff_color
+  -- Couleur de l'annotation seule : ne touche ni aux lignes de portée ni aux
+  -- autres accents (rubriques, astérisques).
+  opts.annotation_color = render_opts.annotation_color if render_opts.annotation_color
   -- Dimensions nommées (noms Gregorio) transmises telles quelles à exsurge.
   opts.dimensions = render_opts.dimensions if render_opts.dimensions
   -- Coupures de syllabe (exsurge) : par défaut unisson insécable et
