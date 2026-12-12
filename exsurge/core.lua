@@ -311,7 +311,7 @@ getCssForProperties = function(properties)
     local entry = entries[_index_0]
     local key = entry[1]
     local val = entry[2]
-    if key and js.truthy(val) and key ~= "class" then
+    if key and js.truthy(val) and key ~= "class" and key ~= "dy" then
       out[#out + 1] = tostring(key) .. ": " .. tostring(js.jsstring(val)) .. ";"
     end
   end

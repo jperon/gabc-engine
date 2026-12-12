@@ -56,6 +56,12 @@ applyOptions = function(ctxt, opts)
   if opts.explicitSpanSpaces ~= nil then
     ctxt.explicitSpanSpaces = opts.explicitSpanSpaces
   end
+  if opts.asteriskProperties ~= nil then
+    ctxt.asteriskProperties = opts.asteriskProperties
+  end
+  if opts.keepLyricsWithinStaffRight ~= nil then
+    ctxt.keepLyricsWithinStaffRight = opts.keepLyricsWithinStaffRight
+  end
   if opts.minimumDividerSpace ~= nil then
     ctxt.minimumDividerSpace = opts.minimumDividerSpace
   end

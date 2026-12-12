@@ -640,7 +640,7 @@ local ChantContext = oop.extend(nil, {
     self.specials["_"] = "_"
     self.specials["%"] = "%"
     self.plusProperties = { }
-    self.asteriskProperties = { }
+    self.asteriskProperties = A("font-size", "150%", "dy", "0.22em")
     self.specialCharText = function(char)
       return self.specialCharMap[char] or char
     end
@@ -2654,6 +2654,10 @@ local TextElement = oop.extend(ChantLayoutElement, {
         return span:getCss()
       end
     end)()))
+    local dy = ordered_get(properties, "dy")
+    if dy then
+      put(options, "dy", dy)
+    end
     if js.truthy(span.newLine) then
       local xOffset = span.xOffset or 0
       put(options, "dy", js.numstr(self:lineSpacing(ctxt) * (parseNewLine(span.newLine) or 1)) .. "em")
