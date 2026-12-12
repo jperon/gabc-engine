@@ -533,6 +533,9 @@ render = (source, w, render_opts) ->
   opts.unbreakableSyllableNotes = render_opts.unbreakable_syllable_notes if render_opts.unbreakable_syllable_notes != nil
   opts.unbreakableInitialNotes = render_opts.unbreakable_initial_notes if render_opts.unbreakable_initial_notes != nil
   opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes if render_opts.unbreakable_final_notes != nil
+  -- Préférence de coupure après une barre (exsurge) : 0 = comportement
+  -- historique, 1 = barème par importance de barre, au-delà plus forte.
+  opts.barBreakPreference = render_opts.bar_break_preference if render_opts.bar_break_preference != nil
   -- Lettrine : initial-style 0 la supprime, N fixe sa hauteur en lignes.
   -- L'option de rendu dropCapLines prime sur l'en-tête (0 la supprime aussi).
   style = initial_style source

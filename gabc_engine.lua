@@ -682,6 +682,9 @@ render = function(source, w, render_opts)
   if render_opts.unbreakable_final_notes ~= nil then
     opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes
   end
+  if render_opts.bar_break_preference ~= nil then
+    opts.barBreakPreference = render_opts.bar_break_preference
+  end
   local style = initial_style(source)
   if render_opts.dropCapLines ~= nil then
     style = render_opts.dropCapLines
