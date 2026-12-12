@@ -895,6 +895,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       end
     end
     self.startingClef = ctxt.activeClef:clone()
+    self.startingClef.trailingSpace = function(c)
+      return c.staffInterval * c.dimensions.spaceafterlineclef
+    end
     self.startingClef:performLayout(ctxt)
     if ctxt.clefVisibility ~= "visible" and not startsWithClefChange then
       self.startingClef:hide(ctxt)
@@ -2669,7 +2672,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
       local currLyric = curr.lyrics[i]
       local needsConnector = currLyric:allowsConnector() and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
       currLyric:setNeedsConnector(needsConnector)
-      local minLeft = self.staffLeft - self.paddingLeft
+      local minLeft = math.max(self.staffLeft - self.paddingLeft, self.startingClef.bounds:right() + ctxt.intraNeumeSpacing / 2)
       if currLyric:getLeft() < minLeft then
         curr.bounds.x = curr.bounds.x - (currLyric:getLeft() - minLeft)
       end

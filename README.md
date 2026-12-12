@@ -68,12 +68,12 @@ uses the dimension's canonical unit, and `%` is a percentage. Ratio dimensions
 (`staffsize`, `stafflinethickness`, `condensingtolerance`) are multipliers.
 
 Main names: `staffsize`, `stafflinethickness`, `interglyphspace`,
-`intersyllablespacenotes`, `interwordspacenotes`, `alterationspace`,
-`spaceabovelines`, `spacelinestext`, `spacebetweensystems`, `maxextraspace`,
-`afterinitialshift`, `annotationpadding`, `annotationseparation`,
-`ledgerlineoverhang`, `custosledgerlineoverhang`, `condensingtolerance`. The
-full table, defaults and GregorioTeX correspondence are in
-`docs/agents/dimensions.md`.
+`intersyllablespacenotes`, `spaceafterlineclef`, `interwordspacenotes`,
+`alterationspace`, `spaceabovelines`, `spacelinestext`, `spacebetweensystems`,
+`maxextraspace`, `afterinitialshift`, `annotationpadding`,
+`annotationseparation`, `ledgerlineoverhang`, `custosledgerlineoverhang`,
+`condensingtolerance`. The full table, defaults and GregorioTeX correspondence
+are in `docs/agents/dimensions.md`.
 
 An unknown dimension name or unit raises a readable error. Empty options
 produce exactly the previous SVG.

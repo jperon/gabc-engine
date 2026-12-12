@@ -628,6 +628,9 @@ ChantLine = oop.extend ChantLayoutElement, {
         newElementStart += 1
         self.notationsStartIndex += 1
     self.startingClef = ctxt.activeClef\clone!
+    -- Espace après la clé de début de ligne : spaceafterlineclef (Gregorio),
+    -- et non l'espace inter-syllabique ordinaire de DefaultTrailingSpace.
+    self.startingClef.trailingSpace = (c) -> c.staffInterval * c.dimensions.spaceafterlineclef
     self.startingClef\performLayout ctxt
     self.startingClef\hide ctxt if ctxt.clefVisibility != "visible" and not startsWithClefChange
     self.startingClef.bounds.x = self.staffLeft
@@ -1764,7 +1767,8 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
       currLyric = curr.lyrics[i]
       needsConnector = currLyric\allowsConnector! and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
       currLyric\setNeedsConnector needsConnector
-      minLeft = self.staffLeft - self.paddingLeft
+      minLeft = math.max self.staffLeft - self.paddingLeft,
+        self.startingClef.bounds\right! + ctxt.intraNeumeSpacing / 2
       if currLyric\getLeft! < minLeft
         curr.bounds.x -= currLyric\getLeft! - minLeft
       space.condensable = math.min space.condensable, currLyric\getLeft! - minLeft
