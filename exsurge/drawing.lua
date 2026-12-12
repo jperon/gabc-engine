@@ -718,6 +718,7 @@ local ChantContext = oop.extend(nil, {
     self.condensingTolerance = self.dimensions.condensingtolerance
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
+    self.barBreakPreference = 1
     self.unisonBreakBehavior = "unbreakable"
     self.unbreakableSyllableNotes = 10
     self.unbreakableInitialNotes = 4

@@ -34,3 +34,5 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
   `docs/agents/dimensions.md`.
 - Lettrines WebP (`gabc_webp`, VP8L, `href` PNG/WebP, mesures) :
   `docs/agents/webp.md`.
+- Coupures de ligne (glouton/optimal, `barBreakPreference`) :
+  `docs/agents/linebreaking.md`.
