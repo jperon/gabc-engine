@@ -44,6 +44,13 @@ defs = {
     kind: "length"
     description: "espace entre syllabes d'un même mot"
   }
+  -- spaceafterlineclef : espace entre la clé de début de ligne et la note.
+  spaceafterlineclef: {
+    gregorio: "spaceafterlineclef"
+    default: tex.texLengthToStaffIntervals "0.23cm"
+    kind: "length"
+    description: "espace entre la clé de début de ligne et la première note"
+  }
   -- interwordspacenotes : espace minimal entre notes de mots différents.
   interwordspacenotes: {
     gregorio: "interwordspacenotes"

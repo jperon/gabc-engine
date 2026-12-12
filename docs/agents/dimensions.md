@@ -32,6 +32,7 @@ lignes de la portée), comme les dimensions « scalable » de Gregorio.
 | `\grechangestafflinethickness` | `stafflinethickness` | `staffLineWeight` | 1 | × |
 | `interglyphspace` | `interglyphspace` | `intraNeumeSpacing` | 0.5 | interligne |
 | `intersyllablespacenotes` | `intersyllablespacenotes` | `DefaultTrailingSpace` | 1.25 | interligne |
+| `spaceafterlineclef` | `spaceafterlineclef` | espace clé de ligne→1re note (`ChantLine`) | 1.6018 | interligne |
 | `interwordspacenotes` | `interwordspacenotes` | espace inter-verbal (`ChantLine.positionNotationElement`) | 0.5 | interligne |
 | `alterationspace` | `alterationspace` | `TrailingSpaceForAccidental` | 1 | interligne |
 | `spaceabovelines` | `spaceabovelines` | `minSpaceAboveStaff` | 2 | interligne |
@@ -63,6 +64,16 @@ lignes de la portée), comme les dimensions « scalable » de Gregorio.
 Les défauts du moteur ne sont pas toujours ceux de `gsp-default.tex` (par
 exemple `spaceabovelines` vaut ici 2 interlignes, contre 0 cm chez Gregorio) :
 ce tableau documente le rendu actuel du moteur, pas le rendu Gregorio.
+
+## Espace après la clé
+
+`spaceafterlineclef` sépare la clé qui ouvre chaque ligne (avec son éventuelle
+armure) de la première note. Sa valeur par défaut est celle de
+`gregoriotex-gsp-default.tex` (0,23 cm, soit 1,6018 interligne) : auparavant le
+moteur réutilisait l'espace inter-syllabique ordinaire (1,25 interligne), plus
+serré que Gregorio. Le texte de la première syllabe garde en outre au moins un
+demi-espace interglyphe après le bord droit de la clé, même quand la
+justification condense la ligne.
 
 ## Espaces autour des barres
 

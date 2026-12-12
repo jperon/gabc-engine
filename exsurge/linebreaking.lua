@@ -2,6 +2,7 @@ local js = require("exsurge.js")
 local R = require("exsurge.regex")
 local bit = require("bit")
 local CT = require("exsurge.chantconst")
+local B = require("exsurge.barbreak")
 local NoteShape
 NoteShape = CT.NoteShape
 local D = require("exsurge.drawing")
@@ -28,6 +29,17 @@ local penalties = {
   afterBar = -200,
   clefChange = -200
 }
+local barBreakWeights = B.weights
+local barBreakWeight = B.weight
+local barBreakPenalty
+barBreakPenalty = function(ctxt, divider)
+  local base = penalties.afterBar
+  local preference = math.max(0, ctxt.barBreakPreference or 0)
+  if preference == 0 then
+    return base
+  end
+  return base * (1 + preference * (barBreakWeight(divider) - 1))
+end
 local infinitePenalty = 10000
 local overlongAreaPenalty = 5000
 local pretolerance = 100
@@ -952,7 +964,7 @@ LineBreaker.getPenalty = function(self, index, translationStart)
     return penalties.clefChange
   end
   if prev.isDivider then
-    return penalties.afterBar
+    return barBreakPenalty(self.ctxt, prev)
   end
   if next.firstOfParentheses then
     if self:startsWord(index) then
@@ -1199,6 +1211,8 @@ return {
   tight = tight,
   wordStretch = wordStretch,
   barStretch = barStretch,
+  barBreakWeights = barBreakWeights,
+  barBreakPenalty = barBreakPenalty,
   unbreakableSyllableNotes = unbreakableSyllableNotes,
   unbreakableInitialNotes = unbreakableInitialNotes,
   unbreakableFinalNotes = unbreakableFinalNotes,

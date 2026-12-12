@@ -9,6 +9,7 @@ js = require "exsurge.js"
 R = require "exsurge.regex"
 bit = require "bit"
 CT = require "exsurge.chantconst"
+B = require "exsurge.barbreak"
 { :NoteShape } = CT
 D = require "exsurge.drawing"
 Glyphs = require "exsurge.glyphs"
@@ -33,6 +34,18 @@ penalties = {
   afterBar: -200
   clefChange: -200
 }
+-- Extension locale : préférence de coupure après une barre, graduée par
+-- importance. ctxt.barBreakPreference = 0 garde la pénalité fixe -200
+-- d'exsurge amont ; 1 (défaut) multiplie par le poids de la barre ; au-delà,
+-- la préférence est renforcée (voir docs/agents/linebreaking.md). Les poids
+-- sont partagés avec le découpeur glouton via exsurge/barbreak.moon.
+barBreakWeights = B.weights
+barBreakWeight = B.weight
+barBreakPenalty = (ctxt, divider) ->
+  base = penalties.afterBar
+  preference = math.max 0, ctxt.barBreakPreference or 0
+  return base if preference == 0
+  base * (1 + preference * (barBreakWeight(divider) - 1))
 -- LineBreaking.ts:66
 infinitePenalty = 10000
 -- LineBreaking.ts:77
@@ -668,7 +681,7 @@ LineBreaker.getPenalty = (self, index, translationStart) ->
       (prev.keepWithNext and not prev.allowLineBreakBeforeNext)
     return infinitePenalty
   return penalties.clefChange if next.isClef
-  return penalties.afterBar if prev.isDivider
+  return barBreakPenalty(self.ctxt, prev) if prev.isDivider
   if next.firstOfParentheses
     return if self\startsWord index then penalties.endOfWord else penalties.endOfSyllable
   lastNote = prev.notes and prev.notes[#prev.notes]
@@ -831,6 +844,7 @@ return {
   :penalties, :infinitePenalty, :overlongAreaPenalty, :pretolerance, :tolerance
   :looseness, :linePenalty, :adjDemerits, :infiniteBadness, :infinitelyLoose
   :veryLoose, :loose, :decent, :tight, :wordStretch, :barStretch
+  :barBreakWeights, :barBreakPenalty
   :unbreakableSyllableNotes, :unbreakableInitialNotes, :unbreakableFinalNotes
   :readFrom, :readTo, :isReadUpToDate, :layoutSettings, :LineBreaker
 }

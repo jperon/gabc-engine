@@ -17,6 +17,7 @@ M = require "exsurge.markings"
 { :BraceAttachment, :BracePoint, :BraceShape, :HorizontalEpisemaAlignment, :Slur, :ledgerLinePosition } = M
 S = require "exsurge.signs"
 { :AccidentalType, :Custos, :DoubleBar, :FullBar } = S
+B = require "exsurge.barbreak"
 ledger = require "exsurge.ledgerlines"
 { :hasDrawnLedgerLine } = ledger
 Glyphs = require "exsurge.glyphs"
@@ -31,6 +32,14 @@ half = (n) -> math.floor n / 2
 minimumDividerSpace = (ctxt, notation) ->
   return 0 unless ctxt.minimumDividerSpace
   S.barSpace ctxt, notation
+
+-- Préférence de coupure après une barre dans le découpeur glouton : quand une
+-- barre d'au moins une minor (poids >= 2) vient d'être posée et qu'il reste
+-- moins de barBreakPreference × k × (poids − 1) de la largeur de portée, la
+-- ligne se termine après la barre au lieu d'entamer le mot suivant. k = 0.1 :
+-- à 1, minor ~ 10 %, maior ~ 20 %, finalis ~ 30 % ; à 0, jamais (comportement
+-- historique exact). Voir docs/agents/linebreaking.md.
+barBreakGreedyFactor = 0.1
 
 -- ChantLine.ts:61
 isHiddenAccidental = (notation) ->
@@ -628,6 +637,9 @@ ChantLine = oop.extend ChantLayoutElement, {
         newElementStart += 1
         self.notationsStartIndex += 1
     self.startingClef = ctxt.activeClef\clone!
+    -- Espace après la clé de début de ligne : spaceafterlineclef (Gregorio),
+    -- et non l'espace inter-syllabique ordinaire de DefaultTrailingSpace.
+    self.startingClef.trailingSpace = (c) -> c.staffInterval * c.dimensions.spaceafterlineclef
     self.startingClef\performLayout ctxt
     self.startingClef\hide ctxt if ctxt.clefVisibility != "visible" and not startsWithClefChange
     self.startingClef.bounds.x = self.staffLeft
@@ -913,6 +925,24 @@ ChantLine = oop.extend ChantLayoutElement, {
         self.custos = curr
       elseif curr.isNeume
         self.custos = nil
+      if width > 0 and curr.isDivider
+        weight = B.weight curr
+        preference = math.max 0, ctxt.barBreakPreference or 0
+        threshold = preference * barBreakGreedyFactor * (weight - 1) *
+          (self.staffRight - self.staffLeft)
+        nextNotation = notations[i + 2]
+        remaining = self\getWhitespaceOnRight ctxt
+        if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and
+            i < lastNotationIndex and nextNotation and
+            not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and
+            not nextNotation.isDivider and
+            (nextNotation.isNeume or nextNotation.isAccidental or
+              (isClass(nextNotation, TextOnly) and nextNotation\hasLyrics!))
+          -- Même fin de ligne qu'une coupure ordinaire : self.justify garde sa
+          -- règle (la ligne n'est pas la dernière), et les neumes à étirer sont
+          -- recensés comme dans la branche de dépassement.
+          self\findNeumesToJustify prevLyrics
+          break
       i += 1
     lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
     last = notations[lastIndex + 1] or {}
@@ -1764,7 +1794,8 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
       currLyric = curr.lyrics[i]
       needsConnector = currLyric\allowsConnector! and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
       currLyric\setNeedsConnector needsConnector
-      minLeft = self.staffLeft - self.paddingLeft
+      minLeft = math.max self.staffLeft - self.paddingLeft,
+        self.startingClef.bounds\right! + ctxt.intraNeumeSpacing / 2
       if currLyric\getLeft! < minLeft
         curr.bounds.x -= currLyric\getLeft! - minLeft
       space.condensable = math.min space.condensable, currLyric\getLeft! - minLeft

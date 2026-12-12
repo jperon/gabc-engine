@@ -24,6 +24,12 @@ local defs = {
     kind = "length",
     description = "espace entre syllabes d'un même mot"
   },
+  spaceafterlineclef = {
+    gregorio = "spaceafterlineclef",
+    default = tex.texLengthToStaffIntervals("0.23cm"),
+    kind = "length",
+    description = "espace entre la clé de début de ligne et la première note"
+  },
   interwordspacenotes = {
     gregorio = "interwordspacenotes",
     default = 0.5,

@@ -20,6 +20,7 @@ BraceAttachment, BracePoint, BraceShape, HorizontalEpisemaAlignment, Slur, ledge
 local S = require("exsurge.signs")
 local AccidentalType, Custos, DoubleBar, FullBar
 AccidentalType, Custos, DoubleBar, FullBar = S.AccidentalType, S.Custos, S.DoubleBar, S.FullBar
+local B = require("exsurge.barbreak")
 local ledger = require("exsurge.ledgerlines")
 local hasDrawnLedgerLine
 hasDrawnLedgerLine = ledger.hasDrawnLedgerLine
@@ -39,6 +40,7 @@ minimumDividerSpace = function(ctxt, notation)
   end
   return S.barSpace(ctxt, notation)
 end
+local barBreakGreedyFactor = 0.1
 local isHiddenAccidental
 isHiddenAccidental = function(notation)
   return notation.isAccidental and notation.hidden and not notation:hasLyrics()
@@ -895,6 +897,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       end
     end
     self.startingClef = ctxt.activeClef:clone()
+    self.startingClef.trailingSpace = function(c)
+      return c.staffInterval * c.dimensions.spaceafterlineclef
+    end
     self.startingClef:performLayout(ctxt)
     if ctxt.clefVisibility ~= "visible" and not startsWithClefChange then
       self.startingClef:hide(ctxt)
@@ -1287,6 +1292,17 @@ local ChantLine = oop.extend(ChantLayoutElement, {
           self.custos = curr
         elseif curr.isNeume then
           self.custos = nil
+        end
+        if width > 0 and curr.isDivider then
+          local weight = B.weight(curr)
+          local preference = math.max(0, ctxt.barBreakPreference or 0)
+          local threshold = preference * barBreakGreedyFactor * (weight - 1) * (self.staffRight - self.staffLeft)
+          local nextNotation = notations[i + 2]
+          local remaining = self:getWhitespaceOnRight(ctxt)
+          if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and i < lastNotationIndex and nextNotation and not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and not nextNotation.isDivider and (nextNotation.isNeume or nextNotation.isAccidental or (isClass(nextNotation, TextOnly) and nextNotation:hasLyrics())) then
+            self:findNeumesToJustify(prevLyrics)
+            break
+          end
         end
         i = i + 1
         _continue_0 = true
@@ -2669,7 +2685,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
       local currLyric = curr.lyrics[i]
       local needsConnector = currLyric:allowsConnector() and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
       currLyric:setNeedsConnector(needsConnector)
-      local minLeft = self.staffLeft - self.paddingLeft
+      local minLeft = math.max(self.staffLeft - self.paddingLeft, self.startingClef.bounds:right() + ctxt.intraNeumeSpacing / 2)
       if currLyric:getLeft() < minLeft then
         curr.bounds.x = curr.bounds.x - (currLyric:getLeft() - minLeft)
       end

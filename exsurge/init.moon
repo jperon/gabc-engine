@@ -34,6 +34,7 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcAlignment = opts.nabcAlignment if opts.nabcAlignment != nil
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
+  ctxt.barBreakPreference = opts.barBreakPreference if opts.barBreakPreference != nil
   -- Extension locale : espace minimal « // » avant les barres de division.
   -- Absent = false, soit le rendu d'exsurge amont à l'identique.
   ctxt.minimumDividerSpace = opts.minimumDividerSpace if opts.minimumDividerSpace != nil
@@ -89,6 +90,10 @@ line_extents = (score) ->
 --   nabc_scale      facteur du réglage « neumes NABC » (défaut 1)
 --   nabcFont        police NABC (« gregall », « gresgmodern », « grelaon »)
 --   lineBreaking    « optimal » pour les sauts choisis sur tout le score
+--   barBreakPreference  préférence de coupure après une barre : 0 = pénalité
+--                   fixe d'exsurge (-200), 1 (défaut) = graduée par type,
+--                   au-delà = préférence renforcée (voir
+--                   docs/agents/linebreaking.md)
 --   minimumDividerSpace  espace minimal « // » avant les barres de division
 --                   (extension locale, défaut false : rendu amont exact)
 --   unisonBreakBehavior  « breakable » rétablit l'ancien comportement (couper
@@ -103,7 +108,8 @@ line_extents = (score) ->
 --   staff_line_color  couleur CSS des lignes de portée et supplémentaires
 --   dimensions      dimensions nommées, noms GregorioTeX (voir
 --                   exsurge/dimensions.moon et docs/agents/dimensions.md)
--- Sans opts, le rendu est exactement celui de l'oracle (police factice).
+-- Sans opts, le rendu suit les défauts du port (police factice) ; les
+-- dimensions et options nommées permettent de s'en écarter.
 place_annotation = (score, ctxt, opts) ->
   return unless opts
   texts = {}

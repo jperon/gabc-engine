@@ -47,6 +47,9 @@ applyOptions = function(ctxt, opts)
   if opts.lineBreaking ~= nil then
     ctxt.lineBreaking = opts.lineBreaking
   end
+  if opts.barBreakPreference ~= nil then
+    ctxt.barBreakPreference = opts.barBreakPreference
+  end
   if opts.minimumDividerSpace ~= nil then
     ctxt.minimumDividerSpace = opts.minimumDividerSpace
   end
