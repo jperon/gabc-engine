@@ -1503,7 +1503,28 @@ ChantLine.centerDividers = function(self, ctxt)
           curr.bounds.x = math.max(curr.bounds.x, leftPoint + minimumDividerSpace(ctxt, curr))
         end
         if curr:hasLyrics() then
+          local prevLyricRight = 0
+          local k = i - 1
+          while k >= self.notationsStartIndex do
+            if self.score.notations[k + 1]:hasLyrics() then
+              prevLyricRight = LyricArray.getRight(self.score.notations[k + 1].lyrics)
+              break
+            end
+            k = k - 1
+          end
           local offset = oldBoundsX - curr.bounds.x
+          if prevLyricRight > 0 then
+            local lyricLeft = oldBoundsX + curr.lyrics[1].bounds.x
+            local minLeft = prevLyricRight + ctxt.minLyricWordSpacing
+            if lyricLeft < minLeft then
+              local shift = minLeft - lyricLeft
+              if js.truthy(rightPoint) then
+                shift = math.min(shift, math.max(0, rightPoint - barWidth - curr.bounds.x))
+              end
+              curr.bounds.x = curr.bounds.x + shift
+              offset = offset + shift
+            end
+          end
           local j = #curr.lyrics
           while j >= 1 do
             local _update_0 = j

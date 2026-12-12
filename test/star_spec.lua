@@ -44,4 +44,20 @@ checkSize = function(label, staff, text)
 end
 checkSize("taille par défaut", nil, nil)
 checkSize("grande taille", 40.889, 61.333)
+local checkGap
+checkGap = function(label, staff, text)
+  Engine.set_base_sizes(staff, text)
+  local svg, _, err = Engine.render(source, 420)
+  assert(svg, "rendu impossible : " .. tostring(label) .. " (" .. tostring(err) .. ")")
+  local vx, vtx, vsize = findText(svg, "Podatus", "vum :")
+  assert(vx, "« vum : » introuvable : " .. tostring(label))
+  local bx, btx, bsize, body = findText(svg, "FullBar", ">*<")
+  assert(bx, "astérisque introuvable : " .. tostring(label))
+  local vright = vx + vtx + 5 * vsize / 2
+  local astleft = bx + btx
+  local margin = bsize / 6
+  return assert(astleft >= vright + margin, tostring(label) .. " : astérisque à " .. tostring(astleft) .. ", « vum : » finit à " .. tostring(vright) .. " (marge " .. tostring(margin) .. ")")
+end
+checkGap("taille par défaut", nil, nil)
+checkGap("grande taille", 40.889, 61.333)
 return print("star_spec: ok")

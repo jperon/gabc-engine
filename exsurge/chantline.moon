@@ -1069,7 +1069,26 @@ ChantLine.centerDividers = (self, ctxt) ->
           curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
           curr.bounds.x = math.max curr.bounds.x, leftPoint + minimumDividerSpace(ctxt, curr)
         if curr\hasLyrics!
+          -- La parole de la barre (astérisque de chœur) doit rester à droite
+          -- de la dernière parole précédente : « vum : » dépasse sa notation
+          -- à droite, et centerDividers ne regarde que les notations.
+          prevLyricRight = 0
+          k = i - 1
+          while k >= self.notationsStartIndex
+            if self.score.notations[k + 1]\hasLyrics!
+              prevLyricRight = LyricArray.getRight self.score.notations[k + 1].lyrics
+              break
+            k -= 1
           offset = oldBoundsX - curr.bounds.x
+          if prevLyricRight > 0
+            lyricLeft = oldBoundsX + curr.lyrics[1].bounds.x
+            minLeft = prevLyricRight + ctxt.minLyricWordSpacing
+            if lyricLeft < minLeft
+              shift = minLeft - lyricLeft
+              if js.truthy rightPoint
+                shift = math.min shift, math.max(0, rightPoint - barWidth - curr.bounds.x)
+              curr.bounds.x += shift
+              offset += shift
           j = #curr.lyrics
           while j >= 1
             curr.lyrics[j].bounds.x += offset
