@@ -9,6 +9,7 @@ js = require "exsurge.js"
 R = require "exsurge.regex"
 bit = require "bit"
 CT = require "exsurge.chantconst"
+B = require "exsurge.barbreak"
 { :NoteShape } = CT
 D = require "exsurge.drawing"
 Glyphs = require "exsurge.glyphs"
@@ -36,17 +37,10 @@ penalties = {
 -- Extension locale : préférence de coupure après une barre, graduée par
 -- importance. ctxt.barBreakPreference = 0 garde la pénalité fixe -200
 -- d'exsurge amont ; 1 (défaut) multiplie par le poids de la barre ; au-delà,
--- la préférence est renforcée (voir docs/agents/linebreaking.md).
-barBreakWeights = {
-  ["bar@virgula"]: 1
-  ["bar@minimis"]: 1
-  ["bar@minima"]: 1.5
-  ["bar@minor"]: 2
-  ["bar@maior"]: 3
-  ["bar@finalis"]: 4
-  ["bar@dominican"]: 2
-}
-barBreakWeight = (divider) -> barBreakWeights[divider.spaceName] or 1
+-- la préférence est renforcée (voir docs/agents/linebreaking.md). Les poids
+-- sont partagés avec le découpeur glouton via exsurge/barbreak.moon.
+barBreakWeights = B.weights
+barBreakWeight = B.weight
 barBreakPenalty = (ctxt, divider) ->
   base = penalties.afterBar
   preference = math.max 0, ctxt.barBreakPreference or 0

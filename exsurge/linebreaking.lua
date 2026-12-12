@@ -2,6 +2,7 @@ local js = require("exsurge.js")
 local R = require("exsurge.regex")
 local bit = require("bit")
 local CT = require("exsurge.chantconst")
+local B = require("exsurge.barbreak")
 local NoteShape
 NoteShape = CT.NoteShape
 local D = require("exsurge.drawing")
@@ -28,19 +29,8 @@ local penalties = {
   afterBar = -200,
   clefChange = -200
 }
-local barBreakWeights = {
-  ["bar@virgula"] = 1,
-  ["bar@minimis"] = 1,
-  ["bar@minima"] = 1.5,
-  ["bar@minor"] = 2,
-  ["bar@maior"] = 3,
-  ["bar@finalis"] = 4,
-  ["bar@dominican"] = 2
-}
-local barBreakWeight
-barBreakWeight = function(divider)
-  return barBreakWeights[divider.spaceName] or 1
-end
+local barBreakWeights = B.weights
+local barBreakWeight = B.weight
 local barBreakPenalty
 barBreakPenalty = function(ctxt, divider)
   local base = penalties.afterBar
