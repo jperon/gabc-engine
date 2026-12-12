@@ -72,6 +72,10 @@ applyOptions = function(ctxt, opts)
     end
     ctxt:setAccentColor(color)
   end
+  if opts.annotation_color then
+    ctxt.annotationColor = opts.annotation_color
+    ctxt:clearTextCache()
+  end
   if opts.dropCapLines ~= nil then
     ctxt.dropCapLines = opts.dropCapLines
   end

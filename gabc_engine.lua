@@ -667,6 +667,9 @@ render = function(source, w, render_opts)
   if staff_color then
     opts.staff_line_color = staff_color
   end
+  if render_opts.annotation_color then
+    opts.annotation_color = render_opts.annotation_color
+  end
   if render_opts.dimensions then
     opts.dimensions = render_opts.dimensions
   end
