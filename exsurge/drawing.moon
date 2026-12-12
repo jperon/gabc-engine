@@ -413,7 +413,11 @@ ChantContext = oop.extend nil, {
     self.specials["_"] = "_"
     self.specials["%"] = "%"
     self.plusProperties = {}
-    self.asteriskProperties = {}
+    -- L'astérisque de chœur est un caractère de la police du texte : petit et
+    -- en exposant par nature. Gregorio le dessine à la taille des minuscules
+    -- et posé sur leur hauteur x ; 150 % et un dy de 0,22 em (de la taille
+    -- agrandie) donnent ce rendu, quelle que soit la taille de base.
+    self.asteriskProperties = A "font-size", "150%", "dy", "0.22em"
     self.specialCharText = (char) -> self.specialCharMap[char] or char
 
     self.fontStyleDictionary = {
@@ -1957,6 +1961,10 @@ TextElement = oop.extend ChantLayoutElement, {
     properties = span\mergedProperties!
     options = A "source-index", span.index, "class", (ordered_get properties, "class"),
       "style", (if useStyleObject then span\properties! else span\getCss!)
+    -- dy est un attribut SVG, pas une propriété CSS : il sort du style et se
+    -- pose sur le tspan (descente de l'astérisque vers la hauteur x).
+    dy = ordered_get properties, "dy"
+    put options, "dy", dy if dy
     if js.truthy span.newLine
       xOffset = span.xOffset or 0
       put options, "dy", js.numstr(self\lineSpacing(ctxt) * (parseNewLine(span.newLine) or 1)) .. "em"

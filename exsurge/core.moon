@@ -229,7 +229,7 @@ getCssForProperties = (properties) ->
   for entry in *entries
     key = entry[1]
     val = entry[2]
-    if key and js.truthy(val) and key != "class"
+    if key and js.truthy(val) and key != "class" and key != "dy"
       out[#out + 1] = "#{key}: #{js.jsstring(val)};"
   table.concat out
 
