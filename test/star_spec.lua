@@ -6,6 +6,9 @@ local source = [[name: T;
 local gapSource = [[name: T;
 %%
 (c3) no(ji) / / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
+local gapSource3 = [[name: T;
+%%
+(c3) no(ji) / / / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
 local findText
 findText = function(svg, groupClass, needle)
   local pattern = '<g class="ChantNotationElement ' .. groupClass .. '" transform="translate%(([%d%.%-]+),0%)" ><text[^>]- x="([%d%.%-]+)"[^>]-font%-size="([%d%.]+)"[^>]->(.-)</text>'
@@ -83,9 +86,15 @@ end
 checkSize("taille par défaut", nil, nil)
 checkSize("grande taille", 40.889, 61.333)
 local checkGap
-checkGap = function(label, staff, text)
+checkGap = function(label, staff, text, gapSrc, gapWidth)
+  if gapSrc == nil then
+    gapSrc = gapSource
+  end
+  if gapWidth == nil then
+    gapWidth = 475
+  end
   Engine.set_base_sizes(staff, text)
-  local svg, _, err = Engine.render(gapSource, 475)
+  local svg, _, err = Engine.render(gapSrc, gapWidth)
   assert(svg, "rendu impossible : " .. tostring(label) .. " (" .. tostring(err) .. ")")
   if staff then
     checkNoOverlap(svg, label)
@@ -99,8 +108,9 @@ checkGap = function(label, staff, text)
   local astright = astleft + effectiveSize(bsize, body) / 2
   local margin = bsize / 2
   assert(astleft >= vright + margin, tostring(label) .. " : astérisque à " .. tostring(astleft) .. ", « vum : » finit à " .. tostring(vright) .. " (marge " .. tostring(margin) .. ")")
-  return assert(astright <= 475 + 0.0001, tostring(label) .. " : astérisque déborde du système (" .. tostring(astright) .. " > 475)")
+  return assert(astright <= gapWidth + 0.0001, tostring(label) .. " : astérisque déborde du système (" .. tostring(astright) .. " > " .. tostring(gapWidth) .. ")")
 end
 checkGap("taille par défaut", nil, nil)
 checkGap("grande taille", 40.889, 61.333)
+checkGap("recul à travers une parole", 40.889, 61.333, gapSource3, 485)
 return print("star_spec: ok")

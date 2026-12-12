@@ -1539,7 +1539,7 @@ ChantLine.centerDividers = function(self, ctxt)
                 local limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
                 if notation:hasLyrics() then
                   local prevLyric = nil
-                  local j = k
+                  local j = k - 1
                   while j >= self.notationsStartIndex do
                     if self.score.notations[j + 1]:hasLyrics() then
                       prevLyric = self.score.notations[j + 1].lyrics[1]

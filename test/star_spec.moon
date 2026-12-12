@@ -13,6 +13,11 @@ gapSource = [[name: T;
 %%
 (c3) no(ji) / / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
 
+-- Encore plus d'espace : le recul doit traverser la notation « vum : » elle-même.
+gapSource3 = [[name: T;
+%%
+(c3) no(ji) / / / vum :(ij..) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i')a(h) fe(hhh)cit.(fe..)]]
+
 -- Abscisse du groupe, abscisse du <text> qu'il porte, taille de police et
 -- contenu des tspans, pour le premier groupe `groupClass` dont le texte
 -- contient `needle`.
@@ -85,9 +90,9 @@ checkSize "grande taille", 40.889, 61.333
 -- 2. Anticollision : l'astérisque reste à droite de la syllabe précédente,
 -- avec au moins l'espace minimal d'un mot, à taille par défaut et à grande
 -- taille. Largeur 475 : la barre est gardée en fin de ligne et recentrée.
-checkGap = (label, staff, text) ->
+checkGap = (label, staff, text, gapSrc = gapSource, gapWidth = 475) ->
   Engine.set_base_sizes staff, text
-  svg, _, err = Engine.render gapSource, 475
+  svg, _, err = Engine.render gapSrc, gapWidth
   assert svg, "rendu impossible : #{label} (#{err})"
   checkNoOverlap svg, label if staff
   vx, vtx, vsize = findText svg, "Podatus", "vum :"
@@ -100,10 +105,11 @@ checkGap = (label, staff, text) ->
   margin = bsize / 2
   assert astleft >= vright + margin,
     "#{label} : astérisque à #{astleft}, « vum : » finit à #{vright} (marge #{margin})"
-  assert astright <= 475 + 0.0001,
-    "#{label} : astérisque déborde du système (#{astright} > 475)"
+  assert astright <= gapWidth + 0.0001,
+    "#{label} : astérisque déborde du système (#{astright} > #{gapWidth})"
 
 checkGap "taille par défaut", nil, nil
 checkGap "grande taille", 40.889, 61.333
+checkGap "recul à travers une parole", 40.889, 61.333, gapSource3, 485
 
 print "star_spec: ok"

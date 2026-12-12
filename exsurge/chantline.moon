@@ -1110,7 +1110,7 @@ ChantLine.centerDividers = (self, ctxt) ->
                 limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
                 if notation\hasLyrics!
                   prevLyric = nil
-                  j = k
+                  j = k - 1
                   while j >= self.notationsStartIndex
                     if self.score.notations[j + 1]\hasLyrics!
                       prevLyric = self.score.notations[j + 1].lyrics[1]
