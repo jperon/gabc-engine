@@ -113,4 +113,62 @@ end
 checkGap("taille par défaut", nil, nil)
 checkGap("grande taille", 40.889, 61.333)
 checkGap("recul à travers une parole", 40.889, 61.333, gapSource3, 485)
+local eolSource = [[name: T;
+%%
+(c3) no(g)a(h) *(:) (z) qui(i)a(j)]]
+local findCustos
+findCustos = function(svg)
+  for x in svg:gmatch('<g class="ChantNotationElement Custos" transform="translate%(([%d%.%-]+),0%)" >') do
+    return tonumber(x)
+  end
+  return nil
+end
+local findBarWidth
+findBarWidth = function(svg)
+  for w in svg:gmatch('<g class="ChantNotationElement FullBar" .-width="([%d%.]+)"') do
+    return tonumber(w)
+  end
+  return 0
+end
+local checkEol
+checkEol = function(label, staff, text, src, width, clearPrev, noOverlap)
+  if clearPrev == nil then
+    clearPrev = false
+  end
+  if noOverlap == nil then
+    noOverlap = true
+  end
+  Engine.set_base_sizes(staff, text)
+  local svg, _, err = Engine.render(src, width)
+  assert(svg, "rendu impossible : " .. tostring(label) .. " (" .. tostring(err) .. ")")
+  if noOverlap then
+    checkNoOverlap(svg, label)
+  end
+  local bx, btx, bsize, body = findText(svg, "FullBar", ">*<")
+  assert(bx, "astérisque introuvable : " .. tostring(label))
+  local custos = findCustos(svg)
+  assert(custos, "custos introuvable : " .. tostring(label))
+  local barWidth = findBarWidth(svg)
+  local space = bsize / 4
+  assert(bx + barWidth <= custos - space + 0.0001, tostring(label) .. " : barre finit à " .. tostring(bx + barWidth) .. ", custos à " .. tostring(custos) .. " (espace " .. tostring(space) .. ")")
+  local astleft = bx + btx
+  local astright = astleft + effectiveSize(bsize, body) / 2
+  assert(astright <= width + 0.0001, tostring(label) .. " : astérisque déborde du système (" .. tostring(astright) .. " > " .. tostring(width) .. ")")
+  if clearPrev then
+    local barPos = svg:find('<g class="ChantNotationElement FullBar"', 1, true)
+    local boxes = lyricBoxes(svg:sub(1, barPos - 1))
+    local prev = boxes[#boxes]
+    assert(prev, "parole précédente introuvable : " .. tostring(label))
+    return assert(astleft >= prev.right + bsize / 2 - 0.05, tostring(label) .. " : astérisque à " .. tostring(astleft) .. ", parole précédente finit à " .. tostring(prev.right))
+  end
+end
+checkEol("fin de système, taille par défaut", nil, nil, eolSource, 105)
+local eolRecoilSource = [[name: T;
+%%
+(c3) a(f) (,) b(g) c(h) *(:) (z) d(i)]]
+checkEol("recul à travers une notation à paroles", nil, nil, eolRecoilSource, 142, true)
+local eolWideSource = [[name: T;
+%%
+(c3) Can(ehg)tá(hi)te(i) Dó(i)mi(i)no(i) cán(ik)ti(j)cum(j) no(ji)vum:(ij) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i)a(h) fe(hhh)cit.(fe) (::)]]
+checkEol("astérisque après une parole longue", nil, nil, eolWideSource, 400, true, false)
 return print("star_spec: ok")
