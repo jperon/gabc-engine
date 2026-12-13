@@ -51,6 +51,21 @@ startsWordWithLyrics = (notation) ->
     (notation.lyrics[1].lyricType == LyricType.BeginningSyllable or
      notation.lyrics[1].lyricType == LyricType.SingleSyllable)
 
+-- Préfixe rubriciel (℣., ℟., …) ou numéro de verset : le texte dessiné
+-- avant la voyelle déborde à gauche de la note. Le premier span d'un signe
+-- spécial porte la police des caractères spéciaux ; un signe seul (« * »,
+-- « + ») n'a pas de texte après lui et n'est pas un préfixe.
+hasLyricPrefix = (ctxt, lyric) ->
+  return true if lyric\shownVerseNumber!
+  spans = lyric.spans
+  return false unless spans and #spans > 1
+  props = spans[1]\mergedProperties!
+  for pair in *ctxt.specialCharProperties
+    if pair[1] == "font-family"
+      for prop in *props
+        return true if prop[1] == "font-family" and prop[2] == pair[2]
+  false
+
 -- ChantLine.ts:78
 isClefLineBreak = (notations, index) ->
   js.truthy(notations[index + 1].isClef) and not notations[index + 1]\hasLyrics! and
@@ -1065,6 +1080,16 @@ ChantLine.centerDividers = (self, ctxt) ->
             rightPoint = nextAlt.bounds.x
           elseif rightPoint < curr.bounds\right!
             rightPoint = 0
+        -- Le préfixe de la parole suivante déborde à gauche de sa note : la
+        -- barre centrée ne doit pas venir dessous.
+        if nxt and nxt\hasLyrics! and js.truthy rightPoint
+          prefixLeft = nil
+          for lyric in *nxt.lyrics
+            if hasLyricPrefix ctxt, lyric
+              lyricLeft = lyric\getLeft!
+              prefixLeft = lyricLeft if prefixLeft == nil or lyricLeft < prefixLeft
+          if prefixLeft
+            rightPoint = math.min rightPoint, prefixLeft - ctxt.intraNeumeSpacing / 2
         if js.truthy(leftPoint) and js.truthy(rightPoint)
           curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
           curr.bounds.x = math.max curr.bounds.x, leftPoint + minimumDividerSpace(ctxt, curr)
@@ -1865,6 +1890,20 @@ ChantLine.handleSlurs = (self, ctxt, note) ->
       self.slurs[#self.slurs + 1] = Slur.new ctxt, self\startX(startObj), y, point.x, point.y, mark.isAbove
       openSlurs[side] = nil
 
+-- Élément structurel (clé ou barre) le plus proche à gauche de la notation,
+-- sans franchir une parole : c'est lui qu'un préfixe de paroles (℣., ℟.,
+-- numéro de verset), dessiné avant la voyelle, ne doit pas recouvrir.
+nearestStructural = (line, notation) ->
+  return nil unless notation.notationIndex
+  notations = line.score.notations
+  k = notation.notationIndex - 1
+  while k >= line.notationsStartIndex
+    n = notations[k + 1]
+    break if n\hasLyrics!
+    return n if n.isClef or n.isDivider
+    k -= 1
+  nil
+
 -- ChantLine.ts:2752
 ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNotationBoundary, condensableSpaces) ->
   condensableSpaces = { sum: 0 } if condensableSpaces == nil
@@ -2038,6 +2077,52 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     break unless #curr.lyrics > 1 and hasShifted and atLeastOneWithoutConnector
   condensableSpaces.sum = sumCondensable(condensableSpaces) if condensed
   curr.bounds.x += clearShift! if cleared
+  -- Un préfixe de paroles déborde à gauche de sa note. Après une clé ou une
+  -- barre, lui réserver la place : il ne doit pas recouvrir l'élément
+  -- structurel, et la condensation ne doit pas reprendre cet écart.
+  hasPrefix = false
+  if curr\hasLyrics!
+    for lyric in *curr.lyrics
+      hasPrefix = true if hasLyricPrefix ctxt, lyric
+  structural = if hasPrefix then nearestStructural(self, curr) else nil
+  if structural
+    minLeft = structural.bounds\right! + ctxt.intraNeumeSpacing / 2
+    shift = 0
+    for lyric in *curr.lyrics
+      continue unless hasLyricPrefix ctxt, lyric
+      shift = math.max shift, minLeft - lyric\getLeft!
+    if shift > 0.01
+      curr.bounds.x += shift
+      space.total += shift
+      space.condensable = 0
+      -- Réduction maximale encore permise avant de recoller à la clé/barre ou
+      -- à la parole précédente : on retire l'excédent des espaces condensables
+      -- qui précèdent, de droite à gauche.
+      allowed = math.huge
+      for i, lyric in ipairs curr.lyrics
+        continue unless hasLyricPrefix ctxt, lyric
+        allowed = math.min allowed, math.max(0, lyric\getLeft! - minLeft)
+        if prevLyrics[i]
+          allowed = math.min allowed,
+            math.max(0, lyric\getLeft! - prevLyrics[i]\getRight! - ctxt.minLyricWordSpacing)
+      if allowed < math.huge
+        runSum = 0
+        k = #condensableSpaces
+        while k >= 1
+          s = condensableSpaces[k]
+          break if s.notation\hasLyrics!
+          runSum += s.condensable
+          k -= 1
+        excess = runSum - allowed
+        k = #condensableSpaces
+        while k >= 1 and excess > 0.0001
+          s = condensableSpaces[k]
+          break if s.notation\hasLyrics!
+          take = math.min s.condensable, excess
+          s.condensable -= take
+          condensableSpaces.sum -= take
+          excess -= take
+          k -= 1
   i = math.min(#curr.lyrics, #prevLyrics) - 1
   while i >= 0
     pLyrics = prevLyrics[i + 1]
