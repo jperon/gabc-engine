@@ -113,4 +113,63 @@ end
 checkGap("taille par défaut", nil, nil)
 checkGap("grande taille", 40.889, 61.333)
 checkGap("recul à travers une parole", 40.889, 61.333, gapSource3, 485)
+local coupledSource = [[name: T;
+%%
+(c4) mi(jk)hi :(j.) (:) * et(jh~) sé(hj)mi(j)tas(j)]]
+local spanBaselines
+spanBaselines = function(svg, needle)
+  local pattern = '<g class="ChantNotationElement [^"]*" transform="translate%(([%d%.%-]+),0%)" ><text[^>]- x="([%d%.%-]+)" y="([%d%.%-]+)"[^>]-font%-size="([%d%.]+)"[^>]->(.-)</text>'
+  for gx, tx, ty, size, body in svg:gmatch(pattern) do
+    if body:find(needle, 1, true) then
+      local base = tonumber(ty)
+      local shift = 0
+      local out = { }
+      for attrs, txt in body:gmatch('<tspan([^>]*)>(.-)</tspan>') do
+        local fs = tonumber(size)
+        local pct = attrs:match("font%-size:%s*([%d%.]+)%%")
+        local px = attrs:match("font%-size:%s*([%d%.]+)px")
+        if pct then
+          fs = fs * tonumber(pct) / 100
+        elseif px then
+          fs = tonumber(px)
+        end
+        local dy = attrs:match('dy="([%d%.%-]+)em"')
+        if dy then
+          shift = shift + (tonumber(dy) * fs)
+        end
+        out[#out + 1] = {
+          text = txt,
+          baseline = base + shift
+        }
+      end
+      return out
+    end
+  end
+  return nil
+end
+Engine.set_base_sizes(nil, nil)
+local svg, _, err = Engine.render(coupledSource, 800)
+assert(svg, "rendu impossible : astérisque et syllabe liés (" .. tostring(err) .. ")")
+local etSpans = spanBaselines(svg, "et")
+local seSpans = spanBaselines(svg, "sé")
+assert(etSpans and seSpans, "« et » ou « sé » introuvable")
+local ast, et, se = nil, nil, nil
+for _index_0 = 1, #etSpans do
+  local s = etSpans[_index_0]
+  if s.text:find("*", 1, true) then
+    ast = s
+  end
+  if s.text:find("et", 1, true) then
+    et = s
+  end
+end
+for _index_0 = 1, #seSpans do
+  local s = seSpans[_index_0]
+  if s.text:find("sé", 1, true) then
+    se = s
+  end
+end
+assert(ast and et and se, "tspan « * », « et » ou « sé » introuvable")
+assert(ast.baseline > et.baseline + 0.0001, "l'astérisque n'est pas descendu")
+assert(math.abs(et.baseline - se.baseline) < 0.0001, "« et » (" .. tostring(et.baseline) .. ") n'est pas sur la ligne de base de « sé » (" .. tostring(se.baseline) .. ")")
 return print("star_spec: ok")

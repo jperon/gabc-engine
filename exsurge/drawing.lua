@@ -1937,6 +1937,24 @@ escapeForTspan = function(v)
     return subsForTspans[m.text]
   end)
 end
+local dyOffset
+dyOffset = function(dy, fontSize)
+  local value, unit = js.jsstring(dy):match("^%s*([%-%d%.]+)%s*(%a*)%s*$")
+  if not (value) then
+    return 0
+  end
+  local n = tonumber(value)
+  local _exp_0 = unit
+  if "" == _exp_0 or "px" == _exp_0 then
+    return n
+  elseif "em" == _exp_0 then
+    return n * fontSize
+  elseif "%" == _exp_0 then
+    return n * fontSize / 100
+  else
+    return 0
+  end
+end
 local TextElement = oop.extend(ChantLayoutElement, {
   init = function(self, ctxt, text, fontFamily, fontSize, textAnchor, sourceIndex, sourceGabc, textType, measure)
     ChantLayoutElement.init(self)
@@ -2697,10 +2715,30 @@ local TextElement = oop.extend(ChantLayoutElement, {
     local spans = { }
     local position = 0
     local firstLine = true
+    local lineShift = 0
+    local currentShift = 0
     local _list_0 = self.spans
     for _index_0 = 1, #_list_0 do
       local span = _list_0[_index_0]
       local options = self:getSpanOptions(span, ctxt)
+      local properties = span:mergedProperties()
+      local fontSize = self:fontSizeForProperties(ctxt, properties)
+      local desired = lineShift
+      if js.truthy(span.newLine) then
+        lineShift = lineShift + (self:lineSpacing(ctxt) * fontSize * (parseNewLine(span.newLine) or 1))
+        desired = lineShift
+      else
+        local dy = ordered_get(properties, "dy")
+        if dy then
+          desired = desired + dyOffset(dy, fontSize)
+        end
+      end
+      if math.abs(desired - currentShift) > 1e-9 then
+        put(options, "dy", js.numstr((desired - currentShift) / fontSize) .. "em")
+      else
+        remove_prop(options, "dy")
+      end
+      currentShift = desired
       local text = span.text
       if ctxt.explicitSpanSpaces and firstLine and self.textAnchor == "start" and position > 0 and not js.truthy(span.newLine) then
         local leading = text:match("^ +")

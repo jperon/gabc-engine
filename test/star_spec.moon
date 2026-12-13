@@ -112,4 +112,50 @@ checkGap "taille par défaut", nil, nil
 checkGap "grande taille", 40.889, 61.333
 checkGap "recul à travers une parole", 40.889, 61.333, gapSource3, 485
 
+-- 3. La descente de l'astérisque ne doit pas entraîner la syllabe qui le suit
+-- dans le même élément de texte (« * et ») : « et » garde la ligne de base des
+-- paroles, comme « sé ».
+coupledSource = [[name: T;
+%%
+(c4) mi(jk)hi :(j.) (:) * et(jh~) sé(hj)mi(j)tas(j)]]
+
+-- Ligne de base effective de chaque tspan d'un <text> de paroles : dy est
+-- relatif et se cumule sur les tspans suivants, et un font-size en % ou px
+-- change la valeur d'un em.
+spanBaselines = (svg, needle) ->
+  pattern = '<g class="ChantNotationElement [^"]*" transform="translate%(([%d%.%-]+),0%)" ><text[^>]- x="([%d%.%-]+)" y="([%d%.%-]+)"[^>]-font%-size="([%d%.]+)"[^>]->(.-)</text>'
+  for gx, tx, ty, size, body in svg\gmatch pattern
+    if body\find needle, 1, true
+      base = tonumber ty
+      shift = 0
+      out = {}
+      for attrs, txt in body\gmatch '<tspan([^>]*)>(.-)</tspan>'
+        fs = tonumber size
+        pct = attrs\match "font%-size:%s*([%d%.]+)%%"
+        px = attrs\match "font%-size:%s*([%d%.]+)px"
+        if pct then fs = fs * tonumber(pct) / 100
+        elseif px then fs = tonumber px
+        dy = attrs\match 'dy="([%d%.%-]+)em"'
+        shift += tonumber(dy) * fs if dy
+        out[#out + 1] = { text: txt, baseline: base + shift }
+      return out
+  nil
+
+Engine.set_base_sizes nil, nil
+svg, _, err = Engine.render coupledSource, 800
+assert svg, "rendu impossible : astérisque et syllabe liés (#{err})"
+etSpans = spanBaselines svg, "et"
+seSpans = spanBaselines svg, "sé"
+assert etSpans and seSpans, "« et » ou « sé » introuvable"
+ast, et, se = nil, nil, nil
+for s in *etSpans
+  ast = s if s.text\find "*", 1, true
+  et = s if s.text\find "et", 1, true
+for s in *seSpans
+  se = s if s.text\find "sé", 1, true
+assert ast and et and se, "tspan « * », « et » ou « sé » introuvable"
+assert ast.baseline > et.baseline + 0.0001, "l'astérisque n'est pas descendu"
+assert math.abs(et.baseline - se.baseline) < 0.0001,
+  "« et » (#{et.baseline}) n'est pas sur la ligne de base de « sé » (#{se.baseline})"
+
 print "star_spec: ok"

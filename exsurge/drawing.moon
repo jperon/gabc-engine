@@ -1462,6 +1462,18 @@ escapeForTspan = (v) ->
   str = js.jsstring v
   R.replace tspanEscapeRegex, str, (m) -> subsForTspans[m.text]
 
+-- Déplacement vertical d'un dy SVG, en unités utilisateur, pour une taille de
+-- police donnée (em et % sont relatifs à cette taille).
+dyOffset = (dy, fontSize) ->
+  value, unit = js.jsstring(dy)\match "^%s*([%-%d%.]+)%s*(%a*)%s*$"
+  return 0 unless value
+  n = tonumber value
+  switch unit
+    when "", "px" then n
+    when "em" then n * fontSize
+    when "%" then n * fontSize / 100
+    else 0
+
 -- Drawing.ts:3420
 TextElement = oop.extend ChantLayoutElement, {
   init: (self, ctxt, text, fontFamily, fontSize, textAnchor, sourceIndex, sourceGabc, textType, measure) ->
@@ -1997,8 +2009,27 @@ TextElement = oop.extend ChantLayoutElement, {
     spans = {}
     position = 0
     firstLine = true
+    -- dy est relatif et se cumule sur les tspans suivants : on tient la
+    -- descente courante et on ne pose sur chaque tspan que l'écart avec elle,
+    -- pour que la descente de l'astérisque ne déplace pas la syllabe suivante.
+    lineShift = 0
+    currentShift = 0
     for span in *self.spans
       options = self\getSpanOptions span, ctxt
+      properties = span\mergedProperties!
+      fontSize = self\fontSizeForProperties ctxt, properties
+      desired = lineShift
+      if js.truthy span.newLine
+        lineShift += self\lineSpacing(ctxt) * fontSize * (parseNewLine(span.newLine) or 1)
+        desired = lineShift
+      else
+        dy = ordered_get properties, "dy"
+        desired += dyOffset dy, fontSize if dy
+      if math.abs(desired - currentShift) > 1e-9
+        put options, "dy", js.numstr((desired - currentShift) / fontSize) .. "em"
+      else
+        remove_prop options, "dy"
+      currentShift = desired
       text = span.text
       -- Un espace en tête de tspan disparaît au rendu (MuPDF, librsvg) :
       -- on le retire du texte et on pose le tspan à l'abscisse qu'il occupe,
