@@ -97,7 +97,10 @@ marque en effet la syllabe précédente comme « milieu de mot » alors qu'elle
 termine le mot ; sans cette garde, le rapprochement soudait deux mots
 (« dico » et « gau- » dans l'Introït Gaudete). La garde vaut aussi après une
 syllabe finale (ponctuation comprise), même séparée du mot suivant par une
-barre sans parole : « co, » et « gau » dans le même Introït.
+barre sans parole : « co, » et « gau » dans le même Introït. La reprise de
+place en fin de système (`keepWithinStaffRight`) respecte cet écart : les
+prises d'espace dans les notations sans parole (barre, texte) qui séparent les
+deux mots décalent la parole suivante et ne peuvent plus l'annuler.
 
 ## Espace après la clé
 

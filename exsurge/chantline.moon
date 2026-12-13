@@ -1348,8 +1348,13 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
   takes = {}
   wanted = excess
   k = overIndex
+  -- Marge encore disponible entre les deux paroles encadrantes : les prises
+  -- d'espace dans les notations sans parole (barre, texte) décalent aussi la
+  -- parole suivante, et ne doivent pas manger l'écart garanti entre deux mots.
+  guard = nil
   while k > firstIndex and wanted > 0.0001
     gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
+    guard = nil if guard and k <= guard.prevIndex
     -- Ne jamais manger l'espace minimal entre une parole et la précédente :
     -- retirer ce gap décale la parole d'autant vers la gauche.
     if ctxt.keepLyricsWithinStaffRight and notations[k]\hasLyrics!
@@ -1371,8 +1376,11 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
           ctxt.minLyricWordSpacing
         clearance = LyricArray.getLeft(notations[k].lyrics) - prevLyricRight - required
         gap = math.min gap, math.max(0, clearance)
+        guard = { prevIndex: j, remaining: math.max(0, clearance) }
+    gap = math.min gap, guard.remaining if guard
     take = math.min wanted, gap
     takes[k] = take
+    guard.remaining -= take if guard
     wanted -= take
     k -= 1
   total = excess - wanted

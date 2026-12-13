@@ -1857,8 +1857,12 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
   local takes = { }
   local wanted = excess
   local k = overIndex
+  local guard = nil
   while k > firstIndex and wanted > 0.0001 do
     local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
+    if guard and k <= guard.prevIndex then
+      guard = nil
+    end
     if ctxt.keepLyricsWithinStaffRight and notations[k]:hasLyrics() then
       local prevLyricRight = 0
       local prevLyric = nil
@@ -1882,10 +1886,20 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
         end
         local clearance = LyricArray.getLeft(notations[k].lyrics) - prevLyricRight - required
         gap = math.min(gap, math.max(0, clearance))
+        guard = {
+          prevIndex = j,
+          remaining = math.max(0, clearance)
+        }
       end
+    end
+    if guard then
+      gap = math.min(gap, guard.remaining)
     end
     local take = math.min(wanted, gap)
     takes[k] = take
+    if guard then
+      guard.remaining = guard.remaining - take
+    end
     wanted = wanted - take
     k = k - 1
   end
