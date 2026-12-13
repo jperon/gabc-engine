@@ -95,7 +95,9 @@ moins la largeur d'une espace de la police des paroles, jamais de chevauchement.
 Un groupe de notes sans parole (second néume d'une syllabe, barre collée)
 marque en effet la syllabe précédente comme « milieu de mot » alors qu'elle
 termine le mot ; sans cette garde, le rapprochement soudait deux mots
-(« dico » et « gau- » dans l'Introït Gaudete).
+(« dico » et « gau- » dans l'Introït Gaudete). La garde vaut aussi après une
+syllabe finale (ponctuation comprise), même séparée du mot suivant par une
+barre sans parole : « co, » et « gau » dans le même Introït.
 
 ## Espace après la clé
 

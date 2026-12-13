@@ -1447,6 +1447,25 @@ local lyricSpaceWidth
 lyricSpaceWidth = function(ctxt)
   return Lyric.new(ctxt, " ", LyricType.SingleSyllable).bounds.width
 end
+local continuesWord
+continuesWord = function(p, c)
+  if not (p and c) then
+    return false
+  end
+  return p:allowsConnector() and (c.lyricType == LyricType.MiddleSyllable or c.lyricType == LyricType.EndingSyllable)
+end
+local lyricWordGap
+lyricWordGap = function(ctxt)
+  return math.max(ctxt.minLyricWordSpacing or 0, lyricSpaceWidth(ctxt))
+end
+local isWordSyllable
+isWordSyllable = function(lyric)
+  if not (lyric) then
+    return false
+  end
+  local t = lyric.lyricType
+  return t == LyricType.SingleSyllable or t == LyricType.BeginningSyllable or t == LyricType.MiddleSyllable or t == LyricType.EndingSyllable
+end
 ChantLine.adjustConnectors = function(self, ctxt)
   if ctxt.alwaysDrawConnector then
     return 
@@ -1480,7 +1499,7 @@ ChantLine.adjustConnectors = function(self, ctxt)
         repeat
           local p = prev.lyrics[j]
           local c = curr.lyrics[j]
-          if not (p and c and p.originalText and c.originalText and p:allowsConnector() and not p.preventConnector) then
+          if not (p and c and p.originalText and c.originalText and (p:allowsConnector() or (p.lyricType == LyricType.EndingSyllable and isWordSyllable(c))) and not p.preventConnector) then
             _continue_1 = true
             break
           end
@@ -1491,14 +1510,13 @@ ChantLine.adjustConnectors = function(self, ctxt)
             _continue_1 = true
             break
           end
-          local continuesWord = c.lyricType == LyricType.MiddleSyllable or c.lyricType == LyricType.EndingSyllable
-          if not (continuesWord) then
+          if not (continuesWord(p, c)) then
             if p.needsConnector then
               p:setNeedsConnector(false)
             end
             local gap = c:getLeft() - p:getRight()
             if not (spaceWidth) then
-              spaceWidth = lyricSpaceWidth(ctxt)
+              spaceWidth = lyricWordGap(ctxt)
             end
             if gap < spaceWidth - 0.0001 then
               c.bounds.x = c.bounds.x + (spaceWidth - gap)
@@ -1843,16 +1861,26 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
     local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
     if ctxt.keepLyricsWithinStaffRight and notations[k]:hasLyrics() then
       local prevLyricRight = 0
+      local prevLyric = nil
       local j = k - 1
       while j >= firstIndex do
         if notations[j]:hasLyrics() then
+          prevLyric = notations[j].lyrics[1]
           prevLyricRight = LyricArray.getRight(notations[j].lyrics)
           break
         end
         j = j - 1
       end
       if prevLyricRight > 0 then
-        local clearance = LyricArray.getLeft(notations[k].lyrics) - prevLyricRight - ctxt.minLyricWordSpacing
+        local required
+        if prevLyric and continuesWord(prevLyric, notations[k].lyrics[1]) then
+          required = ctxt.minLyricWordSpacing
+        elseif isWordSyllable(notations[k].lyrics[1]) then
+          required = lyricWordGap(ctxt)
+        else
+          required = ctxt.minLyricWordSpacing
+        end
+        local clearance = LyricArray.getLeft(notations[k].lyrics) - prevLyricRight - required
         gap = math.min(gap, math.max(0, clearance))
       end
     end

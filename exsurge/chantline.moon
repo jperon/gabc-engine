@@ -1046,6 +1046,27 @@ ChantLine = oop.extend ChantLayoutElement, {
 lyricSpaceWidth = (ctxt) ->
   Lyric.new(ctxt, " ", LyricType.SingleSyllable).bounds.width
 
+-- c continue le mot de p si p peut porter un connecteur et que c en est une
+-- syllabe médiane ou finale. Une syllabe initiale (ou seule) ouvre un autre
+-- mot, même quand p est typée « milieu » (groupe de notes sans parole).
+continuesWord = (p, c) ->
+  return false unless p and c
+  p\allowsConnector! and
+    (c.lyricType == LyricType.MiddleSyllable or c.lyricType == LyricType.EndingSyllable)
+
+-- Écart minimal entre deux mots : une espace de la police des paroles, et
+-- jamais moins que l'espace de mot déjà exigé par le moteur.
+lyricWordGap = (ctxt) ->
+  math.max ctxt.minLyricWordSpacing or 0, lyricSpaceWidth ctxt
+
+-- Syllabe de mot ordinaire (les directives, astérisques et rubriques, ne sont
+-- pas des mots : elles gardent l'espacement historique).
+isWordSyllable = (lyric) ->
+  return false unless lyric
+  t = lyric.lyricType
+  t == LyricType.SingleSyllable or t == LyricType.BeginningSyllable or
+    t == LyricType.MiddleSyllable or t == LyricType.EndingSyllable
+
 -- Tirets de syllabe après justification : comme dans le GR, un tiret n'est
 -- dessiné que s'il a la place de tenir entre les deux paroles (seuil
 -- hyphenThreshold, en largeur de tiret). Sinon les paroles se rapprochent et
@@ -1071,7 +1092,9 @@ ChantLine.adjustConnectors = (self, ctxt) ->
       p = prev.lyrics[j]
       c = curr.lyrics[j]
       continue unless p and c and p.originalText and c.originalText and
-        p\allowsConnector! and not p.preventConnector
+        (p\allowsConnector! or
+          (p.lyricType == LyricType.EndingSyllable and isWordSyllable c)) and
+        not p.preventConnector
       if p.forceConnector
         p\setNeedsConnector true unless p.needsConnector
         continue
@@ -1079,15 +1102,13 @@ ChantLine.adjustConnectors = (self, ctxt) ->
       -- finale : une syllabe initiale (ou seule) ouvre un autre mot, même
       -- quand p est typée « début » ou « milieu » (groupe de notes sans
       -- parole, par exemple une barre collée à la syllabe).
-      continuesWord = c.lyricType == LyricType.MiddleSyllable or
-        c.lyricType == LyricType.EndingSyllable
-      unless continuesWord
+      unless continuesWord p, c
         -- Entre deux mots, pas de tiret et jamais moins d'une espace : le
         -- rapprochement ne doit pas souder deux mots.
         p\setNeedsConnector false if p.needsConnector
         gap = c\getLeft! - p\getRight!
         unless spaceWidth
-          spaceWidth = lyricSpaceWidth ctxt
+          spaceWidth = lyricWordGap ctxt
         if gap < spaceWidth - 0.0001
           c.bounds.x += spaceWidth - gap
         continue
@@ -1333,14 +1354,22 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
     -- retirer ce gap décale la parole d'autant vers la gauche.
     if ctxt.keepLyricsWithinStaffRight and notations[k]\hasLyrics!
       prevLyricRight = 0
+      prevLyric = nil
       j = k - 1
       while j >= firstIndex
         if notations[j]\hasLyrics!
+          prevLyric = notations[j].lyrics[1]
           prevLyricRight = LyricArray.getRight notations[j].lyrics
           break
         j -= 1
       if prevLyricRight > 0
-        clearance = LyricArray.getLeft(notations[k].lyrics) - prevLyricRight - ctxt.minLyricWordSpacing
+        required = if prevLyric and continuesWord(prevLyric, notations[k].lyrics[1])
+          ctxt.minLyricWordSpacing
+        elseif isWordSyllable notations[k].lyrics[1]
+          lyricWordGap ctxt
+        else
+          ctxt.minLyricWordSpacing
+        clearance = LyricArray.getLeft(notations[k].lyrics) - prevLyricRight - required
         gap = math.min gap, math.max(0, clearance)
     take = math.min wanted, gap
     takes[k] = take
