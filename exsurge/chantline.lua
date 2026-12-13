@@ -1605,7 +1605,11 @@ ChantLine.centerDividers = function(self, ctxt)
               end
               if prevIndex then
                 prevLyricRight = LyricArray.getRight(self.score.notations[prevIndex].lyrics)
-                local need = prevLyricRight + ctxt.minLyricWordSpacing + astHalf - curr.bounds.x
+                local lo = prevLyricRight + ctxt.minLyricWordSpacing + astHalf
+                if lo <= hi and curr.bounds.x < lo then
+                  curr.bounds.x = lo
+                end
+                local need = lo - curr.bounds.x
                 k = prevIndex - 1
                 while need > 0.0001 and k >= self.notationsStartIndex do
                   local notation = self.score.notations[k + 1]
@@ -1644,6 +1648,10 @@ ChantLine.centerDividers = function(self, ctxt)
                     end
                   end
                   k = k - 1
+                end
+                if need > 0.0001 then
+                  local maxShift = math.max(0, self.staffRight - (curr.bounds.x + lyric.bounds.x + lyric.bounds.width))
+                  lyric.bounds.x = lyric.bounds.x + math.min(need, maxShift)
                 end
               end
             end

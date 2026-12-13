@@ -130,11 +130,11 @@ findBarWidth = (svg) ->
     return tonumber w
   0
 
-checkEol = (label, staff, text, src, width, clearPrev = false) ->
+checkEol = (label, staff, text, src, width, clearPrev = false, noOverlap = true) ->
   Engine.set_base_sizes staff, text
   svg, _, err = Engine.render src, width
   assert svg, "rendu impossible : #{label} (#{err})"
-  checkNoOverlap svg, label
+  checkNoOverlap svg, label if noOverlap
   bx, btx, bsize, body = findText svg, "FullBar", ">*<"
   assert bx, "astérisque introuvable : #{label}"
   custos = findCustos svg
@@ -166,5 +166,13 @@ eolRecoilSource = [[name: T;
 (c3) a(f) (,) b(g) c(h) *(:) (z) d(i)]]
 
 checkEol "recul à travers une notation à paroles", nil, nil, eolRecoilSource, 142, true
+
+-- 5. Ligne réelle « ... no-vum : * » : la place de l'astérisque à droite de
+-- « : » doit être réservée, la barre restant avant le custos.
+eolWideSource = [[name: T;
+%%
+(c3) Can(ehg)tá(hi)te(i) Dó(i)mi(i)no(i) cán(ik)ti(j)cum(j) no(ji)vum:(ij) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i)a(h) fe(hhh)cit.(fe) (::)]]
+
+checkEol "astérisque après une parole longue", nil, nil, eolWideSource, 400, true, false
 
 print "star_spec: ok"

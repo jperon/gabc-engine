@@ -1162,8 +1162,12 @@ ChantLine.centerDividers = (self, ctxt) ->
                 k -= 1
               if prevIndex
                 prevLyricRight = LyricArray.getRight self.score.notations[prevIndex].lyrics
-                need = prevLyricRight + ctxt.minLyricWordSpacing + astHalf -
-                  curr.bounds.x
+                lo = prevLyricRight + ctxt.minLyricWordSpacing + astHalf
+                -- De la place entre la parole précédente et le custos :
+                -- pousser la barre jusqu'à l'écart minimal plutôt que de
+                -- laisser l'astérisque coller à la parole précédente.
+                curr.bounds.x = lo if lo <= hi and curr.bounds.x < lo
+                need = lo - curr.bounds.x
                 -- Reprendre l'espace aux écarts antérieurs en déplaçant la
                 -- notation avec ses paroles, mais sans la barre : l'écart
                 -- entre la parole précédente et l'astérisque grandit d'autant.
@@ -1193,6 +1197,12 @@ ChantLine.centerDividers = (self, ctxt) ->
                         self.score.notations[m].bounds.x -= take
                       need -= take
                   k -= 1
+                -- Dernier recours : l'espace n'existe nulle part, décaler
+                -- l'astérisque à droite de la barre, sans quitter la portée.
+                if need > 0.0001
+                  maxShift = math.max 0,
+                    self.staffRight - (curr.bounds.x + lyric.bounds.x + lyric.bounds.width)
+                  lyric.bounds.x += math.min need, maxShift
       elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar))
         curr.bounds.x = self.staffRight - curr.bounds.width
         if prev

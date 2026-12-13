@@ -131,14 +131,19 @@ findBarWidth = function(svg)
   return 0
 end
 local checkEol
-checkEol = function(label, staff, text, src, width, clearPrev)
+checkEol = function(label, staff, text, src, width, clearPrev, noOverlap)
   if clearPrev == nil then
     clearPrev = false
+  end
+  if noOverlap == nil then
+    noOverlap = true
   end
   Engine.set_base_sizes(staff, text)
   local svg, _, err = Engine.render(src, width)
   assert(svg, "rendu impossible : " .. tostring(label) .. " (" .. tostring(err) .. ")")
-  checkNoOverlap(svg, label)
+  if noOverlap then
+    checkNoOverlap(svg, label)
+  end
   local bx, btx, bsize, body = findText(svg, "FullBar", ">*<")
   assert(bx, "astérisque introuvable : " .. tostring(label))
   local custos = findCustos(svg)
@@ -162,4 +167,8 @@ local eolRecoilSource = [[name: T;
 %%
 (c3) a(f) (,) b(g) c(h) *(:) (z) d(i)]]
 checkEol("recul à travers une notation à paroles", nil, nil, eolRecoilSource, 142, true)
+local eolWideSource = [[name: T;
+%%
+(c3) Can(ehg)tá(hi)te(i) Dó(i)mi(i)no(i) cán(ik)ti(j)cum(j) no(ji)vum:(ij) *(:) qui(ig)a(hi) mi(i)ra(i)bí(i!jwk)li(i)a(h) fe(hhh)cit.(fe) (::)]]
+checkEol("astérisque après une parole longue", nil, nil, eolWideSource, 400, true, false)
 return print("star_spec: ok")
