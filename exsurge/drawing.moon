@@ -499,6 +499,13 @@ ChantContext = oop.extend nil, {
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
     self.barBreakPreference = 1
+    -- Veuve finale : le dernier système réduit à un reliquat (une note, un mot
+    -- bref) est ramené sur le précédent par compression, ou rééquilibré.
+    -- Voir exsurge/chant.moon et docs/agents/linebreaking.md.
+    self.avoidFinalWidow = true
+    self.widowNeumes = 1
+    self.widowWidth = 0.15
+    self.widowMaxCompression = 0.5
     -- Tirets de syllabe : par défaut exsurge supprime le connecteur quand
     -- les deux syllabes se touchent ; l'option force le tiret (et l'espace
     -- qu'il occupe), comme Gregorio.

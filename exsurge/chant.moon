@@ -251,6 +251,54 @@ dropCapPlacement = (ctxt) ->
     anchor: (if anchor == "top" or anchor == "bottom" then anchor else "baseline")
   }
 
+-- Veuve finale : le dernier système réduit à un reliquat (une note, un mot
+-- bref) est inesthétique. `lineContentMetrics` mesure le reliquat sans les
+-- barres ni le custos (la barre finale est poussée au bord droit quand le
+-- système est justifié) ; `isWidowLine` le compare aux seuils du contexte.
+lineContentMetrics = (score, line) ->
+  notations = score.notations
+  neumes = 0
+  right = line.staffLeft
+  last = line.notationsStartIndex + line.numNotationsOnLine - 1
+  for k = line.notationsStartIndex, last
+    notation = notations[k + 1]
+    continue unless notation
+    if notation.isNeume and notation.notes and #notation.notes > 0
+      neumes += 1
+    unless notation.isDivider or notation.isClef or js.isa(notation, Custos)
+      right = math.max right, notation.bounds\right!
+      for lyric in *notation.lyrics
+        right = math.max right, lyric\getRight!
+  { :neumes, width: right - line.staffLeft }
+
+isWidowLine = (ctxt, score, line) ->
+  return false unless line
+  return false unless line.notationsStartIndex + line.numNotationsOnLine >= #score.notations
+  metrics = lineContentMetrics score, line
+  return true if ctxt.widowNeumes and metrics.neumes <= ctxt.widowNeumes
+  span = line.staffRight - line.staffLeft
+  if ctxt.widowWidth and span > 0 and span < math.huge and
+      metrics.width <= ctxt.widowWidth * span
+    return true
+  false
+
+-- État du contexte au début d'une ligne, pour refaire la fin du score sans
+-- fausser la clé courante. Une fin qui traverse un objet ouvert (barre de
+-- respiration, coulé, ligne supplémentaire) n'est jamais refaite : ces objets
+-- gardent des références mutables que la reconstruction perdrait.
+lineStartState = (ctxt) ->
+  open = ctxt.lastStartBrace != nil or
+    (ctxt.openSlurs != nil and next(ctxt.openSlurs) != nil) or
+    (ctxt.openLedgerLines != nil and next(ctxt.openLedgerLines) != nil)
+  { activeClef: ctxt.activeClef, currNotationIndex: ctxt.currNotationIndex, :open }
+
+restoreLineStart = (ctxt, state) ->
+  ctxt.activeClef = state.activeClef
+  ctxt.currNotationIndex = state.currNotationIndex
+  ctxt.lastStartBrace = nil
+  ctxt.openSlurs = nil
+  ctxt.openLedgerLines = nil
+
 -- Chant.ts:835
 ChantScore = oop.extend nil, {
   init: (self, ctxt, mappings, useDropCap) ->
@@ -649,12 +697,16 @@ ChantScore = oop.extend nil, {
     else
       self.overrideTextLeft = nil
     y = if width > 0 then self.titles\layoutTitles(ctxt, width) else 0
+    titlesY = y
     currIndex = 0
     ctxt.activeClef = self.startingClef
     ctxt.lastStartBrace = nil
     ctxt.openSlurs = nil
     ctxt.openLedgerLines = nil
     spaceBetweenSystems = ctxt.staffInterval * ctxt.spaceBetweenSystems
+    -- État du contexte au début de chaque ligne construite, pour pouvoir
+    -- refaire la fin du score lors de l'évitement de la veuve finale.
+    self.lineStartStates = {}
     lineBreaker = nil
     if ctxt.lineBreaking == "optimal" and width > 0
       lineBreaker = need("exsurge.linebreaking").LineBreaker.new self, ctxt, width
@@ -662,6 +714,7 @@ ChantScore = oop.extend nil, {
     settings = self\lineLayoutSettings ctxt, width, js.truthy(lineBreaker)
     reusable = self\reusableLines ctxt, width, lastLines, settings, lineBreaker
     while true
+      lineStart = lineStartState ctxt
       line = nil
       if #self.lines < reusable
         line = lastLines[#self.lines + 1]
@@ -678,9 +731,18 @@ ChantScore = oop.extend nil, {
       currIndex = line.notationsStartIndex + line.numNotationsOnLine
       line.elementIndex = #self.lines
       self.lines[#self.lines + 1] = line
+      self.lineStartStates[#self.lines] = lineStart
       line.bounds.y = -line.notationBounds.y + y
       y += line.bounds.height + spaceBetweenSystems
       break if currIndex >= #self.notations
+    -- Dernier système réduit à un reliquat : le ramener sur le précédent
+    -- (compression) ou rééquilibrer la fin. Les lignes remplacées changent de
+    -- hauteur : on replace les systèmes à partir du titre.
+    if self\adjustFinalWidow ctxt, width
+      y = titlesY
+      for line in *self.lines
+        line.bounds.y = -line.notationBounds.y + y
+        y += line.bounds.height + spaceBetweenSystems
     self.linesLaidOutWith = settings
     if self\fitDropCap ctxt
       self\layoutChantLines ctxt, width, finishedCallback
@@ -702,6 +764,109 @@ ChantScore = oop.extend nil, {
     self.laidOutLines = { lines: self.lines, ys: ys }
     self\updateSelection self.selection if self.selection
     finishedCallback self if finishedCallback
+
+  -- Reconstruit la fin du score depuis `start` ; la première ligne s'arrête à
+  -- `plannedEnd` si fourni, et `oneLine` n'en reconstruit qu'une. `tolerance`
+  -- remplace condensingTolerance pendant la construction (compression de la
+  -- veuve).
+  rebuildTail: (self, ctxt, width, start, plannedEnd, tolerance, oneLine) ->
+    saved = ctxt.condensingTolerance
+    if tolerance
+      ctxt.condensingTolerance = tolerance
+    first = true
+    guard = 0
+    while start < #self.notations and guard < 10000
+      guard += 1
+      line = need("exsurge.chantline").ChantLine.new self
+      line.plannedEnd = plannedEnd if first and plannedEnd
+      line\buildFromChantNotationIndex ctxt, start, width
+      line\performLayout ctxt
+      line.elementIndex = #self.lines
+      self.lines[#self.lines + 1] = line
+      start = line.notationsStartIndex + line.numNotationsOnLine
+      first = false
+      break if oneLine
+    ctxt.condensingTolerance = saved
+
+  -- Évite un dernier système réduit à un reliquat. 1) Compression : tout le
+  -- reliquat tient sur le système précédent, espacement horizontal comprimé
+  -- jusqu'à widowMaxCompression par espace. 2) Rééquilibrage : à défaut, la
+  -- fin du système précédent est reportée sur le dernier pour qu'il ne soit
+  -- plus un reliquat. Renvoie true si la découpe a changé.
+  adjustFinalWidow: (self, ctxt, width) ->
+    return false unless ctxt.avoidFinalWidow and width > 0 and width < math.huge and #self.lines >= 2
+    return false unless isWidowLine ctxt, self, self.lines[#self.lines]
+    prevIndex = #self.lines - 1
+    prev = self.lines[prevIndex]
+    -- Un saut de ligne explicite (z, Z) avant le reliquat est voulu : on ne
+    -- défait pas la découpe de l'auteur.
+    prevEnd = prev.notationsStartIndex + prev.numNotationsOnLine - 1
+    boundary = self.notations[prevEnd + 1]
+    return false if boundary and (js.isa(boundary, ChantLineBreak) or js.isa(boundary, Custos))
+    state = self.lineStartStates[prevIndex]
+    return false unless state and not state.open
+    start = prev.notationsStartIndex
+    naturalEnd = prev.notationsStartIndex + prev.numNotationsOnLine
+    originalLines = self.lines
+    kept = {}
+    for i = 1, prevIndex - 1
+      kept[i] = self.lines[i]
+    endState = {
+      activeClef: ctxt.activeClef
+      currNotationIndex: ctxt.currNotationIndex
+      lastStartBrace: ctxt.lastStartBrace
+      openSlurs: ctxt.openSlurs
+      openLedgerLines: ctxt.openLedgerLines
+    }
+    -- 1. Compression du système précédent pour absorber le reliquat.
+    self.lines = { unpack kept }
+    restoreLineStart ctxt, state
+    self\rebuildTail ctxt, width, start, nil,
+      math.max(ctxt.condensingTolerance, ctxt.widowMaxCompression or 0)
+    lastLine = self.lines[#self.lines]
+    if lastLine.notationsStartIndex + lastLine.numNotationsOnLine >= #self.notations and
+        not isWidowLine(ctxt, self, lastLine)
+      return true
+    -- 2. Rééquilibrage : reporter des éléments du système précédent.
+    maxMove = math.min 4, naturalEnd - start - 1
+    for move = 1, maxMove
+      k = naturalEnd - move
+      break if k <= start
+      -- Ne jamais ouvrir un système sur une barre : la règle du découpeur
+      -- (une barre reste sur la ligne courante) prime sur le rééquilibrage.
+      nxt = self.notations[k + 1]
+      continue if nxt and nxt.isDivider
+      self.lines = { unpack kept }
+      restoreLineStart ctxt, state
+      self\rebuildTail ctxt, width, start, k, nil
+      if #self.lines == #kept + 2 and not isWidowLine(ctxt, self, self.lines[#self.lines])
+        return true
+      -- Un contenu plus large ne tiendra pas mieux : inutile d'insister.
+      break if #self.lines > #kept + 2
+    -- Échec : les tentatives ont déplacé les notations de la fin. On les remet
+    -- en page, puis on reconstruit la fin avec les coupures d'origine
+    -- (plannedEnd par ligne) pour rendre exactement la découpe historique.
+    restoreLineStart ctxt, state
+    for k = start, #self.notations - 1
+      ctxt.currNotationIndex = k
+      self.notations[k + 1]\performLayout ctxt
+    restoreLineStart ctxt, state
+    self.lines = { unpack kept }
+    index = start
+    for i = prevIndex, #originalLines
+      line = originalLines[i]
+      endIndex = line.notationsStartIndex + line.numNotationsOnLine
+      planned = if endIndex < #self.notations then endIndex else nil
+      self\rebuildTail ctxt, width, index, planned, nil, true
+      rebuilt = self.lines[#self.lines]
+      index = rebuilt.notationsStartIndex + rebuilt.numNotationsOnLine
+      break if index >= #self.notations
+    ctxt.activeClef = endState.activeClef
+    ctxt.currNotationIndex = endState.currNotationIndex
+    ctxt.lastStartBrace = endState.lastStartBrace
+    ctxt.openSlurs = endState.openSlurs
+    ctxt.openLedgerLines = endState.openLedgerLines
+    false
 
   -- Chant.ts:1787
   lineLayoutSettings: (self, ctxt, width, planned) ->

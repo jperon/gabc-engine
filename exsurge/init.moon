@@ -35,6 +35,12 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
   ctxt.barBreakPreference = opts.barBreakPreference if opts.barBreakPreference != nil
+  -- Veuve finale (voir docs/agents/linebreaking.md) : activée par défaut,
+  -- seuil en neumes ou en largeur relative, compression maximale par espace.
+  ctxt.avoidFinalWidow = opts.avoidFinalWidow if opts.avoidFinalWidow != nil
+  ctxt.widowNeumes = opts.widowNeumes if opts.widowNeumes != nil
+  ctxt.widowWidth = opts.widowWidth if opts.widowWidth != nil
+  ctxt.widowMaxCompression = opts.widowMaxCompression if opts.widowMaxCompression != nil
   ctxt.alwaysDrawConnector = opts.alwaysDrawConnector if opts.alwaysDrawConnector != nil
   ctxt.hyphenThreshold = opts.hyphenThreshold if opts.hyphenThreshold != nil
   ctxt.explicitSpanSpaces = opts.explicitSpanSpaces if opts.explicitSpanSpaces != nil
@@ -105,6 +111,9 @@ line_extents = (score) ->
 --   nabc_scale      facteur du réglage « neumes NABC » (défaut 1)
 --   nabcFont        police NABC (« gregall », « gresgmodern », « grelaon »)
 --   lineBreaking    « optimal » pour les sauts choisis sur tout le score
+--   avoidFinalWidow  évite un dernier système réduit à un reliquat (défaut
+--                   true) ; widowNeumes (défaut 1), widowWidth (0.15) et
+--                   widowMaxCompression (0.5) en règlent les seuils
 --   barBreakPreference  préférence de coupure après une barre : 0 = pénalité
 --                   fixe d'exsurge (-200), 1 (défaut) = graduée par type,
 --                   au-delà = préférence renforcée (voir

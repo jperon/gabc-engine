@@ -328,6 +328,77 @@ dropCapPlacement = function(ctxt)
     end)())
   }
 end
+local lineContentMetrics
+lineContentMetrics = function(score, line)
+  local notations = score.notations
+  local neumes = 0
+  local right = line.staffLeft
+  local last = line.notationsStartIndex + line.numNotationsOnLine - 1
+  for k = line.notationsStartIndex, last do
+    local _continue_0 = false
+    repeat
+      local notation = notations[k + 1]
+      if not (notation) then
+        _continue_0 = true
+        break
+      end
+      if notation.isNeume and notation.notes and #notation.notes > 0 then
+        neumes = neumes + 1
+      end
+      if not (notation.isDivider or notation.isClef or js.isa(notation, Custos)) then
+        right = math.max(right, notation.bounds:right())
+        local _list_0 = notation.lyrics
+        for _index_0 = 1, #_list_0 do
+          local lyric = _list_0[_index_0]
+          right = math.max(right, lyric:getRight())
+        end
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return {
+    neumes = neumes,
+    width = right - line.staffLeft
+  }
+end
+local isWidowLine
+isWidowLine = function(ctxt, score, line)
+  if not (line) then
+    return false
+  end
+  if not (line.notationsStartIndex + line.numNotationsOnLine >= #score.notations) then
+    return false
+  end
+  local metrics = lineContentMetrics(score, line)
+  if ctxt.widowNeumes and metrics.neumes <= ctxt.widowNeumes then
+    return true
+  end
+  local span = line.staffRight - line.staffLeft
+  if ctxt.widowWidth and span > 0 and span < math.huge and metrics.width <= ctxt.widowWidth * span then
+    return true
+  end
+  return false
+end
+local lineStartState
+lineStartState = function(ctxt)
+  local open = ctxt.lastStartBrace ~= nil or (ctxt.openSlurs ~= nil and next(ctxt.openSlurs) ~= nil) or (ctxt.openLedgerLines ~= nil and next(ctxt.openLedgerLines) ~= nil)
+  return {
+    activeClef = ctxt.activeClef,
+    currNotationIndex = ctxt.currNotationIndex,
+    open = open
+  }
+end
+local restoreLineStart
+restoreLineStart = function(ctxt, state)
+  ctxt.activeClef = state.activeClef
+  ctxt.currNotationIndex = state.currNotationIndex
+  ctxt.lastStartBrace = nil
+  ctxt.openSlurs = nil
+  ctxt.openLedgerLines = nil
+end
 local ChantScore = oop.extend(nil, {
   init = function(self, ctxt, mappings, useDropCap)
     if mappings == nil then
@@ -927,12 +998,14 @@ local ChantScore = oop.extend(nil, {
     else
       y = 0
     end
+    local titlesY = y
     local currIndex = 0
     ctxt.activeClef = self.startingClef
     ctxt.lastStartBrace = nil
     ctxt.openSlurs = nil
     ctxt.openLedgerLines = nil
     local spaceBetweenSystems = ctxt.staffInterval * ctxt.spaceBetweenSystems
+    self.lineStartStates = { }
     local lineBreaker = nil
     if ctxt.lineBreaking == "optimal" and width > 0 then
       lineBreaker = need("exsurge.linebreaking").LineBreaker.new(self, ctxt, width)
@@ -943,6 +1016,7 @@ local ChantScore = oop.extend(nil, {
     local settings = self:lineLayoutSettings(ctxt, width, js.truthy(lineBreaker))
     local reusable = self:reusableLines(ctxt, width, lastLines, settings, lineBreaker)
     while true do
+      local lineStart = lineStartState(ctxt)
       local line = nil
       if #self.lines < reusable then
         line = lastLines[#self.lines + 1]
@@ -964,10 +1038,20 @@ local ChantScore = oop.extend(nil, {
       currIndex = line.notationsStartIndex + line.numNotationsOnLine
       line.elementIndex = #self.lines
       self.lines[#self.lines + 1] = line
+      self.lineStartStates[#self.lines] = lineStart
       line.bounds.y = -line.notationBounds.y + y
       y = y + (line.bounds.height + spaceBetweenSystems)
       if currIndex >= #self.notations then
         break
+      end
+    end
+    if self:adjustFinalWidow(ctxt, width) then
+      y = titlesY
+      local _list_0 = self.lines
+      for _index_0 = 1, #_list_0 do
+        local line = _list_0[_index_0]
+        line.bounds.y = -line.notationBounds.y + y
+        y = y + (line.bounds.height + spaceBetweenSystems)
       end
     end
     self.linesLaidOutWith = settings
@@ -1007,6 +1091,135 @@ local ChantScore = oop.extend(nil, {
     if finishedCallback then
       return finishedCallback(self)
     end
+  end,
+  rebuildTail = function(self, ctxt, width, start, plannedEnd, tolerance, oneLine)
+    local saved = ctxt.condensingTolerance
+    if tolerance then
+      ctxt.condensingTolerance = tolerance
+    end
+    local first = true
+    local guard = 0
+    while start < #self.notations and guard < 10000 do
+      guard = guard + 1
+      local line = need("exsurge.chantline").ChantLine.new(self)
+      if first and plannedEnd then
+        line.plannedEnd = plannedEnd
+      end
+      line:buildFromChantNotationIndex(ctxt, start, width)
+      line:performLayout(ctxt)
+      line.elementIndex = #self.lines
+      self.lines[#self.lines + 1] = line
+      start = line.notationsStartIndex + line.numNotationsOnLine
+      first = false
+      if oneLine then
+        break
+      end
+    end
+    ctxt.condensingTolerance = saved
+  end,
+  adjustFinalWidow = function(self, ctxt, width)
+    if not (ctxt.avoidFinalWidow and width > 0 and width < math.huge and #self.lines >= 2) then
+      return false
+    end
+    if not (isWidowLine(ctxt, self, self.lines[#self.lines])) then
+      return false
+    end
+    local prevIndex = #self.lines - 1
+    local prev = self.lines[prevIndex]
+    local prevEnd = prev.notationsStartIndex + prev.numNotationsOnLine - 1
+    local boundary = self.notations[prevEnd + 1]
+    if boundary and (js.isa(boundary, ChantLineBreak) or js.isa(boundary, Custos)) then
+      return false
+    end
+    local state = self.lineStartStates[prevIndex]
+    if not (state and not state.open) then
+      return false
+    end
+    local start = prev.notationsStartIndex
+    local naturalEnd = prev.notationsStartIndex + prev.numNotationsOnLine
+    local originalLines = self.lines
+    local kept = { }
+    for i = 1, prevIndex - 1 do
+      kept[i] = self.lines[i]
+    end
+    local endState = {
+      activeClef = ctxt.activeClef,
+      currNotationIndex = ctxt.currNotationIndex,
+      lastStartBrace = ctxt.lastStartBrace,
+      openSlurs = ctxt.openSlurs,
+      openLedgerLines = ctxt.openLedgerLines
+    }
+    self.lines = {
+      unpack(kept)
+    }
+    restoreLineStart(ctxt, state)
+    self:rebuildTail(ctxt, width, start, nil, math.max(ctxt.condensingTolerance, ctxt.widowMaxCompression or 0))
+    local lastLine = self.lines[#self.lines]
+    if lastLine.notationsStartIndex + lastLine.numNotationsOnLine >= #self.notations and not isWidowLine(ctxt, self, lastLine) then
+      return true
+    end
+    local maxMove = math.min(4, naturalEnd - start - 1)
+    for move = 1, maxMove do
+      local _continue_0 = false
+      repeat
+        local k = naturalEnd - move
+        if k <= start then
+          break
+        end
+        local nxt = self.notations[k + 1]
+        if nxt and nxt.isDivider then
+          _continue_0 = true
+          break
+        end
+        self.lines = {
+          unpack(kept)
+        }
+        restoreLineStart(ctxt, state)
+        self:rebuildTail(ctxt, width, start, k, nil)
+        if #self.lines == #kept + 2 and not isWidowLine(ctxt, self, self.lines[#self.lines]) then
+          return true
+        end
+        if #self.lines > #kept + 2 then
+          break
+        end
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+    restoreLineStart(ctxt, state)
+    for k = start, #self.notations - 1 do
+      ctxt.currNotationIndex = k
+      self.notations[k + 1]:performLayout(ctxt)
+    end
+    restoreLineStart(ctxt, state)
+    self.lines = {
+      unpack(kept)
+    }
+    local index = start
+    for i = prevIndex, #originalLines do
+      local line = originalLines[i]
+      local endIndex = line.notationsStartIndex + line.numNotationsOnLine
+      local planned
+      if endIndex < #self.notations then
+        planned = endIndex
+      else
+        planned = nil
+      end
+      self:rebuildTail(ctxt, width, index, planned, nil, true)
+      local rebuilt = self.lines[#self.lines]
+      index = rebuilt.notationsStartIndex + rebuilt.numNotationsOnLine
+      if index >= #self.notations then
+        break
+      end
+    end
+    ctxt.activeClef = endState.activeClef
+    ctxt.currNotationIndex = endState.currNotationIndex
+    ctxt.lastStartBrace = endState.lastStartBrace
+    ctxt.openSlurs = endState.openSlurs
+    ctxt.openLedgerLines = endState.openLedgerLines
+    return false
   end,
   lineLayoutSettings = function(self, ctxt, width, planned)
     if self.dropCap and not self:dropCapOnFirstLine(ctxt) then

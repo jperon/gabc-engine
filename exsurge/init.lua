@@ -50,6 +50,18 @@ applyOptions = function(ctxt, opts)
   if opts.barBreakPreference ~= nil then
     ctxt.barBreakPreference = opts.barBreakPreference
   end
+  if opts.avoidFinalWidow ~= nil then
+    ctxt.avoidFinalWidow = opts.avoidFinalWidow
+  end
+  if opts.widowNeumes ~= nil then
+    ctxt.widowNeumes = opts.widowNeumes
+  end
+  if opts.widowWidth ~= nil then
+    ctxt.widowWidth = opts.widowWidth
+  end
+  if opts.widowMaxCompression ~= nil then
+    ctxt.widowMaxCompression = opts.widowMaxCompression
+  end
   if opts.alwaysDrawConnector ~= nil then
     ctxt.alwaysDrawConnector = opts.alwaysDrawConnector
   end

@@ -52,6 +52,7 @@ oracle_options = function(opts)
     pinned[key] = value
   end
   pinned.unisonBreakBehavior = "breakable"
+  pinned.avoidFinalWidow = false
   pinned.asteriskProperties = { }
   if not (pinned.lineBreaking == "optimal") then
     pinned.unbreakableSyllableNotes = 0

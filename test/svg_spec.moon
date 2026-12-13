@@ -58,6 +58,9 @@ oracle_options = (opts) ->
   for key, value in pairs opts
     pinned[key] = value
   pinned.unisonBreakBehavior = "breakable"
+  -- L'évitement de la veuve finale est une extension du port (activée par
+  -- défaut) : l'oracle garde la découpe d'exsurge amont.
+  pinned.avoidFinalWidow = false
   -- L'astérisque de chœur est agrandi et descendu par le port (star_spec) :
   -- l'oracle garde le caractère brut d'exsurge amont.
   pinned.asteriskProperties = {}

@@ -550,6 +550,11 @@ render = (source, w, render_opts) ->
   -- Préférence de coupure après une barre (exsurge) : 0 = comportement
   -- historique, 1 = barème par importance de barre, au-delà plus forte.
   opts.barBreakPreference = render_opts.bar_break_preference if render_opts.bar_break_preference != nil
+  -- Veuve finale : seuils de reliquat et compression maximale (exsurge).
+  opts.avoidFinalWidow = render_opts.avoid_final_widow if render_opts.avoid_final_widow != nil
+  opts.widowNeumes = render_opts.widow_neumes if render_opts.widow_neumes != nil
+  opts.widowWidth = render_opts.widow_width if render_opts.widow_width != nil
+  opts.widowMaxCompression = render_opts.widow_max_compression if render_opts.widow_max_compression != nil
   -- Lettrine : initial-style 0 la supprime, N fixe sa hauteur en lignes.
   -- L'option de rendu dropCapLines prime sur l'en-tête (0 la supprime aussi).
   style = initial_style source

@@ -693,6 +693,18 @@ render = function(source, w, render_opts)
   if render_opts.bar_break_preference ~= nil then
     opts.barBreakPreference = render_opts.bar_break_preference
   end
+  if render_opts.avoid_final_widow ~= nil then
+    opts.avoidFinalWidow = render_opts.avoid_final_widow
+  end
+  if render_opts.widow_neumes ~= nil then
+    opts.widowNeumes = render_opts.widow_neumes
+  end
+  if render_opts.widow_width ~= nil then
+    opts.widowWidth = render_opts.widow_width
+  end
+  if render_opts.widow_max_compression ~= nil then
+    opts.widowMaxCompression = render_opts.widow_max_compression
+  end
   local style = initial_style(source)
   if render_opts.dropCapLines ~= nil then
     style = render_opts.dropCapLines
