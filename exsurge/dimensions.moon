@@ -38,11 +38,15 @@ defs = {
     description: "espace entre glyphes d'un neume (intraNeumeSpacing)"
   }
   -- intersyllablespacenotes : espace minimal entre syllabes d'un même mot.
+  -- En positions de portée (staffInterval = demi-interligne) : 2 = 1 interligne,
+  -- le blanc minimal relevé dans le Graduale Romanum de 1961 (Gaudete, GR p. 6,
+  -- ~0,85 interligne au plus serré, ~1,07 en médiane ; l'ancien 1,25 ne donnait
+  -- que 0,625 interligne).
   intersyllablespacenotes: {
     gregorio: "intersyllablespacenotes"
-    default: 1.25
+    default: 2
     kind: "length"
-    description: "espace entre syllabes d'un même mot"
+    description: "espace entre syllabes d'un même mot (2 = 1 interligne)"
   }
   -- spaceafterlineclef : espace entre la clé de début de ligne et la note.
   spaceafterlineclef: {

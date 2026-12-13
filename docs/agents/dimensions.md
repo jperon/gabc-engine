@@ -31,7 +31,7 @@ lignes de la portée), comme les dimensions « scalable » de Gregorio.
 | `\grechangestaffsize` | `staffsize` | `staffInterval` | 1 | × |
 | `\grechangestafflinethickness` | `stafflinethickness` | `staffLineWeight` | 1 | × |
 | `interglyphspace` | `interglyphspace` | `intraNeumeSpacing` | 0.5 | interligne |
-| `intersyllablespacenotes` | `intersyllablespacenotes` | `DefaultTrailingSpace` | 1.25 | interligne |
+| `intersyllablespacenotes` | `intersyllablespacenotes` | `DefaultTrailingSpace` | 2 (1 interligne) | staffInterval |
 | `spaceafterlineclef` | `spaceafterlineclef` | espace clé de ligne→1re note (`ChantLine`) | 1.6018 | interligne |
 | `interwordspacenotes` | `interwordspacenotes` | espace inter-verbal (`ChantLine.positionNotationElement`) | 0.5 | interligne |
 | `alterationspace` | `alterationspace` | `TrailingSpaceForAccidental` | 1 | interligne |
@@ -65,6 +65,19 @@ lignes de la portée), comme les dimensions « scalable » de Gregorio.
 Les défauts du moteur ne sont pas toujours ceux de `gsp-default.tex` (par
 exemple `spaceabovelines` vaut ici 2 interlignes, contre 0 cm chez Gregorio) :
 ce tableau documente le rendu actuel du moteur, pas le rendu Gregorio.
+
+## Espace inter-syllabique
+
+`intersyllablespacenotes` est l'espace minimal entre deux notations de
+syllabes différentes (paroles d'un même mot) : `DefaultTrailingSpace` le
+multiplie par `staffInterval`. Comme les lignes de la portée sont espacées de
+`2 * staffInterval` (`chantline.moon`), un `staffInterval` est un
+demi-interligne : le défaut `2` vaut exactement un interligne de portée.
+
+Cette valeur est calibrée sur le Graduale Romanum de 1961 (Introït Gaudete,
+3e dimanche de l'Avent, GR p. 6) : le blanc minimal entre deux neumes de
+syllabes différentes y mesure environ 0,85 interligne (médiane ≈ 1,07). L'ancien
+défaut `1.25` ne donnait que 0,625 interligne, d'où des notes trop serrées.
 
 ## Espace après la clé
 

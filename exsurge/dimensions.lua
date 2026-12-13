@@ -20,9 +20,9 @@ local defs = {
   },
   intersyllablespacenotes = {
     gregorio = "intersyllablespacenotes",
-    default = 1.25,
+    default = 2,
     kind = "length",
-    description = "espace entre syllabes d'un même mot"
+    description = "espace entre syllabes d'un même mot (2 = 1 interligne)"
   },
   spaceafterlineclef = {
     gregorio = "spaceafterlineclef",

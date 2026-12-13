@@ -109,4 +109,7 @@ ctxt:setDimensions({
   dropcapscale = 3
 })
 assert(ctxt.textStyles.dropCap.size == 99)
+ctxt = D.ChantContext.new()
+assert(ctxt.dimensions.intersyllablespacenotes == 2)
+assert(D.DefaultTrailingSpace(ctxt) == 2 * ctxt.staffInterval)
 return print("dimensions_spec: ok")

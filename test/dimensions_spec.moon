@@ -82,4 +82,12 @@ ctxt.textStyles.dropCap.size = 99
 ctxt\setDimensions { dropcapscale: 3 }
 assert ctxt.textStyles.dropCap.size == 99
 
+-- 9. Espace inter-syllabique : un interligne par défaut, calibré sur le
+-- Graduale Romanum de 1961 (blanc minimal entre deux neumes de syllabes
+-- différentes ≈ 0,85 interligne, médiane ≈ 1,07). Les lignes de portée sont
+-- espacées de deux staffInterval : DefaultTrailingSpace = 2 * staffInterval.
+ctxt = D.ChantContext.new!
+assert ctxt.dimensions.intersyllablespacenotes == 2
+assert D.DefaultTrailingSpace(ctxt) == 2 * ctxt.staffInterval
+
 print "dimensions_spec: ok"

@@ -57,7 +57,7 @@ greedy = (preference) ->
   mappings = init.createMappingsFromSource ctxt, greedySource
   score = init.Chant.ChantScore.new ctxt, mappings, false
   score\performLayout ctxt
-  score\layoutChantLines ctxt, 210
+  score\layoutChantLines ctxt, 260
   score
 endings = (score) ->
   out = {}

@@ -59,7 +59,7 @@ greedy = function(preference)
   local mappings = init.createMappingsFromSource(ctxt, greedySource)
   local score = init.Chant.ChantScore.new(ctxt, mappings, false)
   score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, 210)
+  score:layoutChantLines(ctxt, 260)
   return score
 end
 local endings
