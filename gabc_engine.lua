@@ -662,7 +662,6 @@ render = function(source, w, render_opts)
     nabc_scale = M.nabc_scale,
     path = M.path,
     minimumDividerSpace = true,
-    alwaysDrawConnector = true,
     explicitSpanSpaces = true,
     keepLyricsWithinStaffRight = true
   }
@@ -687,6 +686,9 @@ render = function(source, w, render_opts)
   end
   if render_opts.unbreakable_final_notes ~= nil then
     opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes
+  end
+  if render_opts.hyphen_threshold ~= nil then
+    opts.hyphenThreshold = render_opts.hyphen_threshold
   end
   if render_opts.bar_break_preference ~= nil then
     opts.barBreakPreference = render_opts.bar_break_preference

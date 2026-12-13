@@ -1006,6 +1006,7 @@ ChantLine = oop.extend ChantLayoutElement, {
       self.staffRight = lastNotation.bounds\right! if lastNotation
       self.justify = false
     self\justifyElements ctxt, self.justify, condensableSpaces
+    self\adjustConnectors ctxt
     self\alignHiddenAccidentals!
     self\centerDividers ctxt
     self\keepWithinStaffRight ctxt
@@ -1039,6 +1040,41 @@ ChantLine = oop.extend ChantLayoutElement, {
       endp = math.max endp, k
     endp
 }
+
+-- Tirets de syllabe après justification : comme dans le GR, un tiret n'est
+-- dessiné que s'il a la place de tenir entre les deux paroles (seuil
+-- hyphenThreshold, en largeur de tiret). Sinon les paroles se rapprochent et
+-- le mot se lit d'un bloc ; les notes ne bougent pas.
+ChantLine.adjustConnectors = (self, ctxt) ->
+  return if ctxt.alwaysDrawConnector
+  threshold = ctxt.hyphenThreshold * ctxt.hyphenWidth
+  for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1
+    curr = self.score.notations[i + 1]
+    continue unless curr and curr\hasLyrics!
+    prev = nil
+    k = i - 1
+    while k >= self.notationsStartIndex
+      n = self.score.notations[k + 1]
+      if n\hasLyrics!
+        prev = n
+        break
+      k -= 1
+    continue unless prev
+    for j = 1, math.min(#curr.lyrics, #prev.lyrics)
+      p = prev.lyrics[j]
+      c = curr.lyrics[j]
+      continue unless p and c and p.originalText and c.originalText and
+        p\allowsConnector! and not p.preventConnector
+      if p.forceConnector
+        p\setNeedsConnector true unless p.needsConnector
+        continue
+      -- Écart libre, tiret éventuel exclu de la largeur de la parole.
+      gap = c\getLeft! - p\getRight! + (if p.needsConnector then p\getConnectorWidth! else 0)
+      if gap + 0.0001 >= threshold
+        p\setNeedsConnector true unless p.needsConnector
+      else
+        p\setNeedsConnector false if p.needsConnector
+        c.bounds.x -= gap if math.abs(gap) > 0.0001
 
 -- ChantLine.ts:1728
 ChantLine.centerDividers = (self, ctxt) ->

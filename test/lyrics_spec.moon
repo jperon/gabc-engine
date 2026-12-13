@@ -28,18 +28,21 @@ render = ->
   assert svg, "rendu impossible : #{err}"
   svg
 
--- 1. Grande taille (cas réel : texte 46 pt) : chaque syllabe d'un mot
--- garde son tiret, même quand les syllabes se touchent.
+-- 1. Grande taille (cas réel : texte 46 pt) : le tiret, large comme le texte,
+-- n'est dessiné que là où il tient entre deux syllabes (règle du GR) ; ailleurs
+-- les syllabes du mot se lisent d'un bloc, sans tiret.
 Engine.set_base_sizes 40.889, 61.333
 big = render!
-for syllable in *{ "Can", "tá", "Dó", "mi", "cán", "ti" }
+for syllable in *{ "Can", "cán" }
   assert has_connector(big, syllable), "tiret absent après « #{syllable} » à grande taille"
+for syllable in *{ "tá", "Dó", "mi", "ti" }
+  assert not has_connector(big, syllable), "tiret dessiné sans place après « #{syllable} » à grande taille"
 
--- 2. Taille normale : les tirets déjà présents restent.
+-- 2. Taille normale : même règle, le tiret apparaît quand l'écart le permet.
 Engine.set_base_sizes nil, nil
 normal = render!
-assert has_connector(normal, "Dó"), "tiret absent après « Dó » à taille normale"
 assert has_connector(normal, "no"), "tiret absent après « no » à taille normale"
+assert not has_connector(normal, "Dó"), "tiret dessiné sans place après « Dó » à taille normale"
 
 -- 3. « Ps. » en italique sans note : l'espace de mot qui le sépare de la
 -- syllabe suivante est rendu par l'abscisse de « Can » (les rendeurs

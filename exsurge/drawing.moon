@@ -503,6 +503,11 @@ ChantContext = oop.extend nil, {
     -- les deux syllabes se touchent ; l'option force le tiret (et l'espace
     -- qu'il occupe), comme Gregorio.
     self.alwaysDrawConnector = false
+    -- Seuil du tiret, en multiple de sa largeur naturelle (hyphenWidth) :
+    -- en dessous, le tiret ne tient pas et n'est pas dessiné ; les paroles se
+    -- rapprochent, le mot se lit d'un bloc. 1 = règle du Graduale Romanum de
+    -- 1961 (tiret dessiné dès qu'il a la place, jamais comprimé à rien).
+    self.hyphenThreshold = 1
     -- Espace en tête d'un tspan : par défaut il reste dans le texte (les
     -- rendeurs SVG le suppriment) ; l'option le remplace par une abscisse.
     self.explicitSpanSpaces = false

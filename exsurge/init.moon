@@ -36,6 +36,7 @@ applyOptions = (ctxt, opts) ->
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
   ctxt.barBreakPreference = opts.barBreakPreference if opts.barBreakPreference != nil
   ctxt.alwaysDrawConnector = opts.alwaysDrawConnector if opts.alwaysDrawConnector != nil
+  ctxt.hyphenThreshold = opts.hyphenThreshold if opts.hyphenThreshold != nil
   ctxt.explicitSpanSpaces = opts.explicitSpanSpaces if opts.explicitSpanSpaces != nil
   -- Apparence de l'astérisque de chœur (taille, descente) : {} rétablit le
   -- caractère brut de la police du texte, comme exsurge amont.

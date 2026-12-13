@@ -720,6 +720,7 @@ local ChantContext = oop.extend(nil, {
     self.lineBreaking = "greedy"
     self.barBreakPreference = 1
     self.alwaysDrawConnector = false
+    self.hyphenThreshold = 1
     self.explicitSpanSpaces = false
     self.unisonBreakBehavior = "unbreakable"
     self.unbreakableSyllableNotes = 10

@@ -1400,6 +1400,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       self.justify = false
     end
     self:justifyElements(ctxt, self.justify, condensableSpaces)
+    self:adjustConnectors(ctxt)
     self:alignHiddenAccidentals()
     self:centerDividers(ctxt)
     self:keepWithinStaffRight(ctxt)
@@ -1442,6 +1443,81 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     return endp
   end
 })
+ChantLine.adjustConnectors = function(self, ctxt)
+  if ctxt.alwaysDrawConnector then
+    return 
+  end
+  local threshold = ctxt.hyphenThreshold * ctxt.hyphenWidth
+  for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1 do
+    local _continue_0 = false
+    repeat
+      local curr = self.score.notations[i + 1]
+      if not (curr and curr:hasLyrics()) then
+        _continue_0 = true
+        break
+      end
+      local prev = nil
+      local k = i - 1
+      while k >= self.notationsStartIndex do
+        local n = self.score.notations[k + 1]
+        if n:hasLyrics() then
+          prev = n
+          break
+        end
+        k = k - 1
+      end
+      if not (prev) then
+        _continue_0 = true
+        break
+      end
+      for j = 1, math.min(#curr.lyrics, #prev.lyrics) do
+        local _continue_1 = false
+        repeat
+          local p = prev.lyrics[j]
+          local c = curr.lyrics[j]
+          if not (p and c and p.originalText and c.originalText and p:allowsConnector() and not p.preventConnector) then
+            _continue_1 = true
+            break
+          end
+          if p.forceConnector then
+            if not (p.needsConnector) then
+              p:setNeedsConnector(true)
+            end
+            _continue_1 = true
+            break
+          end
+          local gap = c:getLeft() - p:getRight() + ((function()
+            if p.needsConnector then
+              return p:getConnectorWidth()
+            else
+              return 0
+            end
+          end)())
+          if gap + 0.0001 >= threshold then
+            if not (p.needsConnector) then
+              p:setNeedsConnector(true)
+            end
+          else
+            if p.needsConnector then
+              p:setNeedsConnector(false)
+            end
+            if math.abs(gap) > 0.0001 then
+              c.bounds.x = c.bounds.x - gap
+            end
+          end
+          _continue_1 = true
+        until true
+        if not _continue_1 then
+          break
+        end
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+end
 ChantLine.centerDividers = function(self, ctxt)
   local lastIndex
   if self.extraTextOnlyIndex == nil then

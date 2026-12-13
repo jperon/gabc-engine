@@ -53,6 +53,9 @@ applyOptions = function(ctxt, opts)
   if opts.alwaysDrawConnector ~= nil then
     ctxt.alwaysDrawConnector = opts.alwaysDrawConnector
   end
+  if opts.hyphenThreshold ~= nil then
+    ctxt.hyphenThreshold = opts.hyphenThreshold
+  end
   if opts.explicitSpanSpaces ~= nil then
     ctxt.explicitSpanSpaces = opts.explicitSpanSpaces
   end

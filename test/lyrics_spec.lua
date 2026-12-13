@@ -47,20 +47,26 @@ Engine.set_base_sizes(40.889, 61.333)
 local big = render()
 local _list_0 = {
   "Can",
-  "tá",
-  "Dó",
-  "mi",
-  "cán",
-  "ti"
+  "cán"
 }
 for _index_0 = 1, #_list_0 do
   local syllable = _list_0[_index_0]
   assert(has_connector(big, syllable), "tiret absent après « " .. tostring(syllable) .. " » à grande taille")
 end
+local _list_1 = {
+  "tá",
+  "Dó",
+  "mi",
+  "ti"
+}
+for _index_0 = 1, #_list_1 do
+  local syllable = _list_1[_index_0]
+  assert(not has_connector(big, syllable), "tiret dessiné sans place après « " .. tostring(syllable) .. " » à grande taille")
+end
 Engine.set_base_sizes(nil, nil)
 local normal = render()
-assert(has_connector(normal, "Dó"), "tiret absent après « Dó » à taille normale")
 assert(has_connector(normal, "no"), "tiret absent après « no » à taille normale")
+assert(not has_connector(normal, "Dó"), "tiret dessiné sans place après « Dó » à taille normale")
 local check_ps_space
 check_ps_space = function(svg, label)
   local text_x, size, can_x = svg:match('<text[^>]- x="([%d%.%-]+)"[^>]-font%-size="([%d%.]+)"[^>]-><tspan[^>]->Ps%.</tspan><tspan[^>]- x="([%d%.%-]+)"[^>]->Can</tspan>')

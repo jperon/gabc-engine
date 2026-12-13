@@ -518,10 +518,8 @@ render = (source, w, render_opts) ->
     -- d'une grande coupure neumatique (« // ») après la notation précédente.
     -- Désactivé par défaut dans exsurge, donc l'oracle svg_spec reste amont.
     minimumDividerSpace: true
-    -- Tiret de syllabe toujours tracé entre deux syllabes d'un même mot
-    -- (exsurge le supprime quand elles se touchent) : la taille du texte ne
-    -- doit pas décider si un tiret apparaît.
-    alwaysDrawConnector: true
+    -- Tiret de syllabe : le seuil du GR (hyphenThreshold) décide s'il tient ;
+    -- un tiret explicite du GABC reste forcé (forceConnector).
     -- Espace en tête d'un tspan rendu par une abscisse explicite : MuPDF et
     -- librsvg suppriment cet espace, « Ps. » collait à « Can ».
     explicitSpanSpaces: true
@@ -546,6 +544,9 @@ render = (source, w, render_opts) ->
   opts.unbreakableSyllableNotes = render_opts.unbreakable_syllable_notes if render_opts.unbreakable_syllable_notes != nil
   opts.unbreakableInitialNotes = render_opts.unbreakable_initial_notes if render_opts.unbreakable_initial_notes != nil
   opts.unbreakableFinalNotes = render_opts.unbreakable_final_notes if render_opts.unbreakable_final_notes != nil
+  -- Seuil du tiret de syllabe (multiple de sa largeur naturelle) : en dessous,
+  -- pas de tiret et les paroles se rapprochent (règle du GR par défaut).
+  opts.hyphenThreshold = render_opts.hyphen_threshold if render_opts.hyphen_threshold != nil
   -- Préférence de coupure après une barre (exsurge) : 0 = comportement
   -- historique, 1 = barème par importance de barre, au-delà plus forte.
   opts.barBreakPreference = render_opts.bar_break_preference if render_opts.bar_break_preference != nil

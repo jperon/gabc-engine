@@ -79,6 +79,17 @@ Cette valeur est calibrée sur le Graduale Romanum de 1961 (Introït Gaudete,
 syllabes différentes y mesure environ 0,85 interligne (médiane ≈ 1,07). L'ancien
 défaut `1.25` ne donnait que 0,625 interligne, d'où des notes trop serrées.
 
+## Tirets de syllabe
+
+Un tiret n'est dessiné entre deux syllabes d'un même mot que s'il a la place
+de tenir. `hyphenThreshold` (option de contexte, défaut `1`) est un multiple
+de la largeur naturelle du tiret : en dessous, le tiret est supprimé et la
+parole suivante est rapprochée jusqu'à toucher la précédente (le mot se lit
+d'un bloc), sans déplacer les notes. La règle suit le Graduale Romanum de
+1961 : les syllabes collées n'ont pas de tiret, le tiret apparaît dès que la
+place existe. `alwaysDrawConnector` force le tiret (comportement historique),
+et un tiret explicite écrit dans le GABC reste toujours tracé.
+
 ## Espace après la clé
 
 `spaceafterlineclef` sépare la clé qui ouvre chaque ligne (avec son éventuelle
