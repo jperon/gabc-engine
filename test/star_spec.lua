@@ -131,7 +131,10 @@ findBarWidth = function(svg)
   return 0
 end
 local checkEol
-checkEol = function(label, staff, text, src, width)
+checkEol = function(label, staff, text, src, width, clearPrev)
+  if clearPrev == nil then
+    clearPrev = false
+  end
   Engine.set_base_sizes(staff, text)
   local svg, _, err = Engine.render(src, width)
   assert(svg, "rendu impossible : " .. tostring(label) .. " (" .. tostring(err) .. ")")
@@ -143,8 +146,20 @@ checkEol = function(label, staff, text, src, width)
   local barWidth = findBarWidth(svg)
   local space = bsize / 4
   assert(bx + barWidth <= custos - space + 0.0001, tostring(label) .. " : barre finit à " .. tostring(bx + barWidth) .. ", custos à " .. tostring(custos) .. " (espace " .. tostring(space) .. ")")
-  local astright = bx + btx + effectiveSize(bsize, body) / 2
-  return assert(astright <= width + 0.0001, tostring(label) .. " : astérisque déborde du système (" .. tostring(astright) .. " > " .. tostring(width) .. ")")
+  local astleft = bx + btx
+  local astright = astleft + effectiveSize(bsize, body) / 2
+  assert(astright <= width + 0.0001, tostring(label) .. " : astérisque déborde du système (" .. tostring(astright) .. " > " .. tostring(width) .. ")")
+  if clearPrev then
+    local barPos = svg:find('<g class="ChantNotationElement FullBar"', 1, true)
+    local boxes = lyricBoxes(svg:sub(1, barPos - 1))
+    local prev = boxes[#boxes]
+    assert(prev, "parole précédente introuvable : " .. tostring(label))
+    return assert(astleft >= prev.right + bsize / 2 - 0.05, tostring(label) .. " : astérisque à " .. tostring(astleft) .. ", parole précédente finit à " .. tostring(prev.right))
+  end
 end
 checkEol("fin de système, taille par défaut", nil, nil, eolSource, 105)
+local eolRecoilSource = [[name: T;
+%%
+(c3) a(f) (,) b(g) c(h) *(:) (z) d(i)]]
+checkEol("recul à travers une notation à paroles", nil, nil, eolRecoilSource, 142, true)
 return print("star_spec: ok")

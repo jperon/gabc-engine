@@ -130,7 +130,7 @@ findBarWidth = (svg) ->
     return tonumber w
   0
 
-checkEol = (label, staff, text, src, width) ->
+checkEol = (label, staff, text, src, width, clearPrev = false) ->
   Engine.set_base_sizes staff, text
   svg, _, err = Engine.render src, width
   assert svg, "rendu impossible : #{label} (#{err})"
@@ -143,10 +143,28 @@ checkEol = (label, staff, text, src, width) ->
   space = bsize / 4
   assert bx + barWidth <= custos - space + 0.0001,
     "#{label} : barre finit à #{bx + barWidth}, custos à #{custos} (espace #{space})"
-  astright = bx + btx + effectiveSize(bsize, body) / 2
+  astleft = bx + btx
+  astright = astleft + effectiveSize(bsize, body) / 2
   assert astright <= width + 0.0001,
     "#{label} : astérisque déborde du système (#{astright} > #{width})"
+  if clearPrev
+    -- Le recul doit avoir traversé les notations à paroles pour dégager
+    -- l'astérisque de la parole précédente.
+    barPos = svg\find '<g class="ChantNotationElement FullBar"', 1, true
+    boxes = lyricBoxes svg\sub(1, barPos - 1)
+    prev = boxes[#boxes]
+    assert prev, "parole précédente introuvable : #{label}"
+    assert astleft >= prev.right + bsize / 2 - 0.05,
+      "#{label} : astérisque à #{astleft}, parole précédente finit à #{prev.right}"
 
 checkEol "fin de système, taille par défaut", nil, nil, eolSource, 105
+
+-- 4. Le recul pour dégager l'astérisque doit pouvoir traverser une notation
+-- à paroles (ici « b ») quand l'écart immédiat ne suffit pas.
+eolRecoilSource = [[name: T;
+%%
+(c3) a(f) (,) b(g) c(h) *(:) (z) d(i)]]
+
+checkEol "recul à travers une notation à paroles", nil, nil, eolRecoilSource, 142, true
 
 print "star_spec: ok"

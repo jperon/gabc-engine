@@ -1177,7 +1177,7 @@ ChantLine.centerDividers = (self, ctxt) ->
                       moved = self.score.notations[m]
                       if moved\hasLyrics!
                         prevLyric = nil
-                        j = m - 1
+                        j = m - 2
                         while j >= self.notationsStartIndex
                           if self.score.notations[j + 1]\hasLyrics!
                             prevLyric = self.score.notations[j + 1].lyrics[1]

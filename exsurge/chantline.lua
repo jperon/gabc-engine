@@ -1615,7 +1615,7 @@ ChantLine.centerDividers = function(self, ctxt)
                       local moved = self.score.notations[m]
                       if moved:hasLyrics() then
                         local prevLyric = nil
-                        j = m - 1
+                        j = m - 2
                         while j >= self.notationsStartIndex do
                           if self.score.notations[j + 1]:hasLyrics() then
                             prevLyric = self.score.notations[j + 1].lyrics[1]
