@@ -1131,6 +1131,78 @@ ChantLine.centerDividers = (self, ctxt) ->
             curr.lyrics[j].bounds.x += offset
             curr.lyrics[j].needsLayout = true
             j -= 1
+          -- Barre en fin de système : l'astérisque reste centré sous la
+          -- barre, qui garde son espace avant le custos. Sans cela, le
+          -- recentrage de la barre et le décalage de l'astérisque divergent :
+          -- la barre peut se retrouver sur ou après le custos. Extension du
+          -- port (l'oracle svg_spec garde le comportement amont).
+          if ctxt.keepLyricsWithinStaffRight and self.custos
+            endsLine = true
+            k = i + 2
+            while k <= lastIndex
+              notation = self.score.notations[k]
+              unless isClass(notation, TextOnly) or isClass(notation, ChantLineBreak)
+                endsLine = false
+                break
+              k += 1
+            if endsLine
+              lyric = curr.lyrics[1]
+              astHalf = lyric.bounds.width / 2
+              lyric.bounds.x = -astHalf
+              hi = self.staffRight - astHalf - barWidth
+              hi = math.min hi,
+                self.custos.bounds.x - minimumDividerSpace(ctxt, curr) - barWidth
+              curr.bounds.x = math.min curr.bounds.x, hi
+              prevIndex = nil
+              k = i - 1
+              while k >= self.notationsStartIndex
+                if self.score.notations[k + 1]\hasLyrics!
+                  prevIndex = k + 1
+                  break
+                k -= 1
+              if prevIndex
+                prevLyricRight = LyricArray.getRight self.score.notations[prevIndex].lyrics
+                lo = prevLyricRight + ctxt.minLyricWordSpacing + astHalf
+                -- De la place entre la parole précédente et le custos :
+                -- pousser la barre jusqu'à l'écart minimal plutôt que de
+                -- laisser l'astérisque coller à la parole précédente.
+                curr.bounds.x = lo if lo <= hi and curr.bounds.x < lo
+                need = lo - curr.bounds.x
+                -- Reprendre l'espace aux écarts antérieurs en déplaçant la
+                -- notation avec ses paroles, mais sans la barre : l'écart
+                -- entre la parole précédente et l'astérisque grandit d'autant.
+                k = prevIndex - 1
+                while need > 0.0001 and k >= self.notationsStartIndex
+                  notation = self.score.notations[k + 1]
+                  if k > self.notationsStartIndex
+                    limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
+                    -- Ne jamais pousser une parole sur la précédente.
+                    for m = k + 1, prevIndex
+                      moved = self.score.notations[m]
+                      if moved\hasLyrics!
+                        prevLyric = nil
+                        j = m - 2
+                        while j >= self.notationsStartIndex
+                          if self.score.notations[j + 1]\hasLyrics!
+                            prevLyric = self.score.notations[j + 1].lyrics[1]
+                            break
+                          j -= 1
+                        if prevLyric
+                          required = if prevLyric\allowsConnector! then ctxt.hyphenWidth else ctxt.minLyricWordSpacing
+                          limit = math.min limit,
+                            math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
+                    take = math.min need, limit
+                    if take > 0.0001
+                      for m = k + 1, prevIndex
+                        self.score.notations[m].bounds.x -= take
+                      need -= take
+                  k -= 1
+                -- Dernier recours : l'espace n'existe nulle part, décaler
+                -- l'astérisque à droite de la barre, sans quitter la portée.
+                if need > 0.0001
+                  maxShift = math.max 0,
+                    self.staffRight - (curr.bounds.x + lyric.bounds.x + lyric.bounds.width)
+                  lyric.bounds.x += math.min need, maxShift
       elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar))
         curr.bounds.x = self.staffRight - curr.bounds.width
         if prev

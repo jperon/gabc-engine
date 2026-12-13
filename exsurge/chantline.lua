@@ -1576,6 +1576,86 @@ ChantLine.centerDividers = function(self, ctxt)
             curr.lyrics[j].needsLayout = true
             j = j - 1
           end
+          if ctxt.keepLyricsWithinStaffRight and self.custos then
+            local endsLine = true
+            k = i + 2
+            while k <= lastIndex do
+              local notation = self.score.notations[k]
+              if not (isClass(notation, TextOnly) or isClass(notation, ChantLineBreak)) then
+                endsLine = false
+                break
+              end
+              k = k + 1
+            end
+            if endsLine then
+              local lyric = curr.lyrics[1]
+              local astHalf = lyric.bounds.width / 2
+              lyric.bounds.x = -astHalf
+              local hi = self.staffRight - astHalf - barWidth
+              hi = math.min(hi, self.custos.bounds.x - minimumDividerSpace(ctxt, curr) - barWidth)
+              curr.bounds.x = math.min(curr.bounds.x, hi)
+              local prevIndex = nil
+              k = i - 1
+              while k >= self.notationsStartIndex do
+                if self.score.notations[k + 1]:hasLyrics() then
+                  prevIndex = k + 1
+                  break
+                end
+                k = k - 1
+              end
+              if prevIndex then
+                prevLyricRight = LyricArray.getRight(self.score.notations[prevIndex].lyrics)
+                local lo = prevLyricRight + ctxt.minLyricWordSpacing + astHalf
+                if lo <= hi and curr.bounds.x < lo then
+                  curr.bounds.x = lo
+                end
+                local need = lo - curr.bounds.x
+                k = prevIndex - 1
+                while need > 0.0001 and k >= self.notationsStartIndex do
+                  local notation = self.score.notations[k + 1]
+                  if k > self.notationsStartIndex then
+                    local limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
+                    for m = k + 1, prevIndex do
+                      local moved = self.score.notations[m]
+                      if moved:hasLyrics() then
+                        local prevLyric = nil
+                        j = m - 2
+                        while j >= self.notationsStartIndex do
+                          if self.score.notations[j + 1]:hasLyrics() then
+                            prevLyric = self.score.notations[j + 1].lyrics[1]
+                            break
+                          end
+                          j = j - 1
+                        end
+                        if prevLyric then
+                          local required
+                          if prevLyric:allowsConnector() then
+                            required = ctxt.hyphenWidth
+                          else
+                            required = ctxt.minLyricWordSpacing
+                          end
+                          limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric:getRight() - required))
+                        end
+                      end
+                    end
+                    local take = math.min(need, limit)
+                    if take > 0.0001 then
+                      for m = k + 1, prevIndex do
+                        local _update_0 = m
+                        self.score.notations[_update_0].bounds.x = self.score.notations[_update_0].bounds.x - take
+                      end
+                      need = need - take
+                    end
+                  end
+                  k = k - 1
+                end
+                if need > 0.0001 then
+                  local maxShift = math.max(0, self.staffRight - (curr.bounds.x + lyric.bounds.x + lyric.bounds.width))
+                  lyric.bounds.x = lyric.bounds.x + math.min(need, maxShift)
+                end
+              end
+            end
+          end
         end
       elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar)) then
         curr.bounds.x = self.staffRight - curr.bounds.width
