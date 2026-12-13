@@ -99,4 +99,14 @@ ctxt:setDimensions({
   dropcapscale = 3
 })
 assert(ctxt.textStyles.dropCap.size == 48)
+ctxt = D.ChantContext.new()
+ctxt:setFont("Fake", 16)
+ctxt.textStyles.lyric.size = 7
+ctxt:setGlyphScaling(1)
+assert(ctxt.textStyles.lyric.size == 7)
+ctxt.textStyles.dropCap.size = 99
+ctxt:setDimensions({
+  dropcapscale = 3
+})
+assert(ctxt.textStyles.dropCap.size == 99)
 return print("dimensions_spec: ok")

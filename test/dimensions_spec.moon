@@ -70,4 +70,16 @@ ctxt = D.ChantContext.new!
 ctxt\setDimensions { dropcapscale: 3 }
 assert ctxt.textStyles.dropCap.size == 48
 
+-- 8. Non-régression : setGlyphScaling ne réécrit pas les tailles de texte
+-- fixées après setFont (l'hôte règle le texte, p. ex. textscale de sile-gabc).
+ctxt = D.ChantContext.new!
+ctxt\setFont "Fake", 16
+ctxt.textStyles.lyric.size = 7
+ctxt\setGlyphScaling 1
+assert ctxt.textStyles.lyric.size == 7
+-- La lettrine garde de même une taille fixée par l'hôte.
+ctxt.textStyles.dropCap.size = 99
+ctxt\setDimensions { dropcapscale: 3 }
+assert ctxt.textStyles.dropCap.size == 99
+
 print "dimensions_spec: ok"

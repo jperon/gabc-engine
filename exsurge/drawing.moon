@@ -558,6 +558,7 @@ ChantContext = oop.extend nil, {
         textStyle.size = textType.size self
       textStyle.font = font
       textStyle.color = self.textColor or "#000"
+    self.dropCapSizeAtFont = self.textStyles.dropCap and self.textStyles.dropCap.size
     self.setFontDropCapStyle = self.textStyles.dropCap
     self.dropCapSizeManuallySet = false
     self.baseTextStyle = baseStyle
@@ -717,8 +718,6 @@ ChantContext = oop.extend nil, {
       textType = TextTypes[key]
       if textType.size and self.textStyles[key]
         self.textStyles[key].size = textType.size self
-      elseif textType.defaultSize and self.textStyles[key] and self.baseTextSize
-        self.textStyles[key].size = textType.defaultSize self.baseTextSize, self
     for i = 1, #self.makeDefs
       self.makeDefs[i]!
     self\updateHyphenWidth!
@@ -740,6 +739,13 @@ ChantContext = oop.extend nil, {
     self.textStyles.dropCap.padding = d.afterinitialshift
     self.textStyles.annotation.padding = d.annotationpadding
     self.textStyles.annotation.separation = d.annotationseparation
+    -- dropcapscale ne règle que la lettrine, et pas une taille fixée par
+    -- l'hôte après setFont (dropCapSizeManuallySet ou taille différente).
+    dropCapStyle = self.textStyles.dropCap
+    if dropCapStyle and self.baseTextSize and not self.dropCapSizeManuallySet and
+        (self.dropCapSizeAtFont == nil or dropCapStyle.size == self.dropCapSizeAtFont)
+      dropCapStyle.size = self.baseTextSize * d.dropcapscale
+      self.dropCapSizeAtFont = dropCapStyle.size
     self\setGlyphScaling self.rawGlyphScaling or self.glyphScaling, self.glyphMultiplier or 1
 
   -- Exsurge.Drawing.ts:2058

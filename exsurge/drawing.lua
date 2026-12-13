@@ -784,6 +784,7 @@ local ChantContext = oop.extend(nil, {
       textStyle.font = font
       textStyle.color = self.textColor or "#000"
     end
+    self.dropCapSizeAtFont = self.textStyles.dropCap and self.textStyles.dropCap.size
     self.setFontDropCapStyle = self.textStyles.dropCap
     self.dropCapSizeManuallySet = false
     self.baseTextStyle = baseStyle
@@ -979,8 +980,6 @@ local ChantContext = oop.extend(nil, {
       local textType = TextTypes[key]
       if textType.size and self.textStyles[key] then
         self.textStyles[key].size = textType.size(self)
-      elseif textType.defaultSize and self.textStyles[key] and self.baseTextSize then
-        self.textStyles[key].size = textType.defaultSize(self.baseTextSize, self)
       end
     end
     for i = 1, #self.makeDefs do
@@ -1001,6 +1000,11 @@ local ChantContext = oop.extend(nil, {
     self.textStyles.dropCap.padding = d.afterinitialshift
     self.textStyles.annotation.padding = d.annotationpadding
     self.textStyles.annotation.separation = d.annotationseparation
+    local dropCapStyle = self.textStyles.dropCap
+    if dropCapStyle and self.baseTextSize and not self.dropCapSizeManuallySet and (self.dropCapSizeAtFont == nil or dropCapStyle.size == self.dropCapSizeAtFont) then
+      dropCapStyle.size = self.baseTextSize * d.dropcapscale
+      self.dropCapSizeAtFont = dropCapStyle.size
+    end
     return self:setGlyphScaling(self.rawGlyphScaling or self.glyphScaling, self.glyphMultiplier or 1)
   end,
   calculateHeightFromStaffPosition = function(self, staffPosition)
