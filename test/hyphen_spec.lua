@@ -68,4 +68,35 @@ local forced = "name: T;\n%%\n(c4) al-(f)le(g)\n"
 ctxt, score = layout(0.2, nil, forced)
 ls = lyrics(score)
 assert(ls[1].forceConnector and ls[1].needsConnector, "tiret explicite perdu")
+local spaceWidth
+spaceWidth = function(ctxt)
+  return E.Drawing.Lyric.new(ctxt, " ", E.Drawing.LyricType.SingleSyllable).bounds.width
+end
+local lyricNamed
+lyricNamed = function(score, name)
+  local found = nil
+  local _list_1 = lyrics(score)
+  for _index_0 = 1, #_list_1 do
+    local l = _list_1[_index_0]
+    if l.originalText == name then
+      found = l
+    end
+  end
+  assert(found, "syllabe « " .. tostring(name) .. " » introuvable")
+  return found
+end
+local wordSources = {
+  "name: T;\n%%\n(c4) di(f)co(g)(h) gau(i)de(j)te(k)\n",
+  "name: T;\n%%\n(c4) di(f)co(g)(,) gau(i)de(j)te(k)\n"
+}
+for _index_0 = 1, #wordSources do
+  local src = wordSources[_index_0]
+  ctxt, score = layout(0.2, nil, src)
+  local co = lyricNamed(score, "co")
+  local gau = lyricNamed(score, "gau")
+  assert(not co.needsConnector, "tiret entre deux mots")
+  local gap = gau:getLeft() - co:getRight()
+  assert(gap + 0.01 >= spaceWidth(ctxt), "mots soudés : écart " .. tostring(gap))
+  assert(gau:getLeft() + 0.01 >= co:getRight(), "paroles chevauchées")
+end
 return print("hyphen_spec: ok")

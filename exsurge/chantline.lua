@@ -1443,11 +1443,16 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     return endp
   end
 })
+local lyricSpaceWidth
+lyricSpaceWidth = function(ctxt)
+  return Lyric.new(ctxt, " ", LyricType.SingleSyllable).bounds.width
+end
 ChantLine.adjustConnectors = function(self, ctxt)
   if ctxt.alwaysDrawConnector then
     return 
   end
   local threshold = ctxt.hyphenThreshold * ctxt.hyphenWidth
+  local spaceWidth = nil
   for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1 do
     local _continue_0 = false
     repeat
@@ -1482,6 +1487,21 @@ ChantLine.adjustConnectors = function(self, ctxt)
           if p.forceConnector then
             if not (p.needsConnector) then
               p:setNeedsConnector(true)
+            end
+            _continue_1 = true
+            break
+          end
+          local continuesWord = c.lyricType == LyricType.MiddleSyllable or c.lyricType == LyricType.EndingSyllable
+          if not (continuesWord) then
+            if p.needsConnector then
+              p:setNeedsConnector(false)
+            end
+            local gap = c:getLeft() - p:getRight()
+            if not (spaceWidth) then
+              spaceWidth = lyricSpaceWidth(ctxt)
+            end
+            if gap < spaceWidth - 0.0001 then
+              c.bounds.x = c.bounds.x + (spaceWidth - gap)
             end
             _continue_1 = true
             break

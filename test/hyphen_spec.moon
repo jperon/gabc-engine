@@ -59,4 +59,31 @@ ctxt, score = layout 0.2, nil, forced
 ls = lyrics score
 assert ls[1].forceConnector and ls[1].needsConnector, "tiret explicite perdu"
 
+-- 5. Deux mots ne se soudent jamais : un groupe de notes sans parole (groupe
+-- vide, barre collée) rend la syllabe précédente « milieu de mot » ; le
+-- rapprochement ne doit pourtant ni garder un tiret entre les mots ni manger
+-- l'espace de mot.
+spaceWidth = (ctxt) ->
+  E.Drawing.Lyric.new(ctxt, " ", E.Drawing.LyricType.SingleSyllable).bounds.width
+
+lyricNamed = (score, name) ->
+  found = nil
+  for l in *lyrics score
+    found = l if l.originalText == name
+  assert found, "syllabe « #{name} » introuvable"
+  found
+
+wordSources = {
+  "name: T;\n%%\n(c4) di(f)co(g)(h) gau(i)de(j)te(k)\n"
+  "name: T;\n%%\n(c4) di(f)co(g)(,) gau(i)de(j)te(k)\n"
+}
+for src in *wordSources
+  ctxt, score = layout 0.2, nil, src
+  co = lyricNamed score, "co"
+  gau = lyricNamed score, "gau"
+  assert not co.needsConnector, "tiret entre deux mots"
+  gap = gau\getLeft! - co\getRight!
+  assert gap + 0.01 >= spaceWidth(ctxt), "mots soudés : écart #{gap}"
+  assert gau\getLeft! + 0.01 >= co\getRight!, "paroles chevauchées"
+
 print "hyphen_spec: ok"

@@ -90,6 +90,13 @@ d'un bloc), sans déplacer les notes. La règle suit le Graduale Romanum de
 place existe. `alwaysDrawConnector` force le tiret (comportement historique),
 et un tiret explicite écrit dans le GABC reste toujours tracé.
 
+Entre deux mots, le tiret est retiré mais l'espace de mot demeure : au
+moins la largeur d'une espace de la police des paroles, jamais de chevauchement.
+Un groupe de notes sans parole (second néume d'une syllabe, barre collée)
+marque en effet la syllabe précédente comme « milieu de mot » alors qu'elle
+termine le mot ; sans cette garde, le rapprochement soudait deux mots
+(« dico » et « gau- » dans l'Introït Gaudete).
+
 ## Espace après la clé
 
 `spaceafterlineclef` sépare la clé qui ouvre chaque ligne (avec son éventuelle

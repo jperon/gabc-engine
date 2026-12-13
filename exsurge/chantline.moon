@@ -1041,13 +1041,20 @@ ChantLine = oop.extend ChantLayoutElement, {
     endp
 }
 
+-- Largeur d'une espace de la police des paroles : écart minimal entre deux
+-- mots, que le tiret soit dessiné ou non.
+lyricSpaceWidth = (ctxt) ->
+  Lyric.new(ctxt, " ", LyricType.SingleSyllable).bounds.width
+
 -- Tirets de syllabe après justification : comme dans le GR, un tiret n'est
 -- dessiné que s'il a la place de tenir entre les deux paroles (seuil
 -- hyphenThreshold, en largeur de tiret). Sinon les paroles se rapprochent et
--- le mot se lit d'un bloc ; les notes ne bougent pas.
+-- le mot se lit d'un bloc ; les notes ne bougent pas. Entre deux mots, en
+-- revanche, le tiret disparaît mais l'espace de mot demeure.
 ChantLine.adjustConnectors = (self, ctxt) ->
   return if ctxt.alwaysDrawConnector
   threshold = ctxt.hyphenThreshold * ctxt.hyphenWidth
+  spaceWidth = nil
   for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1
     curr = self.score.notations[i + 1]
     continue unless curr and curr\hasLyrics!
@@ -1067,6 +1074,22 @@ ChantLine.adjustConnectors = (self, ctxt) ->
         p\allowsConnector! and not p.preventConnector
       if p.forceConnector
         p\setNeedsConnector true unless p.needsConnector
+        continue
+      -- c ne continue le mot de p que s'il en est une syllabe médiane ou
+      -- finale : une syllabe initiale (ou seule) ouvre un autre mot, même
+      -- quand p est typée « début » ou « milieu » (groupe de notes sans
+      -- parole, par exemple une barre collée à la syllabe).
+      continuesWord = c.lyricType == LyricType.MiddleSyllable or
+        c.lyricType == LyricType.EndingSyllable
+      unless continuesWord
+        -- Entre deux mots, pas de tiret et jamais moins d'une espace : le
+        -- rapprochement ne doit pas souder deux mots.
+        p\setNeedsConnector false if p.needsConnector
+        gap = c\getLeft! - p\getRight!
+        unless spaceWidth
+          spaceWidth = lyricSpaceWidth ctxt
+        if gap < spaceWidth - 0.0001
+          c.bounds.x += spaceWidth - gap
         continue
       -- Écart libre, tiret éventuel exclu de la largeur de la parole.
       gap = c\getLeft! - p\getRight! + (if p.needsConnector then p\getConnectorWidth! else 0)
