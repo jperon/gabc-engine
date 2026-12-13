@@ -113,4 +113,38 @@ end
 checkGap("taille par défaut", nil, nil)
 checkGap("grande taille", 40.889, 61.333)
 checkGap("recul à travers une parole", 40.889, 61.333, gapSource3, 485)
+local eolSource = [[name: T;
+%%
+(c3) no(g)a(h) *(:) (z) qui(i)a(j)]]
+local findCustos
+findCustos = function(svg)
+  for x in svg:gmatch('<g class="ChantNotationElement Custos" transform="translate%(([%d%.%-]+),0%)" >') do
+    return tonumber(x)
+  end
+  return nil
+end
+local findBarWidth
+findBarWidth = function(svg)
+  for w in svg:gmatch('<g class="ChantNotationElement FullBar" .-width="([%d%.]+)"') do
+    return tonumber(w)
+  end
+  return 0
+end
+local checkEol
+checkEol = function(label, staff, text, src, width)
+  Engine.set_base_sizes(staff, text)
+  local svg, _, err = Engine.render(src, width)
+  assert(svg, "rendu impossible : " .. tostring(label) .. " (" .. tostring(err) .. ")")
+  checkNoOverlap(svg, label)
+  local bx, btx, bsize, body = findText(svg, "FullBar", ">*<")
+  assert(bx, "astérisque introuvable : " .. tostring(label))
+  local custos = findCustos(svg)
+  assert(custos, "custos introuvable : " .. tostring(label))
+  local barWidth = findBarWidth(svg)
+  local space = bsize / 4
+  assert(bx + barWidth <= custos - space + 0.0001, tostring(label) .. " : barre finit à " .. tostring(bx + barWidth) .. ", custos à " .. tostring(custos) .. " (espace " .. tostring(space) .. ")")
+  local astright = bx + btx + effectiveSize(bsize, body) / 2
+  return assert(astright <= width + 0.0001, tostring(label) .. " : astérisque déborde du système (" .. tostring(astright) .. " > " .. tostring(width) .. ")")
+end
+checkEol("fin de système, taille par défaut", nil, nil, eolSource, 105)
 return print("star_spec: ok")

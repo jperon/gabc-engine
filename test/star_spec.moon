@@ -112,4 +112,41 @@ checkGap "taille par défaut", nil, nil
 checkGap "grande taille", 40.889, 61.333
 checkGap "recul à travers une parole", 40.889, 61.333, gapSource3, 485
 
+-- 3. Barre « * » en fin de système : elle reste avant le custos avec un peu
+-- d'espace, l'astérisque est centré dessous, dans la portée, et ne chevauche
+-- pas la parole précédente. Largeur étroite : la barre était poussée sur le
+-- custos par le décalage de l'astérisque.
+eolSource = [[name: T;
+%%
+(c3) no(g)a(h) *(:) (z) qui(i)a(j)]]
+
+findCustos = (svg) ->
+  for x in svg\gmatch '<g class="ChantNotationElement Custos" transform="translate%(([%d%.%-]+),0%)" >'
+    return tonumber x
+  nil
+
+findBarWidth = (svg) ->
+  for w in svg\gmatch '<g class="ChantNotationElement FullBar" .-width="([%d%.]+)"'
+    return tonumber w
+  0
+
+checkEol = (label, staff, text, src, width) ->
+  Engine.set_base_sizes staff, text
+  svg, _, err = Engine.render src, width
+  assert svg, "rendu impossible : #{label} (#{err})"
+  checkNoOverlap svg, label
+  bx, btx, bsize, body = findText svg, "FullBar", ">*<"
+  assert bx, "astérisque introuvable : #{label}"
+  custos = findCustos svg
+  assert custos, "custos introuvable : #{label}"
+  barWidth = findBarWidth svg
+  space = bsize / 4
+  assert bx + barWidth <= custos - space + 0.0001,
+    "#{label} : barre finit à #{bx + barWidth}, custos à #{custos} (espace #{space})"
+  astright = bx + btx + effectiveSize(bsize, body) / 2
+  assert astright <= width + 0.0001,
+    "#{label} : astérisque déborde du système (#{astright} > #{width})"
+
+checkEol "fin de système, taille par défaut", nil, nil, eolSource, 105
+
 print "star_spec: ok"
