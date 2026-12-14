@@ -29,6 +29,7 @@ nabc = require "exsurge.nabc"
 stemQueue = ledgerLines.stemQueue
 makeLig = require "exsurge.makeligature"
 makeLigature = makeLig.makeLigature
+rubrics = require "exsurge.rubrics"
 
 -- forward references to classes and helpers defined later in this module
 D = {}
@@ -524,6 +525,9 @@ ChantContext = oop.extend nil, {
     self.unbreakableFinalNotes = 4
     self.finalHyphenDemerits = 0
     self.autoColor = true
+    -- Rubriques implicites (« Ps. », « T. P. », « ij. »…) : colorées comme
+    -- <c> à la gravure, sans réécriture du GABC. Voir docs/agents/rubrics.md.
+    self.rubric_italics = true
     self.useExtraTextOnly = true
     self.noteIdPrefix = "note-"
     self.defIdPrefix = ""
@@ -2157,6 +2161,7 @@ Lyric = oop.extend TextElement, {
     if openStyles != ""
       self.openStyles = openStyles
       self\shiftSpansPastOpenStyles!
+    self\applyRubricColor ctxt
     self.notation = notation
     self.notations = notations
     if lyricType == nil or lyricType == ""
@@ -2385,6 +2390,33 @@ Lyric = oop.extend TextElement, {
   generateLyricSpans: (self, ctxt) ->
     self\generateSpansFromText ctxt, (ctxt.textStyles.lyric.prefix or "") .. (self.openStyles or "") .. self.originalText
     self\shiftSpansPastOpenStyles!
+    self\applyRubricColor ctxt
+
+  -- Rubrique implicite (« Ps. », « T. P. », « ij. »…) : on colore à la gravure
+  -- les spans qui portent l'abréviation, sans toucher au texte ni à l'italique
+  -- du transcripteur. Les paroles chantées de la même syllabe restent noires ;
+  -- un <c> explicite (déjà rempli) n'est pas recoloré.
+  applyRubricColor: (self, ctxt) ->
+    return if ctxt.rubric_italics == false
+    range = rubrics.headRange self.text
+    return unless range
+    spans = {}
+    position = 0
+    for span in *self.spans
+      spanEnd = position + js.length16 span.text
+      if position >= range.start and spanEnd <= range.end and js.length16(span.text) > 0 and
+          property_of(span\mergedProperties!, "fill") == nil
+        properties = {}
+        for dict in *span.propertyArray
+          properties[#properties + 1] = dict
+        properties[#properties + 1] = A "fill", ctxt.rubricColor, "class", "rubric"
+        span.propertyArray = properties
+        span.propertiesVersion = nil
+        spans[#spans + 1] = span
+      else
+        spans[#spans + 1] = span
+      position = spanEnd
+    self.spans = spans
 
   shiftSpansPastOpenStyles: (self) ->
     length = js.length16 self.openStyles or ""

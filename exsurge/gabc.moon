@@ -10,6 +10,7 @@ core = require "exsurge.core"
 CT = require "exsurge.chantconst"
 { :LiquescentType, :NoteShape, :NoteShapeModifiers } = CT
 D = require "exsurge.drawing"
+rubrics = require "exsurge.rubrics"
 { :MarkingPositionHint, :LyricType, :Lyric, :LyricArray, :AboveLinesText, :ChoralSign
   :NabcChoralSign, :TranslationText, :DefaultTrailingSpace, :GlyphCode, :Annotation, :Annotations
   :LyricTieSpecials, :VerseNumber } = D
@@ -1352,7 +1353,11 @@ makeLyric = (ctxt, text, lyricType, notation, notations, sourceIndex, openStyles
       text = js.slice16 text, 0, js.length16(text) - 1
     elseif lastChar == "—" or lastChar == "–"
       preventConnector = true
-    elseif R.test((R.compile [==[<\/e>$]==], ""), text) or (ctxt.italicMeansElision and R.test((R.compile [==[<\/i>$]==], ""), text))
+    elseif R.test((R.compile [==[<\/e>$]==], ""), text) or (ctxt.italicMeansElision and R.test((R.compile [==[<\/i>$]==], ""), text) and
+        not rubrics.headRange(rubrics.stripTags(text)))
+      -- L'italique du transcripteur marque une élision, sauf quand il ne porte
+      -- qu'une rubrique implicite (« <i>ij.</i> ») : l'abréviation ne se colle
+      -- pas à la syllabe chantée qui suit (voir docs/agents/rubrics.md).
       elides = true
   lyricType = LyricType.Directive if R.test((R.compile [==[^(?:[*†]+|i+j|\d+)\.?$]==], ""), text)
   lyric = Lyric.new ctxt, text, lyricType, notation, notations, sourceIndex, openStyles, false

@@ -23,6 +23,7 @@ local nabc = require("exsurge.nabc")
 local stemQueue = ledgerLines.stemQueue
 local makeLig = require("exsurge.makeligature")
 local makeLigature = makeLig.makeLigature
+local rubrics = require("exsurge.rubrics")
 local D = { }
 D.defaultLanguage = textmod.language.latin
 local canAccessDOM = false
@@ -732,6 +733,7 @@ local ChantContext = oop.extend(nil, {
     self.unbreakableFinalNotes = 4
     self.finalHyphenDemerits = 0
     self.autoColor = true
+    self.rubric_italics = true
     self.useExtraTextOnly = true
     self.noteIdPrefix = "note-"
     self.defIdPrefix = ""
@@ -2904,6 +2906,7 @@ local Lyric = oop.extend(TextElement, {
       self.openStyles = openStyles
       self:shiftSpansPastOpenStyles()
     end
+    self:applyRubricColor(ctxt)
     self.notation = notation
     self.notations = notations
     if lyricType == nil or lyricType == "" then
@@ -3253,7 +3256,40 @@ local Lyric = oop.extend(TextElement, {
   end,
   generateLyricSpans = function(self, ctxt)
     self:generateSpansFromText(ctxt, (ctxt.textStyles.lyric.prefix or "") .. (self.openStyles or "") .. self.originalText)
-    return self:shiftSpansPastOpenStyles()
+    self:shiftSpansPastOpenStyles()
+    return self:applyRubricColor(ctxt)
+  end,
+  applyRubricColor = function(self, ctxt)
+    if ctxt.rubric_italics == false then
+      return 
+    end
+    local range = rubrics.headRange(self.text)
+    if not (range) then
+      return 
+    end
+    local spans = { }
+    local position = 0
+    local _list_0 = self.spans
+    for _index_0 = 1, #_list_0 do
+      local span = _list_0[_index_0]
+      local spanEnd = position + js.length16(span.text)
+      if position >= range.start and spanEnd <= range["end"] and js.length16(span.text) > 0 and property_of(span:mergedProperties(), "fill") == nil then
+        local properties = { }
+        local _list_1 = span.propertyArray
+        for _index_1 = 1, #_list_1 do
+          local dict = _list_1[_index_1]
+          properties[#properties + 1] = dict
+        end
+        properties[#properties + 1] = A("fill", ctxt.rubricColor, "class", "rubric")
+        span.propertyArray = properties
+        span.propertiesVersion = nil
+        spans[#spans + 1] = span
+      else
+        spans[#spans + 1] = span
+      end
+      position = spanEnd
+    end
+    self.spans = spans
   end,
   shiftSpansPastOpenStyles = function(self)
     local length = js.length16(self.openStyles or "")
