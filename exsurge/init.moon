@@ -37,6 +37,14 @@ applyOptions = (ctxt, opts) ->
   ctxt.barBreakPreference = opts.barBreakPreference if opts.barBreakPreference != nil
   -- Justification entre syllabes, bornée (voir docs/agents/linebreaking.md).
   ctxt.justifyBetweenSyllables = opts.justifyBetweenSyllables if opts.justifyBetweenSyllables != nil
+  -- Césure intra-syllabe (extension locale, défaut false) : coupe une syllabe
+  -- GABC à une frontière latine avant sa voyelle centrée ; le neume reste avec
+  -- la partie droite, le préfixe termine la ligne précédente suivi d'un tiret.
+  hyph = if opts.hyphenate_within_syllables != nil
+    opts.hyphenate_within_syllables
+  else
+    opts.hyphenateWithinSyllables
+  ctxt.hyphenateWithinSyllables = hyph if hyph != nil
   -- Veuve finale (voir docs/agents/linebreaking.md) : activée par défaut,
   -- seuil en neumes ou en largeur relative, compression maximale par espace.
   ctxt.avoidFinalWidow = opts.avoidFinalWidow if opts.avoidFinalWidow != nil
@@ -127,6 +135,10 @@ line_extents = (score) ->
 --   justifyBetweenSyllables  points de justification à tous les écarts entre
 --                   syllabes (intra-mot compris) et plafond maxextraspace par
 --                   écart ; défaut false, à éviter en mode « optimal »
+--   hyphenate_within_syllables  césure à l'intérieur d'une syllabe GABC à une
+--                   frontière latine avant sa voyelle centrée (défaut false) ;
+--                   le neume reste avec la partie droite, le préfixe terminant
+--                   la ligne précédente suivi d'un tiret
 --   minimumDividerSpace  espace minimal « // » avant les barres de division
 --                   (extension locale, défaut false : rendu amont exact)
 --   unisonBreakBehavior  « breakable » rétablit l'ancien comportement (couper

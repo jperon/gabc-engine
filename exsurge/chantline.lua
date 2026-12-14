@@ -225,6 +225,45 @@ isUnbreakableBefore = function(ctxt, score, index)
   local explicitSpace = isExplicitBreak(lastNote.sourceGabc or "", prev.allowLineBreakBeforeNext ~= false)
   return not explicitSpace
 end
+local splitCandidates
+splitCandidates = function(ctxt, score, notation, index)
+  if not (ctxt.hyphenateWithinSyllables and notation and notation:hasLyrics()) then
+    return nil
+  end
+  if notation.isDivider or notation.isClef or isClass(notation, Custos) or isClass(notation, ChantLineBreak) then
+    return nil
+  end
+  if #notation.lyrics > 1 then
+    return nil
+  end
+  local lyric = notation.lyrics[1]
+  if not (lyric and lyric.originalText) then
+    return nil
+  end
+  local idx = index or notation.notationIndex
+  if idx == nil then
+    idx = js.arr_indexof(score.notations, notation)
+  end
+  local notes = nil
+  if idx ~= nil then
+    local counts = noteCounts(score)
+    notes = counts.notesInSyllable[idx + 1]
+  end
+  if notes == nil then
+    notes = #(notation.notes or { })
+  end
+  if notes and notes > 1 then
+    return nil
+  end
+  local candidates = lyric:intraSyllableCandidates()
+  if #candidates == 0 then
+    return nil
+  end
+  return {
+    lyric = lyric,
+    candidates = candidates
+  }
+end
 local goesBelowLyrics
 goesBelowLyrics = function(ctxt, notations, index, startIndex)
   local lyrics = notations[index + 1].lyrics
@@ -562,6 +601,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     self.lyricRows = { }
     self.extraTextOnlyIndex = nil
     self.extraTextOnlyLyricIndex = 0
+    self.hyphenPrefixes = { }
+    self.hyphenPrefixReserve = 0
+    self.intraSyllableSplit = nil
   end,
   staffSpaces = function(self)
     return self.score.staffLineCount - 1
@@ -679,6 +721,12 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         end
       end
     end
+    local _list_2 = self.hyphenPrefixes or { }
+    for _index_0 = 1, #_list_2 do
+      local prefix = _list_2[_index_0]
+      prefix.bounds.y = self.lyricLineBaseline
+      self.notationBounds:union(prefix.bounds)
+    end
     self.extraTextOnlyHeight = 0
     if ctxt.useExtraTextOnly then
       local extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
@@ -769,17 +817,17 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       local translationDescender = fontDescender(ctxt, ctxt.textStyles.translation) * ctxt.textStyles.translation.size
       if lyricDescender > 0 or translationDescender > 0 then
         for i = self.notationsStartIndex, lastIndex - 1 do
-          local _list_2 = notations[i + 1].lyrics
-          for _index_0 = 1, #_list_2 do
-            local lyric = _list_2[_index_0]
+          local _list_3 = notations[i + 1].lyrics
+          for _index_0 = 1, #_list_3 do
+            local lyric = _list_3[_index_0]
             if lyric and lyric.bounds then
               textBottom = math.max(textBottom, lyric.bounds.y + lyricDescender)
             end
           end
           if i < lastNeumeIndex and notations[i + 1].translationText then
-            local _list_3 = notations[i + 1].translationText
-            for _index_0 = 1, #_list_3 do
-              local text = _list_3[_index_0]
+            local _list_4 = notations[i + 1].translationText
+            for _index_0 = 1, #_list_4 do
+              local text = _list_4[_index_0]
               if text and text.bounds then
                 textBottom = math.max(textBottom, text.bounds.y + translationDescender)
               end
@@ -798,9 +846,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       self.notationBounds:union(Rect.new(0, -ctxt.staffInterval, 0, (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval))
     end
     for i = self.notationsStartIndex, lastIndex - 1 do
-      local _list_2 = notations[i + 1].lyrics
-      for _index_0 = 1, #_list_2 do
-        local lyric = _list_2[_index_0]
+      local _list_3 = notations[i + 1].lyrics
+      for _index_0 = 1, #_list_3 do
+        local lyric = _list_3[_index_0]
         if lyric and js.truthy(lyric.protrusionWidth) then
           self.notationBounds:union(Rect.new(lyric:getRight(), self.notationBounds.y, 0, 0))
         end
@@ -919,6 +967,11 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         break
       end
     end
+    local _list_0 = self.hyphenPrefixes or { }
+    for _index_0 = 1, #_list_0 do
+      local prefix = _list_0[_index_0]
+      inner[#inner + 1] = prefix:createSvgFragment(ctxt)
+    end
     if self.custos then
       inner[#inner + 1] = self.custos:createSvgFragment(ctxt)
     end
@@ -959,6 +1012,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       sum = 0
     }
     self.justifyBetweenSyllables = ctxt.justifyBetweenSyllables
+    self.hyphenPrefixes = { }
+    self.hyphenPrefixReserve = 0
+    self.intraSyllableSplit = nil
     self.notationsStartIndex = newElementStart
     self.numNotationsOnLine = 0
     self.clefLineBreak = nil
@@ -1448,6 +1504,64 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     end
     if not (self.hasNotes) then
       self.custos = nil
+    end
+    if ctxt.hyphenateWithinSyllables and self.extraTextOnlyIndex == nil then
+      local nextIndex = self.notationsStartIndex + self.numNotationsOnLine
+      local nextNotation = notations[nextIndex + 1]
+      local lastPlaced = notations[nextIndex]
+      if not (lastPlaced and isClass(lastPlaced, ChantLineBreak)) then
+        local candidate = nextNotation and splitCandidates(ctxt, self.score, nextNotation, nextIndex)
+        if candidate then
+          local lyric = candidate.lyric
+          local candidates = candidate.candidates
+          local available = self:getWhitespaceOnRight(ctxt)
+          local minGap = ctxt.minLyricWordSpacing or 0
+          local prefer = true
+          if ctxt.justifyBetweenSyllables then
+            local points
+            if self.toJustify then
+              points = self:countInterWordPoints()
+            else
+              points = 0
+            end
+            if points <= 0 then
+              local count = 0
+              for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1 do
+                local n = notations[i + 1]
+                if n and n:hasLyrics() then
+                  count = count + 1
+                end
+              end
+              points = math.max(0, count - 1)
+            end
+            local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+            prefer = available / math.max(1, points) >= cap - 1e-9
+          end
+          if prefer and available > 0 then
+            local selected = nil
+            for k = #candidates, 1, -1 do
+              local off = candidates[k]
+              width = lyric:measureSubstring(ctxt, off) + ctxt.hyphenWidth
+              if width <= available + 1e-9 then
+                selected = off
+                break
+              end
+            end
+            if selected ~= nil then
+              local prefix = lyric:applyHyphenSplit(ctxt, selected)
+              prefix.bounds.x = self.staffRight - prefix.bounds.width
+              self.hyphenPrefixes[#self.hyphenPrefixes + 1] = prefix
+              self.hyphenPrefixReserve = math.min(prefix.bounds.width + minGap, available)
+              self.intraSyllableSplit = {
+                notation = nextNotation,
+                lyric = lyric,
+                offset = selected,
+                prefix = prefix
+              }
+            end
+          end
+        end
+      end
     end
     if self.lastLyricsBeforeTextOnly then
       self.lastLyrics = self.lastLyricsBeforeTextOnly
@@ -2366,7 +2480,8 @@ ChantLine.getWhitespaceOnRight = function(self, ctxt)
   elseif ctxt and lastIndex < #notations and self:wantsEolCustos(ctxt) then
     lastRightNeume = lastRightNeume + (Glyphs.CustosLong.bounds.width * ctxt.glyphScaling)
   end
-  return self.staffRight - math.max(lastRightLyric, lastRightNeume)
+  local reserve = self.hyphenPrefixReserve or 0
+  return self.staffRight - math.max(lastRightLyric + reserve, lastRightNeume)
 end
 ChantLine.notationRight = function(self, notation)
   local notations = self.score.notations
@@ -3739,5 +3854,6 @@ return {
   sumCondensable = sumCondensable,
   breakableSpaceRegex = breakableSpaceRegex,
   isUnbreakableBefore = isUnbreakableBefore,
-  noteCounts = noteCounts
+  noteCounts = noteCounts,
+  splitCandidates = splitCandidates
 }

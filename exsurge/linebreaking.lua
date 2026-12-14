@@ -14,8 +14,8 @@ local S = require("exsurge.signs")
 local Custos
 Custos = S.Custos
 local CL = require("exsurge.chantline")
-local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts
-ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore, CL.noteCounts
+local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates
+ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore, CL.noteCounts, CL.splitCandidates
 local LyricArray
 LyricArray = D.LyricArray
 local isClass
@@ -25,6 +25,7 @@ end
 local penalties = {
   endOfWord = -100,
   endOfSyllable = -50,
+  intraSyllable = -75,
   endOfElement = -50,
   afterBar = -200,
   clefChange = -200
@@ -976,6 +977,11 @@ LineBreaker.getPenalty = function(self, index, translationStart)
   local lastNote = prev.notes and prev.notes[#prev.notes]
   if not prev.allowLineBreakBeforeNext or not lastNote or not R.test(breakableSpaceRegex, lastNote.sourceGabc) then
     return infinitePenalty
+  end
+  if self.ctxt.hyphenateWithinSyllables and next and next:hasLyrics() then
+    if splitCandidates(self.ctxt, self.score, next, index) then
+      return penalties.intraSyllable
+    end
   end
   return penalties.endOfElement
 end

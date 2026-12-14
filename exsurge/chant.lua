@@ -960,6 +960,19 @@ local ChantScore = oop.extend(nil, {
   layoutChantLines = function(self, ctxt, width, finishedCallback)
     local lastLines = self.lines
     self.lines = { }
+    if ctxt.hyphenateWithinSyllables then
+      local _list_0 = self.notations
+      for _index_0 = 1, #_list_0 do
+        local notation = _list_0[_index_0]
+        local _list_1 = notation.lyrics or { }
+        for _index_1 = 1, #_list_1 do
+          local lyric = _list_1[_index_1]
+          if lyric.intraSyllableSplit then
+            lyric:revertHyphenSplit(ctxt)
+          end
+        end
+      end
+    end
     self.keptInAreas = nil
     ctxt:noticeFontChanges()
     self:startDropCapLayout(ctxt)
@@ -1093,6 +1106,18 @@ local ChantScore = oop.extend(nil, {
     end
   end,
   rebuildTail = function(self, ctxt, width, start, plannedEnd, tolerance, oneLine)
+    if ctxt.hyphenateWithinSyllables then
+      for i = start + 2, #self.notations do
+        local notation = self.notations[i]
+        local _list_0 = notation.lyrics or { }
+        for _index_0 = 1, #_list_0 do
+          local lyric = _list_0[_index_0]
+          if lyric.intraSyllableSplit then
+            lyric:revertHyphenSplit(ctxt)
+          end
+        end
+      end
+    end
     local saved = ctxt.condensingTolerance
     if tolerance then
       ctxt.condensingTolerance = tolerance

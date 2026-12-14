@@ -560,6 +560,9 @@ render = (source, w, render_opts) ->
   opts.justifyBetweenSyllables = justify if justify != nil
   -- Rubriques implicites (exsurge) : colorées comme <c> à la gravure, défaut
   -- true ; false les laisse noires (voir docs/agents/rubrics.md).
+  -- Césure intra-syllabe (exsurge) : option opt-in, défaut false ; le neume
+  -- reste avec la dernière partie du mot, le préfixe finit la ligne précédente.
+  opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables if render_opts.hyphenate_within_syllables != nil
   opts.rubric_italics = render_opts.rubric_italics if render_opts.rubric_italics != nil
   -- Veuve finale : seuils de reliquat et compression maximale (exsurge).
   opts.avoidFinalWidow = render_opts.avoid_final_widow if render_opts.avoid_final_widow != nil

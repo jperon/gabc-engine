@@ -702,6 +702,9 @@ render = function(source, w, render_opts)
   if justify ~= nil then
     opts.justifyBetweenSyllables = justify
   end
+  if render_opts.hyphenate_within_syllables ~= nil then
+    opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables
+  end
   if render_opts.rubric_italics ~= nil then
     opts.rubric_italics = render_opts.rubric_italics
   end

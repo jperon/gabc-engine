@@ -21,7 +21,7 @@ CL = require "exsurge.chantline"
 { :ChantLine, :allowsCustosBefore, :copyBeginningLyrics, :goesBelowLyrics
   :isClefLineBreak, :isHiddenAccidental, :isTextOnlyBeforeDivider, :resetNotation
   :startsTextOnlyLine, :startsWordWithLyrics, :breakableSpaceRegex
-  :isUnbreakableBefore, :noteCounts } = CL
+  :isUnbreakableBefore, :noteCounts, :splitCandidates } = CL
 { :LyricArray } = D
 
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
@@ -30,6 +30,9 @@ isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
 penalties = {
   endOfWord: -100
   endOfSyllable: -50
+  -- Césure à l'intérieur d'une syllabe GABC (option hyphenate_within_syllables) :
+  -- pénalité dédiée, entre endOfSyllable et endOfElement dans getPenalty.
+  intraSyllable: -75
   endOfElement: -50
   afterBar: -200
   clefChange: -200
@@ -687,6 +690,9 @@ LineBreaker.getPenalty = (self, index, translationStart) ->
   lastNote = prev.notes and prev.notes[#prev.notes]
   if not prev.allowLineBreakBeforeNext or not lastNote or not R.test(breakableSpaceRegex, lastNote.sourceGabc)
     return infinitePenalty
+  if self.ctxt.hyphenateWithinSyllables and next and next\hasLyrics!
+    if splitCandidates self.ctxt, self.score, next, index
+      return penalties.intraSyllable
   penalties.endOfElement
 
 -- LineBreaking.ts:936
