@@ -19,8 +19,12 @@ que `ij.` nu est rouge.
   `Or.`, `℣.`, `℟.`, `vel`), testée sur le texte **balises retirées**, uniquement
   en tête de parole (les signes de chœur `*`, `†`, `+` et les espaces sont
   sautés), et le caractère suivant doit être une fin de mot (« velut » et
-  « Psalmo » ne sont pas des rubriques). Une abréviation non reconnue reste
-  noire plutôt que de colorer du texte chanté.
+  « Psalmo » ne sont pas des rubriques). Le mot entier est aussi vérifié à
+  l'échelle de la syllabe : une rubrique ne commence pas au milieu d'un mot
+  (`MiddleSyllable`, `EndingSyllable`) et un préfixe qui occupe toute une
+  syllabe de début de mot (`vel(ef)ut(e)`) est rejeté, car le mot continue.
+  Une abréviation non reconnue reste noire plutôt que de colorer du texte
+  chanté.
 - **Orthographe 1962** : `orthography = "1962"` réécrit `ij.` en `ii.` (et
   `iij.` en `iii.`). La comparaison se fait donc sur le numéral romain
   **normalisé** (`normalizeAbbreviation`, `j` → `i` quand la tête est
@@ -68,4 +72,6 @@ sans effet bien que présente dans la clé de cache.
 `sh test/run.sh rubric_italics_spec.lua` : rouge sur `<i>Ps.</i>` (tspan
 `fill: #d00`), noir avec `rubric_italics: false`, `<i>gloria</i>` chanté
 inchangé, `<c>Ps.</c>` non recoloré, `<i>ii.</i>` et `<i>ij.</i>` rouges
-(orthographe 1962 et GregoBase), et la liste fermée testée directement.
+(orthographe 1962 et GregoBase), `vel` de `vel(ef)ut(e)` noir tandis que
+`vel(ef) ut(e)`, `T. P.` et `Or.` restent rouges, et la liste fermée testée
+directement.

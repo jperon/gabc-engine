@@ -2168,13 +2168,13 @@ Lyric = oop.extend TextElement, {
     if openStyles != ""
       self.openStyles = openStyles
       self\shiftSpansPastOpenStyles!
-    self\applyRubricColor ctxt
-    self.notation = notation
-    self.notations = notations
     if lyricType == nil or lyricType == ""
       self.lyricType = LyricType.SingleSyllable
     else
       self.lyricType = lyricType
+    self\applyRubricColor ctxt
+    self.notation = notation
+    self.notations = notations
     self.centerStartIndex = -1
     self.centerLength = js.length16 text
     self.needsConnector = false
@@ -2407,6 +2407,13 @@ Lyric = oop.extend TextElement, {
     return if ctxt.rubric_italics == false
     range = rubrics.headRange self.text
     return unless range
+    -- Mot entier : une rubrique ne commence pas au milieu d'un mot et ne
+    -- peut être un préfixe coupé en syllabes (« vel(ef)ut(e) » : « vel » est
+    -- BeginningSyllable, le mot continue sur la syllabe suivante).
+    if self.lyricType == LyricType.MiddleSyllable or self.lyricType == LyricType.EndingSyllable
+      return
+    if self.lyricType == LyricType.BeginningSyllable and range.end == js.length16(self.text)
+      return
     spans = {}
     position = 0
     for span in *self.spans

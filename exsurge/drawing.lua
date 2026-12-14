@@ -2907,14 +2907,14 @@ local Lyric = oop.extend(TextElement, {
       self.openStyles = openStyles
       self:shiftSpansPastOpenStyles()
     end
-    self:applyRubricColor(ctxt)
-    self.notation = notation
-    self.notations = notations
     if lyricType == nil or lyricType == "" then
       self.lyricType = LyricType.SingleSyllable
     else
       self.lyricType = lyricType
     end
+    self:applyRubricColor(ctxt)
+    self.notation = notation
+    self.notations = notations
     self.centerStartIndex = -1
     self.centerLength = js.length16(text)
     self.needsConnector = false
@@ -3266,6 +3266,12 @@ local Lyric = oop.extend(TextElement, {
     end
     local range = rubrics.headRange(self.text)
     if not (range) then
+      return 
+    end
+    if self.lyricType == LyricType.MiddleSyllable or self.lyricType == LyricType.EndingSyllable then
+      return 
+    end
+    if self.lyricType == LyricType.BeginningSyllable and range["end"] == js.length16(self.text) then
       return 
     end
     local spans = { }

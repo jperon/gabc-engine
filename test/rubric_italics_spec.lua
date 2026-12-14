@@ -78,9 +78,50 @@ assert(rubrics.headRange("In fine : aurum") ~= nil, "In fine doit être détect�
 assert(rubrics.headRange("Extra T. P. d{í}ci") ~= nil, "Extra T. P. doit être détecté")
 assert(rubrics.headRange("velut") == nil, "vel suivi d'une lettre n'est pas une rubrique")
 assert(rubrics.headRange("Psalmo") == nil, "Ps. suivi d'une lettre n'est pas une rubrique")
+assert(rubrics.headRange("Oratio") == nil, "Or. n'est pas un préfixe de mot")
 assert(rubrics.headRange("gloria") == nil, "un mot chanté n'est pas une rubrique")
 assert(rubrics.headRange("Or : ") == nil, "hors liste fermée, rien n'est détecté")
 assert(rubrics.headRange("") == nil, "pas de rubrique dans un texte vide")
+assert(rubrics.headRange("vel : ") ~= nil, "vel isolé suivi d'une espace est détecté")
+assert(rubrics.headRange("vel,") ~= nil, "vel isolé suivi d'une ponctuation est détecté")
+assert(rubrics.headRange("Or.") ~= nil, "Or. de la liste est détecté")
+assert(rubrics.headRange("T. P. d{í}ci") ~= nil, "T. P. doit être détecté")
+local COUPE = [[name: Velut;
+%%
+(c3) vel(ef)ut(e) o(d!f'h)vem(h_g) (::)
+]]
+local velutSpans = tspans(init.render_svg(COUPE, 400, { }))
+local velCut = find(velutSpans, "vel")
+assert(velCut, "la syllabe vel doit être gravée")
+assert(not hasFill(velCut), "vel de velut coupé en syllabes reste noir: " .. tostring(velCut.attrs))
+local ISOLE = [[name: Vel;
+%%
+(c3) vel(ef) ut(e) (::)
+]]
+local velIsoSpans = tspans(init.render_svg(ISOLE, 400, { }))
+local velIso = find(velIsoSpans, "vel")
+assert(velIso, "vel isolé doit être gravé")
+assert(hasFill(velIso), "vel isolé doit être rouge: " .. tostring(velIso.attrs))
+local TP = [[name: TP;
+%%
+(c3) <i>T. P.</i>(ef) ut(e) (::)
+]]
+local tpSpans = tspans(init.render_svg(TP, 400, { }))
+assert((find(tpSpans, "T. P.")) ~= nil or (find(tpSpans, "P.")) ~= nil, "T. P. doit être gravé")
+for _index_0 = 1, #tpSpans do
+  local item = tpSpans[_index_0]
+  if item.text == "T. P." or item.text == "P." then
+    assert(hasFill(item), "T. P. doit être rouge: " .. tostring(item.attrs))
+  end
+end
+local OR = [[name: Or;
+%%
+(c3) <i>Or.</i>(ef) ut(e) (::)
+]]
+local orSpans = tspans(init.render_svg(OR, 400, { }))
+local orItem = find(orSpans, "Or.")
+assert(orItem, "Or. doit être gravé")
+assert(hasFill(orItem), "Or. doit être rouge: " .. tostring(orItem.attrs))
 assert(rubrics.normalizeAbbreviation("ij.") == "ii.", "normalisation de ij.")
 assert(rubrics.normalizeAbbreviation("iij.") == "iii.", "normalisation de iij.")
 assert(rubrics.normalizeAbbreviation("Ps.") == "Ps.", "un non-numéral n'est pas normalisé")

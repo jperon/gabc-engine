@@ -81,9 +81,53 @@ assert rubrics.headRange("In fine : aurum") != nil, "In fine doit être détect�
 assert rubrics.headRange("Extra T. P. d{í}ci") != nil, "Extra T. P. doit être détecté"
 assert rubrics.headRange("velut") == nil, "vel suivi d'une lettre n'est pas une rubrique"
 assert rubrics.headRange("Psalmo") == nil, "Ps. suivi d'une lettre n'est pas une rubrique"
+assert rubrics.headRange("Oratio") == nil, "Or. n'est pas un préfixe de mot"
 assert rubrics.headRange("gloria") == nil, "un mot chanté n'est pas une rubrique"
 assert rubrics.headRange("Or : ") == nil, "hors liste fermée, rien n'est détecté"
 assert rubrics.headRange("") == nil, "pas de rubrique dans un texte vide"
+assert rubrics.headRange("vel : ") != nil, "vel isolé suivi d'une espace est détecté"
+assert rubrics.headRange("vel,") != nil, "vel isolé suivi d'une ponctuation est détecté"
+assert rubrics.headRange("Or.") != nil, "Or. de la liste est détecté"
+assert rubrics.headRange("T. P. d{í}ci") != nil, "T. P. doit être détecté"
+
+-- 5b. « velut » coupé en syllabes : « vel » en tête de mot n'est pas une
+-- rubrique, le mot continue sur la syllabe suivante.
+COUPE = [[name: Velut;
+%%
+(c3) vel(ef)ut(e) o(d!f'h)vem(h_g) (::)
+]]
+velutSpans = tspans init.render_svg COUPE, 400, {}
+velCut = find velutSpans, "vel"
+assert velCut, "la syllabe vel doit être gravée"
+assert not hasFill(velCut), "vel de velut coupé en syllabes reste noir: #{velCut.attrs}"
+-- Témoin : « vel » mot entier, suivi d'une espace, reste coloré.
+ISOLE = [[name: Vel;
+%%
+(c3) vel(ef) ut(e) (::)
+]]
+velIsoSpans = tspans init.render_svg ISOLE, 400, {}
+velIso = find velIsoSpans, "vel"
+assert velIso, "vel isolé doit être gravé"
+assert hasFill(velIso), "vel isolé doit être rouge: #{velIso.attrs}"
+-- Même contrôle pour une abréviation à point (T. P.) et pour Or.
+TP = [[name: TP;
+%%
+(c3) <i>T. P.</i>(ef) ut(e) (::)
+]]
+tpSpans = tspans init.render_svg TP, 400, {}
+assert (find tpSpans, "T. P.") != nil or (find tpSpans, "P.") != nil,
+  "T. P. doit être gravé"
+for item in *tpSpans
+  if item.text == "T. P." or item.text == "P."
+    assert hasFill(item), "T. P. doit être rouge: #{item.attrs}"
+OR = [[name: Or;
+%%
+(c3) <i>Or.</i>(ef) ut(e) (::)
+]]
+orSpans = tspans init.render_svg OR, 400, {}
+orItem = find orSpans, "Or."
+assert orItem, "Or. doit être gravé"
+assert hasFill(orItem), "Or. doit être rouge: #{orItem.attrs}"
 
 -- 6. Orthographe 1962 : « ij. » y devient « ii. » (et « iij. » → « iii. »).
 -- La détection se fait sur le numéral normalisé (j → i), donc les deux
