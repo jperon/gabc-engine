@@ -9,6 +9,7 @@ local CT = require("exsurge.chantconst")
 local LiquescentType, NoteShape, NoteShapeModifiers
 LiquescentType, NoteShape, NoteShapeModifiers = CT.LiquescentType, CT.NoteShape, CT.NoteShapeModifiers
 local D = require("exsurge.drawing")
+local rubrics = require("exsurge.rubrics")
 local MarkingPositionHint, LyricType, Lyric, LyricArray, AboveLinesText, ChoralSign, NabcChoralSign, TranslationText, DefaultTrailingSpace, GlyphCode, Annotation, Annotations, LyricTieSpecials, VerseNumber
 MarkingPositionHint, LyricType, Lyric, LyricArray, AboveLinesText, ChoralSign, NabcChoralSign, TranslationText, DefaultTrailingSpace, GlyphCode, Annotation, Annotations, LyricTieSpecials, VerseNumber = D.MarkingPositionHint, D.LyricType, D.Lyric, D.LyricArray, D.AboveLinesText, D.ChoralSign, D.NabcChoralSign, D.TranslationText, D.DefaultTrailingSpace, D.GlyphCode, D.Annotation, D.Annotations, D.LyricTieSpecials, D.VerseNumber
 local T = require("exsurge.text")
@@ -2211,7 +2212,7 @@ makeLyric = function(ctxt, text, lyricType, notation, notations, sourceIndex, op
       text = js.slice16(text, 0, js.length16(text) - 1)
     elseif lastChar == "—" or lastChar == "–" then
       preventConnector = true
-    elseif R.test((R.compile([==[<\/e>$]==], "")), text) or (ctxt.italicMeansElision and R.test((R.compile([==[<\/i>$]==], "")), text)) then
+    elseif R.test((R.compile([==[<\/e>$]==], "")), text) or (ctxt.italicMeansElision and R.test((R.compile([==[<\/i>$]==], "")), text) and not rubrics.headRange(rubrics.stripTags(text))) then
       elides = true
     end
   end

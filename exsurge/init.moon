@@ -57,6 +57,10 @@ applyOptions = (ctxt, opts) ->
   ctxt.unbreakableSyllableNotes = opts.unbreakableSyllableNotes if opts.unbreakableSyllableNotes != nil
   ctxt.unbreakableInitialNotes = opts.unbreakableInitialNotes if opts.unbreakableInitialNotes != nil
   ctxt.unbreakableFinalNotes = opts.unbreakableFinalNotes if opts.unbreakableFinalNotes != nil
+  -- Rubriques implicites (« Ps. », « T. P. », « ij. »…) : colorées comme <c>
+  -- à la gravure (défaut true), sans réécriture du GABC ; false les laisse
+  -- noires. Voir docs/agents/rubrics.md.
+  ctxt.rubric_italics = opts.rubric_italics if opts.rubric_italics != nil
   -- Couleur des lignes de portée et des lignes supplémentaires : source
   -- unique des accents rouges (rubriques <c>, astérisques de chœur,
   -- annotation du mode). Le noir, défaut du contexte, n'est pas réécrit sur
@@ -130,6 +134,9 @@ line_extents = (score) ->
 --   mode_modifier, mode_differentia  suffixes du mode (voir Gabc.modeText)
 --   mode_number_system  « arabic » pour des chiffres arabes (défaut exsurge : romain)
 --   staff_line_color  couleur CSS des lignes de portée et supplémentaires
+--   rubric_italics  colorer les rubriques implicites (« Ps. », « T. P. »,
+--                   « ij. »…) comme <c>, sans réécrire le GABC (défaut true ;
+--                   voir docs/agents/rubrics.md)
 --   annotation_color  couleur CSS de l'annotation seule (mode au-dessus de
 --                   la lettrine), sans toucher aux lignes ni aux accents
 --   dimensions      dimensions nommées, noms GregorioTeX (voir

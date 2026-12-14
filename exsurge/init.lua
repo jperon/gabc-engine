@@ -92,6 +92,9 @@ applyOptions = function(ctxt, opts)
   if opts.unbreakableFinalNotes ~= nil then
     ctxt.unbreakableFinalNotes = opts.unbreakableFinalNotes
   end
+  if opts.rubric_italics ~= nil then
+    ctxt.rubric_italics = opts.rubric_italics
+  end
   if opts.staff_line_color then
     local color = opts.staff_line_color
     if color ~= "#000" and color ~= "#000000" then
