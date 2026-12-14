@@ -553,6 +553,9 @@ render = (source, w, render_opts) ->
   -- Justification intra-mot bornée (exsurge) : points aux césures à tiret,
   -- plafond maxextraspace par écart. Défaut false côté moteur.
   opts.justifyWithinWords = render_opts.justify_within_words if render_opts.justify_within_words != nil
+  -- Rubriques implicites (exsurge) : colorées comme <c> à la gravure, défaut
+  -- true ; false les laisse noires (voir docs/agents/rubrics.md).
+  opts.rubric_italics = render_opts.rubric_italics if render_opts.rubric_italics != nil
   -- Veuve finale : seuils de reliquat et compression maximale (exsurge).
   opts.avoidFinalWidow = render_opts.avoid_final_widow if render_opts.avoid_final_widow != nil
   opts.widowNeumes = render_opts.widow_neumes if render_opts.widow_neumes != nil

@@ -696,6 +696,9 @@ render = function(source, w, render_opts)
   if render_opts.justify_within_words ~= nil then
     opts.justifyWithinWords = render_opts.justify_within_words
   end
+  if render_opts.rubric_italics ~= nil then
+    opts.rubric_italics = render_opts.rubric_italics
+  end
   if render_opts.avoid_final_widow ~= nil then
     opts.avoidFinalWidow = render_opts.avoid_final_widow
   end

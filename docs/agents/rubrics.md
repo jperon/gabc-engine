@@ -35,9 +35,12 @@ que `ij.` nu est rouge.
 ## Option
 
 `rubric_italics` (booléen, défaut `true`) dans les options de `render_svg`
-(`exsurge/init.moon`) : `false` laisse les rubriques noires. Le nom est
-historique (l'intention initiale était l'italique) ; l'option commande la
-coloration.
+(`exsurge/init.moon`) et dans celles de `gabc_engine.render`
+(`render_opts.rubric_italics`, mappé sur `opts.rubric_italics`) : `false`
+laisse les rubriques noires. Le nom est historique (l'intention initiale était
+l'italique) ; l'option commande la coloration. Sans ce mapping, le défaut du
+moteur restait `true` et l'option du paquet SILE (`gabc.rubricitalics`) était
+sans effet bien que présente dans la clé de cache.
 
 ## Côté paquet SILE (`packages/gabc/init.moon`, hors de ce dépôt)
 
