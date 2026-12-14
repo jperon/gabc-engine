@@ -693,8 +693,14 @@ render = function(source, w, render_opts)
   if render_opts.bar_break_preference ~= nil then
     opts.barBreakPreference = render_opts.bar_break_preference
   end
-  if render_opts.justify_within_words ~= nil then
-    opts.justifyWithinWords = render_opts.justify_within_words
+  local justify
+  if render_opts.justify_between_syllables ~= nil then
+    justify = render_opts.justify_between_syllables
+  else
+    justify = render_opts.justify_within_words
+  end
+  if justify ~= nil then
+    opts.justifyBetweenSyllables = justify
   end
   if render_opts.rubric_italics ~= nil then
     opts.rubric_italics = render_opts.rubric_italics

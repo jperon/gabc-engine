@@ -673,8 +673,8 @@ ChantLine = oop.extend ChantLayoutElement, {
     prevLyrics = {}
     condensableSpaces = { sum: 0 }
     -- Option retenue pour les décisions de justification prises sans contexte
-    -- (findNeumesToJustify, canJustifyBefore) : points intra-mot.
-    self.justifyWithinWords = ctxt.justifyWithinWords
+    -- (findNeumesToJustify, canJustifyBefore) : écarts entre syllabes.
+    self.justifyBetweenSyllables = ctxt.justifyBetweenSyllables
     self.notationsStartIndex = newElementStart
     self.numNotationsOnLine = 0
     self.clefLineBreak = nil
@@ -1514,7 +1514,7 @@ ChantLine.alignHiddenAccidentals = (self) ->
 -- ChantLine.ts:1908
 ChantLine.findNeumesToJustify = (self, prevLyrics) ->
   self.toJustify = {}
-  self.numWithinWordPoints = 0
+  self.numIntraWordPoints = 0
   prev = nil
   curr = nil
   nxt = nil
@@ -1536,7 +1536,7 @@ ChantLine.findNeumesToJustify = (self, prevLyrics) ->
         if self\canJustifyBefore(prev, curr, nextOrCurr, i, prevLyrics)
           unless nextOrCurr == self.custos and not nextOrCurr\hasLyrics!
             self.toJustify[#self.toJustify + 1] = curr
-            self.numWithinWordPoints += 1 if self\isWithinWordGap prevLyrics, nextOrCurr
+            self.numIntraWordPoints += 1 if self\isIntraWordGap prevLyrics, nextOrCurr
     i += 1
   LyricArray.mergeIn prevLyrics, nextOrCurr.lyrics if nextOrCurr != nil
   nextOrCurr
@@ -1549,59 +1549,124 @@ ChantLine.canJustifyBefore = (self, prev, curr, nextOrCurr, index, prevLyrics) -
     return false
   hasLyrics = nextOrCurr\hasLyrics!
   if not curr.isDivider and #prevLyrics > 0 and prevLyrics[1]\allowsConnector! and hasLyrics
-    return false unless self\isWithinWordGap prevLyrics, nextOrCurr
+    return false unless self\isSyllableGap prevLyrics, nextOrCurr
   return false if isClass nextOrCurr, ChantLineBreak
   return false if index == 0 and self.score.useDropCap and hasLyrics
   true
 
--- Point de justification intra-mot : l'option justifyWithinWords l'autorise
--- seulement là où la césure porte un tiret, c'est-à-dire entre une syllabe de
--- début ou de milieu et une syllabe médiane ou finale du même mot (pas après
--- une syllabe finale, pas sur un tiret empêché). Voir
+-- Écart entre deux syllabes : l'option justifyBetweenSyllables rend élastique
+-- tout écart qui sépare deux syllabes de mot — y compris à l'intérieur d'un
+-- mot, que la césure porte un tiret ou non. Les directives, astérisques et
+-- rubriques ne sont pas des syllabes et gardent l'espacement historique. Voir
 -- docs/agents/linebreaking.md.
-ChantLine.isWithinWordGap = (self, prevLyrics, nextOrCurr) ->
-  return false unless self.justifyWithinWords
+ChantLine.isSyllableGap = (self, prevLyrics, nextOrCurr) ->
+  return false unless self.justifyBetweenSyllables
   prevLyric = prevLyrics[1]
   currLyric = nextOrCurr.lyrics and nextOrCurr.lyrics[1]
-  prevLyric and currLyric and not prevLyric.preventConnector and
-    continuesWord prevLyric, currLyric
+  (isWordSyllable prevLyric) and (isWordSyllable currLyric)
+
+-- Écart à l'intérieur d'un mot (syllabe de début ou de milieu suivie d'une
+-- syllabe médiane ou finale) : compté à part pour que les décisions de
+-- coupure continuent de ne compter que les points inter-mots.
+ChantLine.isIntraWordGap = (self, prevLyrics, nextOrCurr) ->
+  prevLyric = prevLyrics[1]
+  currLyric = nextOrCurr.lyrics and nextOrCurr.lyrics[1]
+  continuesWord prevLyric, currLyric
 
 -- Nombre de points de justification inter-mots : seuls eux décident de la
 -- justification (moyenne comparée à maxextraspace), pour que l'option
 -- n'ouvre ni ne déplace aucune coupure.
 ChantLine.countInterWordPoints = (self) ->
-  #(self.toJustify or {}) - (self.numWithinWordPoints or 0)
+  #(self.toJustify or {}) - (self.numIntraWordPoints or 0)
+
+-- Écart courant devant un point de justification et nature de cet écart.
+ChantLine.gapBeforePoint = (self, notation) ->
+  return nil unless notation and notation.lyrics and notation.lyrics[1]
+  notations = self.score.notations
+  index = notation.notationIndex
+  index = js.arr_indexof notations, notation if index == nil
+  return nil if index == nil
+  currLyric = notation.lyrics[1]
+  k = index - 1
+  while k >= self.notationsStartIndex
+    prev = notations[k + 1]
+    p = prev and prev.lyrics and prev.lyrics[1]
+    if p and p.originalText
+      -- getRight exclut le tiret (il est ajouté à part à la gravure) : l'écart
+      -- est bien l'espace libre entre les deux syllabes. `collapsible` : le
+      -- couple passe par le seuil du tiret dans adjustConnectors, qui reprend
+      -- l'espace s'il est trop étroit ; un tiret forcé ou empêché garde son
+      -- espace telle quelle.
+      gap = currLyric\getLeft! - p\getRight!
+      collapsible = p\allowsConnector! and not p.preventConnector and not p.forceConnector
+      return { gap: gap, intraWord: continuesWord(p, currLyric), collapsible: collapsible, currLyric }
+    k -= 1
+  nil
+
+-- Espace minimal à donner à un point pour que l'écart reste visible : à
+-- l'intérieur d'un mot, adjustConnectors reprend une espace plus petite que le
+-- tiret (les syllabes se rapprochent, le mot se lit d'un bloc). Il faut donc
+-- de quoi loger le tiret, sinon le point n'est pas utilisé et sa part va aux
+-- autres.
+ChantLine.justifyMinimum = (self, ctxt, notation) ->
+  return 0 if ctxt.alwaysDrawConnector
+  info = self\gapBeforePoint notation
+  return 0 unless info and info.intraWord and info.collapsible
+  math.max 0, ctxt.hyphenThreshold * ctxt.hyphenWidth - info.gap
 
 -- Répartition de l'espace à justifier, plafonnée par maxextraspace quand
--- justifyWithinWords est actif : chaque écart reçoit au plus
+-- justifyBetweenSyllables est actif : chaque écart reçoit au plus
 -- staffInterval × maxextraspace, le reliquat reste au bord droit (ligne
 -- étirée moins que la justification complète, jamais percée d'un blanc
--- géant). Sans l'option, l'appelant garde la répartition uniforme d'exsurge.
+-- géant). La part est répartie sur le plus grand nombre de points utilisables
+-- plutôt que concentrée sur un seul. Sans l'option, l'appelant garde la
+-- répartition uniforme d'exsurge.
 ChantLine.distributeJustifySpace = (self, ctxt, toJustify, extraSpace) ->
   increments = {}
   n = #toJustify
   return increments if n == 0
   cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-  remaining = extraSpace
-  free = {}
+  minimums = {}
+  active = {}
   for i = 1, n
-    free[i] = true
+    minimums[i] = self\justifyMinimum ctxt, toJustify[i]
+    -- Un point dont le minimum dépasse le plafond ne peut pas être utilisé :
+    -- l'espace qu'il recevrait serait repris par adjustConnectors.
+    active[i] = minimums[i] <= cap
+    -- 0 explicite : un point écarté ne doit pas retomber sur l'incrément
+    -- uniforme d'exsurge dans justifyElements.
+    increments[i] = 0
+  -- Retirer les points dont le minimum dépasse la part équitable : leur part
+  -- revient aux autres, donc à un plus grand nombre de points utiles.
   while true
     count = 0
     for i = 1, n
-      count += 1 if free[i]
+      count += 1 if active[i]
+    break if count == 0
+    share = extraSpace / count
+    dropped = false
+    for i = 1, n
+      if active[i] and share + 1e-9 < minimums[i]
+        active[i] = false
+        dropped = true
+    break unless dropped
+  remaining = extraSpace
+  while true
+    count = 0
+    for i = 1, n
+      count += 1 if active[i]
     break if count == 0
     share = remaining / count
     capped = 0
     for i = 1, n
-      if free[i] and cap < share
-        increments[i] = math.max 0, cap
+      if active[i] and cap < share
+        increments[i] = cap
         remaining -= cap
-        free[i] = false
+        active[i] = false
         capped += 1
     if capped == 0
       for i = 1, n
-        increments[i] = share if free[i]
+        increments[i] = share if active[i]
       break
   increments
 
@@ -1760,9 +1825,9 @@ ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
   self.condensableSpaces = condensableSpaces
   offset = 0
   increment = extraSpace / #toJustify
-  -- Plafond par écart (option justifyWithinWords) : sans l'option,
+  -- Plafond par écart (option justifyBetweenSyllables) : sans l'option,
   -- increments reste nil et la répartition uniforme d'exsurge est conservée.
-  increments = if extraSpace > 0 and ctxt.justifyWithinWords
+  increments = if extraSpace > 0 and ctxt.justifyBetweenSyllables
     self\distributeJustifySpace ctxt, toJustify, extraSpace
   multiplier = 0
   toJustifyIndex = 1

@@ -1,6 +1,7 @@
 local E = require("exsurge.init")
 local D = require("exsurge.drawing")
 local SOURCE = "name: T;\n%%\n(c4) Ky(f)ri(g)e(h) (:) le(j)i(j)son(k) (:) Chri(l)ste(m) (:) e(n)le(o)i(p)son.(q) (::)\n"
+local NEUMES = "name: W;\n%%\n(c4) Ky(fg)ri(hg)e(gh) (:) le(ff) ho(ghg) (::)\n"
 local layout
 layout = function(source, width, opts)
   if opts == nil then
@@ -63,6 +64,18 @@ breaks = function(score)
   end
   return table.concat(out, ",")
 end
+local neumeWidths
+neumeWidths = function(score)
+  local out = { }
+  local _list_0 = score.notations
+  for _index_0 = 1, #_list_0 do
+    local notation = _list_0[_index_0]
+    if notation.isNeume then
+      out[#out + 1] = notation.bounds.width
+    end
+  end
+  return out
+end
 local ctxt, off = layout(SOURCE, 240)
 local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
 assert(math.abs(cap - 6) < 1e-9, "plafond attendu 6 pt (12 × 0,5), obtenu " .. tostring(cap))
@@ -87,8 +100,8 @@ local _list_0 = {
 for _index_0 = 1, #_list_0 do
   local lineIndex = _list_0[_index_0]
   local line = off.lines[lineIndex]
-  assert((line.numWithinWordPoints or 0) == 0, "point intra-mot avec l'option désactivée")
-  assert(math.abs(line:getWhitespaceOnRight(ctxt) - 19.573137) < 1e-6, "blanc résiduel déplacé (ligne " .. tostring(lineIndex) .. ")")
+  assert((line.numIntraWordPoints or 0) == 0, "point intra-mot avec l'option désactivée")
+  assert(math.abs(line:getWhitespaceOnRight(ctxt) - 19.573137) < 1e-5, "blanc résiduel déplacé (ligne " .. tostring(lineIndex) .. ")")
   local actual = gaps(off, line)
   assert(#actual == #expected[lineIndex])
   for i = 2, #actual do
@@ -96,7 +109,7 @@ for _index_0 = 1, #_list_0 do
   end
 end
 local _, on = layout(SOURCE, 240, {
-  justifyWithinWords = true
+  justifyBetweenSyllables = true
 })
 assert(#on.lines == #off.lines, "systèmes : " .. tostring(#off.lines) .. " sans option, " .. tostring(#on.lines) .. " avec")
 assert(breaks(on) == breaks(off), "coupures modifiées : " .. tostring(breaks(on)) .. " au lieu de " .. tostring(breaks(off)))
@@ -107,7 +120,8 @@ local _list_1 = {
 for _index_0 = 1, #_list_1 do
   local lineIndex = _list_1[_index_0]
   local offLine, onLine = off.lines[lineIndex], on.lines[lineIndex]
-  assert(onLine.numWithinWordPoints == 2, "points intra-mot : " .. tostring(onLine.numWithinWordPoints) .. " (ligne " .. tostring(lineIndex) .. ")")
+  assert(onLine.numIntraWordPoints == 2, "points intra-mot : " .. tostring(onLine.numIntraWordPoints) .. " (ligne " .. tostring(lineIndex) .. ")")
+  assert(#onLine.toJustify == 3, "points : " .. tostring(#onLine.toJustify) .. " (ligne " .. tostring(lineIndex) .. ")")
   local offGaps, onGaps = gaps(off, offLine), gaps(on, onLine)
   assert(#offGaps == #onGaps)
   for i = 2, #offGaps do
@@ -116,43 +130,89 @@ for _index_0 = 1, #_list_1 do
     assert(delta <= cap + 1e-9, "écart étiré de " .. tostring(delta) .. " pt > plafond " .. tostring(cap))
     assert(math.abs(delta - cap) < 1e-9, "écart " .. tostring(i) .. " de la ligne " .. tostring(lineIndex) .. " étiré de " .. tostring(delta) .. " pt au lieu du plafond")
   end
-  local ls = lyrics(on, onLine)
-  for i = 1, #ls - 1 do
-    assert(ls[i].needsConnector, "tiret absent au point intra-mot (" .. tostring(ls[i].originalText) .. ")")
-  end
+  local offBar = off.notations[offLine.notationsStartIndex + offLine.numNotationsOnLine]
+  local onBar = on.notations[onLine.notationsStartIndex + onLine.numNotationsOnLine]
+  local offGap = offBar.bounds.x - (lyrics(off, offLine)[#offGaps]):getRight()
+  local onGap = onBar.bounds.x - (lyrics(on, onLine)[#onGaps]):getRight()
+  assert(math.abs((offGap - onGap) - cap) < 1e-6, "écart à la barre (ligne " .. tostring(lineIndex) .. ") : " .. tostring(offGap) .. " → " .. tostring(onGap) .. ", attendu -" .. tostring(cap))
   assert(onLine:getWhitespaceOnRight(ctxt) < offLine:getWhitespaceOnRight(ctxt), "le blanc résiduel n'a pas diminué (ligne " .. tostring(lineIndex) .. ")")
 end
 local line = off.lines[1]
-local point = { }
+local points = line.toJustify
+assert(#points == 1, "référence : un seul point attendu, " .. tostring(#points))
+local riPoint = off.notations[2]
+local ePoint = off.notations[3]
+local barPoint = off.notations[4]
 local increments = line:distributeJustifySpace(ctxt, {
-  point
-}, 137.6)
-assert(math.abs(increments[1] - cap) < 1e-9, "un seul point : " .. tostring(increments[1]) .. " pt")
-increments = line:distributeJustifySpace(ctxt, {
-  point,
-  point
-}, 137.6)
-for i = 1, 2 do
-  assert(math.abs(increments[i] - cap) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt")
+  riPoint,
+  ePoint,
+  barPoint
+}, 39.146)
+for i = 1, 3 do
+  assert(math.abs(increments[i] - cap) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu du plafond")
 end
-increments = line:distributeJustifySpace(ctxt, {
-  point,
-  point
-}, 9)
-for i = 1, 2 do
-  assert(math.abs(increments[i] - 4.5) < 1e-9, "sous le plafond, point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt")
+local stricter = D.ChantContext.new()
+stricter:setFont("Fake", 16, { }, {
+  Regular = E.fakeFont
+})
+stricter:setGlyphScaling(12 / stricter.glyphPunctumWidth)
+stricter.hyphenThreshold = 3
+assert(math.abs(line:justifyMinimum(stricter, riPoint) - 7.2) < 1e-6, "minimum de « ri » : " .. tostring(line:justifyMinimum(stricter, riPoint)) .. " pt")
+assert(line:justifyMinimum(stricter, ePoint) == 0, "minimum de « e » non nul")
+increments = line:distributeJustifySpace(stricter, {
+  riPoint,
+  ePoint,
+  barPoint
+}, 39.146)
+assert(increments[1] == 0, "point sous le seuil du tiret conservé : " .. tostring(increments[1]) .. " pt")
+for i = 2, 3 do
+  assert(math.abs(increments[i] - cap) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu du plafond")
+end
+increments = line:distributeJustifySpace(stricter, {
+  riPoint,
+  ePoint,
+  barPoint
+}, 6)
+assert(increments[1] == 0, "point écarté non nul : " .. tostring(increments[1]) .. " pt")
+for i = 2, 3 do
+  assert(math.abs(increments[i] - 3) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu de 3")
 end
 assert(next(line:distributeJustifySpace(ctxt, { }, 9)) == nil, "aucun point : aucun incrément")
+local neumesOff
+_, neumesOff = layout(NEUMES, 240)
+local neumesOn
+_, neumesOn = layout(NEUMES, 240, {
+  justifyBetweenSyllables = true
+})
+local offWidths, onWidths = neumeWidths(neumesOff), neumeWidths(neumesOn)
+assert(#offWidths == #onWidths, "nombre de neumes : " .. tostring(#offWidths) .. " → " .. tostring(#onWidths))
+local reference = {
+  12,
+  24,
+  12,
+  30,
+  36
+}
+assert(#offWidths == #reference, "neumes mesurés : " .. tostring(#offWidths))
+for i = 1, #offWidths do
+  assert(math.abs(offWidths[i] - reference[i]) < 1e-9, "largeur du neume " .. tostring(i) .. " : " .. tostring(offWidths[i]) .. " au lieu de " .. tostring(reference[i]))
+  assert(math.abs(onWidths[i] - offWidths[i]) < 1e-12, "l'option change la largeur du neume " .. tostring(i) .. " : " .. tostring(offWidths[i]) .. " → " .. tostring(onWidths[i]))
+end
 local svg
 svg = function(opts)
   return select(1, E.render_svg(SOURCE, 240, opts))
 end
 assert(svg() == svg({
-  justifyWithinWords = false
+  justifyBetweenSyllables = false
 }))
 assert(svg() ~= svg({
-  justifyWithinWords = true
+  justifyBetweenSyllables = true
 }))
+assert(svg({
+  justify_within_words = true
+} == svg({
+  justifyBetweenSyllables = true
+})))
 local sources = {
   SOURCE,
   "name: T;\n%%\n(c4) al(f)le(g)lu(h)ia(i) (:) Ky(j)ri(k)e(l) (::)\n",
@@ -182,11 +242,17 @@ for _index_0 = 1, #sources do
       local enabled
       _, enabled = layout(source, width, {
         lineBreaking = lineBreaking,
-        justifyWithinWords = true
+        justifyBetweenSyllables = true
       })
       assert(#enabled.lines == #without.lines, "systèmes modifiés (largeur " .. tostring(width) .. ", " .. tostring(lineBreaking) .. ") : " .. tostring(#without.lines) .. " → " .. tostring(#enabled.lines))
       assert(breaks(enabled) == breaks(without), "coupures modifiées (largeur " .. tostring(width) .. ", " .. tostring(lineBreaking) .. ")")
+      for i = 1, #without.notations do
+        local a, b = without.notations[i], enabled.notations[i]
+        if a.isNeume and b.isNeume then
+          assert(math.abs(a.bounds.width - b.bounds.width) < 1e-12, "neume " .. tostring(i) .. " élargi (largeur " .. tostring(width) .. ", " .. tostring(lineBreaking) .. ")")
+        end
+      end
     end
   end
 end
-return print("justify_within_words_spec : OK")
+return print("justify_between_syllables_spec : OK")

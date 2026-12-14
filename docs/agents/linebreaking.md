@@ -50,9 +50,9 @@ ni avant un custos, un saut de ligne ou une autre barre, ni si la ligne
 suivante serait vide. `self.justify` garde la règle d'une coupure ordinaire
 (la ligne n'est pas la dernière) : rien n'est étiré au-delà.
 
-## Justification intra-mot bornée
+## Justification entre syllabes bornée
 
-`findNeumesToJustify` exclut par défaut les césures intra-mot : dès que la
+`findNeumesToJustify` exclut par défaut les écarts intra-mot : dès que la
 syllabe précédente peut porter un tiret (`allowsConnector`), l'écart ne peut pas
 être étiré, si bien qu'une ligne coupée sur une barre reporte tout son blanc
 sur ses seuls points inter-mots. Avec un seul point, la répartition uniforme
@@ -60,26 +60,30 @@ d'exsurge (`justifyElements`, `increment = extraSpace / #toJustify`) n'a aucun
 plafond : mesuré sur *In medio* (pièce 233, lutrin), 175,2 → 312,7 pt, soit
 +137,6 pt pour un `maxextraspace` de 12,3 pt.
 
-L'option `justifyWithinWords` (contexte, défaut `false`, rendu amont à
-l'identique) corrige les deux points :
+L'option `justifyBetweenSyllables` (contexte, défaut `false`, rendu amont à
+l'identique) rend élastique **tout écart entre deux syllabes de mot**
+(`isSyllableGap`) :
 
-- elle ouvre des points de justification aux césures intra-mot dont le tiret
-  est effectivement tracé, c'est-à-dire entre une syllabe de début ou de milieu
-  et une syllabe médiane ou finale du même mot (`continuesWord`), jamais après
-  une syllabe finale ni sur un tiret empêché (`preventConnector`) ;
+- à l'intérieur d'un mot, que la césure porte un tiret ou non : c'est
+  `adjustConnectors` qui décide ensuite, une fois l'espace réparti, s'il y a la
+  place pour le tiret ; les directives, astérisques et rubriques ne sont pas
+  des syllabes et gardent l'espacement historique ;
 - chaque écart reçoit au plus `staffInterval × maxextraspace` ; le reliquat
   reste au bord droit plutôt que de percer la ligne d'un blanc géant. La
-  répartition est un remplissage par paliers (`distributeJustifySpace`) : tant
-  qu'un écart libre demanderait plus que le plafond, il est plafonné et le
-  reste est reparti ; sous le plafond, on retrouve exactement l'incrément
-  uniforme d'exsurge.
+  répartition est un remplissage par paliers (`distributeJustifySpace`) sur le
+  plus grand nombre de points utilisables ;
+- un point intra-mot dont le minimum (`justifyMinimum` : de quoi loger le
+  tiret, c'est-à-dire `hyphenThreshold × hyphenWidth` moins l'écart courant) ne
+  tient pas dans le plafond, ou dépasse la part équitable, est écarté : sa part
+  va aux autres. Sans cela, l'espace donnée à un écart trop étroit serait
+  reprise par `adjustConnectors` et le blanc resterait au bord droit.
 
 L'option ne déplace **aucune coupure** en glouton : les décisions qui
 dépendent du nombre de points (`maxNumNotationsOnLine` et justification de la
 dernière ligne) comptent les seuls points inter-mots (`countInterWordPoints`).
-`test/justify_within_words_spec` vérifie que le nombre de systèmes et les fins
-de système sont inchangés, et que le rendu sans option est identique à celui
-d'avant l'option.
+`test/justify_between_syllables_spec` vérifie que le nombre de systèmes, les
+fins de système et la largeur des neumes sont inchangés, et que le rendu sans
+option est identique à celui d'avant l'option.
 
 À éviter en mode « optimal » : les points intra-mots entreraient dans les
 démérrites (`linebreaking.moon`, `getStretch`), donc dans le choix des
@@ -88,6 +92,10 @@ découpe. En l'état, les lignes d'essai du découpeur optimal n'ont pas de
 `ctxt` (`line.ctxt` n'est fixé que par `buildFromChantNotationIndex`), donc
 l'option n'y ouvre pas de point : le comportement est sûr, mais il dépend de ce
 détail d'implémentation.
+
+Côté façade (`gabc_engine.moon`), l'option se règle par
+`render_opts.justify_between_syllables` ; l'ancien nom
+`render_opts.justify_within_words` reste accepté et a le même effet.
 
 ## Veuve finale
 

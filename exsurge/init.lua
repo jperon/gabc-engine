@@ -50,8 +50,8 @@ applyOptions = function(ctxt, opts)
   if opts.barBreakPreference ~= nil then
     ctxt.barBreakPreference = opts.barBreakPreference
   end
-  if opts.justifyWithinWords ~= nil then
-    ctxt.justifyWithinWords = opts.justifyWithinWords
+  if opts.justifyBetweenSyllables ~= nil then
+    ctxt.justifyBetweenSyllables = opts.justifyBetweenSyllables
   end
   if opts.avoidFinalWidow ~= nil then
     ctxt.avoidFinalWidow = opts.avoidFinalWidow

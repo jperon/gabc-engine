@@ -550,9 +550,14 @@ render = (source, w, render_opts) ->
   -- Préférence de coupure après une barre (exsurge) : 0 = comportement
   -- historique, 1 = barème par importance de barre, au-delà plus forte.
   opts.barBreakPreference = render_opts.bar_break_preference if render_opts.bar_break_preference != nil
-  -- Justification intra-mot bornée (exsurge) : points aux césures à tiret,
-  -- plafond maxextraspace par écart. Défaut false côté moteur.
-  opts.justifyWithinWords = render_opts.justify_within_words if render_opts.justify_within_words != nil
+  -- Justification entre syllabes bornée (exsurge) : tous les écarts entre
+  -- syllabes deviennent élastiques, plafond maxextraspace par écart. Défaut
+  -- false côté moteur ; `justify_within_words` reste accepté comme ancien nom.
+  justify = if render_opts.justify_between_syllables != nil
+    render_opts.justify_between_syllables
+  else
+    render_opts.justify_within_words
+  opts.justifyBetweenSyllables = justify if justify != nil
   -- Rubriques implicites (exsurge) : colorées comme <c> à la gravure, défaut
   -- true ; false les laisse noires (voir docs/agents/rubrics.md).
   opts.rubric_italics = render_opts.rubric_italics if render_opts.rubric_italics != nil

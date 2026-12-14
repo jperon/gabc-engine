@@ -958,7 +958,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     local condensableSpaces = {
       sum = 0
     }
-    self.justifyWithinWords = ctxt.justifyWithinWords
+    self.justifyBetweenSyllables = ctxt.justifyBetweenSyllables
     self.notationsStartIndex = newElementStart
     self.numNotationsOnLine = 0
     self.clefLineBreak = nil
@@ -2063,7 +2063,7 @@ ChantLine.alignHiddenAccidentals = function(self)
 end
 ChantLine.findNeumesToJustify = function(self, prevLyrics)
   self.toJustify = { }
-  self.numWithinWordPoints = 0
+  self.numIntraWordPoints = 0
   local prev = nil
   local curr = nil
   local nxt = nil
@@ -2086,8 +2086,8 @@ ChantLine.findNeumesToJustify = function(self, prevLyrics)
         if self:canJustifyBefore(prev, curr, nextOrCurr, i, prevLyrics) then
           if not (nextOrCurr == self.custos and not nextOrCurr:hasLyrics()) then
             self.toJustify[#self.toJustify + 1] = curr
-            if self:isWithinWordGap(prevLyrics, nextOrCurr) then
-              self.numWithinWordPoints = self.numWithinWordPoints + 1
+            if self:isIntraWordGap(prevLyrics, nextOrCurr) then
+              self.numIntraWordPoints = self.numIntraWordPoints + 1
             end
           end
         end
@@ -2109,7 +2109,7 @@ ChantLine.canJustifyBefore = function(self, prev, curr, nextOrCurr, index, prevL
   end
   local hasLyrics = nextOrCurr:hasLyrics()
   if not curr.isDivider and #prevLyrics > 0 and prevLyrics[1]:allowsConnector() and hasLyrics then
-    if not (self:isWithinWordGap(prevLyrics, nextOrCurr)) then
+    if not (self:isSyllableGap(prevLyrics, nextOrCurr)) then
       return false
     end
   end
@@ -2121,16 +2121,62 @@ ChantLine.canJustifyBefore = function(self, prev, curr, nextOrCurr, index, prevL
   end
   return true
 end
-ChantLine.isWithinWordGap = function(self, prevLyrics, nextOrCurr)
-  if not (self.justifyWithinWords) then
+ChantLine.isSyllableGap = function(self, prevLyrics, nextOrCurr)
+  if not (self.justifyBetweenSyllables) then
     return false
   end
   local prevLyric = prevLyrics[1]
   local currLyric = nextOrCurr.lyrics and nextOrCurr.lyrics[1]
-  return prevLyric and currLyric and not prevLyric.preventConnector and continuesWord(prevLyric, currLyric)
+  return (isWordSyllable(prevLyric)) and (isWordSyllable(currLyric))
+end
+ChantLine.isIntraWordGap = function(self, prevLyrics, nextOrCurr)
+  local prevLyric = prevLyrics[1]
+  local currLyric = nextOrCurr.lyrics and nextOrCurr.lyrics[1]
+  return continuesWord(prevLyric, currLyric)
 end
 ChantLine.countInterWordPoints = function(self)
-  return #(self.toJustify or { }) - (self.numWithinWordPoints or 0)
+  return #(self.toJustify or { }) - (self.numIntraWordPoints or 0)
+end
+ChantLine.gapBeforePoint = function(self, notation)
+  if not (notation and notation.lyrics and notation.lyrics[1]) then
+    return nil
+  end
+  local notations = self.score.notations
+  local index = notation.notationIndex
+  if index == nil then
+    index = js.arr_indexof(notations, notation)
+  end
+  if index == nil then
+    return nil
+  end
+  local currLyric = notation.lyrics[1]
+  local k = index - 1
+  while k >= self.notationsStartIndex do
+    local prev = notations[k + 1]
+    local p = prev and prev.lyrics and prev.lyrics[1]
+    if p and p.originalText then
+      local gap = currLyric:getLeft() - p:getRight()
+      local collapsible = p:allowsConnector() and not p.preventConnector and not p.forceConnector
+      return {
+        gap = gap,
+        intraWord = continuesWord(p, currLyric),
+        collapsible = collapsible,
+        currLyric
+      }
+    end
+    k = k - 1
+  end
+  return nil
+end
+ChantLine.justifyMinimum = function(self, ctxt, notation)
+  if ctxt.alwaysDrawConnector then
+    return 0
+  end
+  local info = self:gapBeforePoint(notation)
+  if not (info and info.intraWord and info.collapsible) then
+    return 0
+  end
+  return math.max(0, ctxt.hyphenThreshold * ctxt.hyphenWidth - info.gap)
 end
 ChantLine.distributeJustifySpace = function(self, ctxt, toJustify, extraSpace)
   local increments = { }
@@ -2139,15 +2185,40 @@ ChantLine.distributeJustifySpace = function(self, ctxt, toJustify, extraSpace)
     return increments
   end
   local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-  local remaining = extraSpace
-  local free = { }
+  local minimums = { }
+  local active = { }
   for i = 1, n do
-    free[i] = true
+    minimums[i] = self:justifyMinimum(ctxt, toJustify[i])
+    active[i] = minimums[i] <= cap
+    increments[i] = 0
   end
   while true do
     local count = 0
     for i = 1, n do
-      if free[i] then
+      if active[i] then
+        count = count + 1
+      end
+    end
+    if count == 0 then
+      break
+    end
+    local share = extraSpace / count
+    local dropped = false
+    for i = 1, n do
+      if active[i] and share + 1e-9 < minimums[i] then
+        active[i] = false
+        dropped = true
+      end
+    end
+    if not (dropped) then
+      break
+    end
+  end
+  local remaining = extraSpace
+  while true do
+    local count = 0
+    for i = 1, n do
+      if active[i] then
         count = count + 1
       end
     end
@@ -2157,16 +2228,16 @@ ChantLine.distributeJustifySpace = function(self, ctxt, toJustify, extraSpace)
     local share = remaining / count
     local capped = 0
     for i = 1, n do
-      if free[i] and cap < share then
-        increments[i] = math.max(0, cap)
+      if active[i] and cap < share then
+        increments[i] = cap
         remaining = remaining - cap
-        free[i] = false
+        active[i] = false
         capped = capped + 1
       end
     end
     if capped == 0 then
       for i = 1, n do
-        if free[i] then
+        if active[i] then
           increments[i] = share
         end
       end
@@ -2421,7 +2492,7 @@ ChantLine.justifyElements = function(self, ctxt, doJustify, condensableSpaces)
   local offset = 0
   local increment = extraSpace / #toJustify
   local increments
-  if extraSpace > 0 and ctxt.justifyWithinWords then
+  if extraSpace > 0 and ctxt.justifyBetweenSyllables then
     increments = self:distributeJustifySpace(ctxt, toJustify, extraSpace)
   end
   local multiplier = 0

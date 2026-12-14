@@ -507,12 +507,13 @@ ChantContext = oop.extend nil, {
     self.widowNeumes = 1
     self.widowWidth = 0.15
     self.widowMaxCompression = 0.5
-    -- Justification intra-mot (voir docs/agents/linebreaking.md) : les césures
-    -- de syllabes à tiret deviennent des points de justification, chaque écart
-    -- étant plafonné par maxextraspace. Désactivé par défaut : rendu d'exsurge
-    -- amont à l'identique. À éviter en mode « optimal », où ces points
-    -- entreraient dans les démérrites et changeraient les coupures.
-    self.justifyWithinWords = false
+    -- Justification entre syllabes (voir docs/agents/linebreaking.md) : tous
+    -- les écarts entre deux syllabes, y compris à l'intérieur d'un mot, sont
+    -- élastiques, chaque écart étant plafonné par maxextraspace. Désactivé par
+    -- défaut : rendu d'exsurge amont à l'identique. À éviter en mode
+    -- « optimal », où ces points entreraient dans les démérrites et
+    -- changeraient les coupures.
+    self.justifyBetweenSyllables = false
     -- Tirets de syllabe : par défaut exsurge supprime le connecteur quand
     -- les deux syllabes se touchent ; l'option force le tiret (et l'espace
     -- qu'il occupe), comme Gregorio.
