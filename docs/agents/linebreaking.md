@@ -78,3 +78,16 @@ du système ni n'en chevauche une autre. Une fin qui traverse un objet ouvert
 (barre de respiration, coulé, ligne supplémentaire) n'est pas refaite. Les
 réglages sont lus par `exsurge/init.moon` (`avoidFinalWidow`, `widowNeumes`,
 `widowWidth`, `widowMaxCompression`).
+
+## Rubrique sans notes
+
+Une suite de syllabes sans notes (rubrique `<i>…</i>()`, éventuellement suivie
+de barres ou ponctuations sans note) peut former à elle seule un système. Un
+`ChantLine` dont aucune notation ne porte de note est alors gravé en texte
+seul : ni lignes de portée, ni clé, ni custos (ni dans le système, ni à la fin
+du système précédent), et sa hauteur réservée est celle du texte, sans espace
+de portée au-dessus. Une ligne qui contient au moins une note garde sa portée,
+même si des syllabes sans notes y côtoient des notes. Le calcul est fait par
+`hasNote`/`rangeHasNotes` dans `exsurge/chantline.moon` (`performLayout`,
+`createInnerSvgFragment`, `buildFromChantNotationIndex`) ; `test/rubrique_spec`
+couvre la rubrique seule, sa hauteur et le cas témoin.

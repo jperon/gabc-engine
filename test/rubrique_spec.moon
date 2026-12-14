@@ -70,7 +70,6 @@ assert count(prevChunk, "ChantNotationElement Custos") == 0,
 layout = (source, width) ->
   ctxt = D.ChantContext.new!
   ctxt\setFont "Fake", 16, {}, { Regular: init.fakeFont }
-  ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   mappings = Gabc.createMappingsFromSource ctxt, source
   score = Chant.ChantScore.new ctxt, mappings, false
   score\performLayout ctxt

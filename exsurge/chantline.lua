@@ -33,6 +33,19 @@ local half
 half = function(n)
   return math.floor(n / 2)
 end
+local hasNote
+hasNote = function(notation)
+  return notation.isNeume and notation.notes and #notation.notes > 0
+end
+local rangeHasNotes
+rangeHasNotes = function(notations, start, count)
+  for i = start, start + count - 1 do
+    if hasNote(notations[i + 1]) then
+      return true
+    end
+  end
+  return false
+end
 local minimumDividerSpace
 minimumDividerSpace = function(ctxt, notation)
   if not (ctxt.minimumDividerSpace) then
@@ -258,6 +271,9 @@ allowsCustosBefore = function(notations, index)
           k = k + 1
           _continue_0 = true
           break
+        end
+        if isClass(nxt, TextOnly) and nxt:hasLyrics() then
+          return false
         end
         if nxt.euouae and nxt.euouae.start then
           return false
@@ -540,8 +556,13 @@ local ChantLine = oop.extend(ChantLayoutElement, {
   performLayout = function(self, ctxt)
     local staffSpaces = self.score.staffLineCount - 1
     local staffLineCount = self.score.staffLineCount
-    self.notationBounds = Rect.new(self.staffLeft, -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval, self.staffRight - self.staffLeft, (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval)
     local notations = self.score.notations
+    self.hasNotes = rangeHasNotes(notations, self.notationsStartIndex, self.numNotationsOnLine)
+    if self.hasNotes then
+      self.notationBounds = Rect.new(self.staffLeft, -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval, self.staffRight - self.staffLeft, (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval)
+    else
+      self.notationBounds = Rect.new(self.staffLeft, 0, self.staffRight - self.staffLeft, 0)
+    end
     local lastNeumeIndex
     if self.extraTextOnlyIndex == nil then
       lastNeumeIndex = self.notationsStartIndex + self.numNotationsOnLine
@@ -549,7 +570,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       lastNeumeIndex = self.extraTextOnlyIndex
     end
     local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
-    self.notationBounds:union(self.startingClef.bounds)
+    if self.hasNotes then
+      self.notationBounds:union(self.startingClef.bounds)
+    end
     self.lyricLineHeight = ctxt.textStyles.lyric.size * (ctxt.textStyles.lyric.lineHeight or 1.1)
     self.lyricLineBaseline = 0
     self.numLyricLines = 0
@@ -734,7 +757,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       local altLineTextRect = Rect.new(0, self.notationBounds.y - self.altLineHeight - 0.5 * ctxt.staffInterval - aboveLinesLineHeight * (self.numAltLines - 1), 0, aboveLinesLineHeight * self.numAltLines)
       self.notationBounds:union(altLineTextRect)
     end
-    self.notationBounds:union(Rect.new(0, -ctxt.staffInterval, 0, (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval))
+    if self.hasNotes then
+      self.notationBounds:union(Rect.new(0, -ctxt.staffInterval, 0, (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval))
+    end
     for i = self.notationsStartIndex, lastIndex - 1 do
       local _list_2 = notations[i + 1].lyrics
       for _index_0 = 1, #_list_2 do
@@ -787,35 +812,37 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     local x1 = self.staffLeft
     local x2 = self.staffRight
     local staffSpaces = self.score.staffLineCount - 1
-    if ctxt.editable then
-      inner[#inner + 1] = QuickSvg.createFragment("rect", A("x", x1, "y", ctxt.staffInterval * (self.score.staffLineCount * -2 + 1), "width", x2 - x1, "height", ctxt.staffInterval * 2 * staffSpaces, "fill", "none"))
-    end
-    local staffLines = { }
-    local i = self.score.staffLineCount * -2 + 1
-    while i < 0 do
-      staffLines[#staffLines + 1] = QuickSvg.createFragment("line", A("x1", x1, "y1", ctxt.staffInterval * i, "x2", x2, "y2", ctxt.staffInterval * i, "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "staffLine"))
-      i = i + 2
-    end
-    inner[#inner + 1] = QuickSvg.createFragment("g", A("class", "staffLines"), table.concat(staffLines))
-    local cursor = self:layoutInsertionCursor(ctxt)
-    if cursor then
-      inner[#inner + 1] = cursor:createSvgFragment(ctxt)
-    end
-    local _list_0 = self.ledgerLines
-    for _index_0 = 1, #_list_0 do
-      local ledgerLine = _list_0[_index_0]
-      local y = ctxt:calculateHeightFromStaffPosition(ledgerLine.staffPosition)
-      inner[#inner + 1] = QuickSvg.createFragment("line", A("x1", ledgerLine.x1, "y1", y, "x2", ledgerLine.x2, "y2", y, "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "ledgerLine"))
-    end
-    local _list_1 = self.braces
-    for _index_0 = 1, #_list_1 do
-      local brace = _list_1[_index_0]
-      inner[#inner + 1] = brace:createSvgFragment(ctxt)
-    end
-    local _list_2 = self.slurs
-    for _index_0 = 1, #_list_2 do
-      local slur = _list_2[_index_0]
-      inner[#inner + 1] = slur:createSvgFragment(ctxt)
+    if self.hasNotes then
+      if ctxt.editable then
+        inner[#inner + 1] = QuickSvg.createFragment("rect", A("x", x1, "y", ctxt.staffInterval * (self.score.staffLineCount * -2 + 1), "width", x2 - x1, "height", ctxt.staffInterval * 2 * staffSpaces, "fill", "none"))
+      end
+      local staffLines = { }
+      local i = self.score.staffLineCount * -2 + 1
+      while i < 0 do
+        staffLines[#staffLines + 1] = QuickSvg.createFragment("line", A("x1", x1, "y1", ctxt.staffInterval * i, "x2", x2, "y2", ctxt.staffInterval * i, "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "staffLine"))
+        i = i + 2
+      end
+      inner[#inner + 1] = QuickSvg.createFragment("g", A("class", "staffLines"), table.concat(staffLines))
+      local cursor = self:layoutInsertionCursor(ctxt)
+      if cursor then
+        inner[#inner + 1] = cursor:createSvgFragment(ctxt)
+      end
+      local _list_0 = self.ledgerLines
+      for _index_0 = 1, #_list_0 do
+        local ledgerLine = _list_0[_index_0]
+        local y = ctxt:calculateHeightFromStaffPosition(ledgerLine.staffPosition)
+        inner[#inner + 1] = QuickSvg.createFragment("line", A("x1", ledgerLine.x1, "y1", y, "x2", ledgerLine.x2, "y2", y, "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "ledgerLine"))
+      end
+      local _list_1 = self.braces
+      for _index_0 = 1, #_list_1 do
+        local brace = _list_1[_index_0]
+        inner[#inner + 1] = brace:createSvgFragment(ctxt)
+      end
+      local _list_2 = self.slurs
+      for _index_0 = 1, #_list_2 do
+        local slur = _list_2[_index_0]
+        inner[#inner + 1] = slur:createSvgFragment(ctxt)
+      end
     end
     if self.isFirstLine then
       if self.score.dropCap ~= nil then
@@ -823,9 +850,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       end
       if self.score.annotation ~= nil and (not ctxt.mergeAnnotationWithTextLeft or self.score.dropCap) then
         if self.score.annotation.annotations then
-          local _list_3 = self.score.annotation.annotations
-          for _index_0 = 1, #_list_3 do
-            local annotation = _list_3[_index_0]
+          local _list_0 = self.score.annotation.annotations
+          for _index_0 = 1, #_list_0 do
+            local annotation = _list_0[_index_0]
             inner[#inner + 1] = annotation:createSvgFragment(ctxt)
           end
         else
@@ -833,12 +860,26 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         end
       end
     end
-    inner[#inner + 1] = self.startingClef:createSvgFragment(ctxt)
+    if self.hasNotes then
+      inner[#inner + 1] = self.startingClef:createSvgFragment(ctxt)
+    end
     local notations = self.score.notations
     local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
     for i = self.notationsStartIndex, lastIndex - 1 do
-      if notations[i + 1] ~= self.custos then
-        inner[#inner + 1] = notations[i + 1]:createSvgFragment(ctxt)
+      local _continue_0 = false
+      repeat
+        local notation = notations[i + 1]
+        if not self.hasNotes and isClass(notation, Custos) then
+          _continue_0 = true
+          break
+        end
+        if notation ~= self.custos then
+          inner[#inner + 1] = notation:createSvgFragment(ctxt)
+        end
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
       end
     end
     if self.custos then
@@ -1335,6 +1376,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         break
       end
     end
+    self.hasNotes = rangeHasNotes(notations, self.notationsStartIndex, self.numNotationsOnLine)
     local lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
     local last = notations[lastIndex + 1] or { }
     while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly)) do
@@ -1348,7 +1390,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       end
       self.justify = (not isLastLine or last.isDivider) and self:getWhitespaceOnRight(ctxt) / (#(self.toJustify or { }) or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
     end
-    if not self.custos and self:wantsEolCustos(ctxt) then
+    if not self.custos and self.hasNotes and self:wantsEolCustos(ctxt) then
       local k = self.notationsStartIndex + self.numNotationsOnLine
       while k < #notations do
         local notation = notations[k + 1]
@@ -1365,6 +1407,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         end
         k = k + 1
       end
+    end
+    if not (self.hasNotes) then
+      self.custos = nil
     end
     if self.lastLyricsBeforeTextOnly then
       self.lastLyrics = self.lastLyricsBeforeTextOnly

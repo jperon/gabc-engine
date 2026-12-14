@@ -24,6 +24,14 @@ Glyphs = require "exsurge.glyphs"
 
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
 half = (n) -> math.floor n / 2
+-- Une notation porte-t-elle une note ? Un système sans aucune note (rubrique,
+-- syllabes à notes vides, barres sans note) se grave en texte seul : pas de
+-- portée, pas de clé, pas de custos. Voir docs/agents/linebreaking.md.
+hasNote = (notation) -> notation.isNeume and notation.notes and #notation.notes > 0
+rangeHasNotes = (notations, start, count) ->
+  for i = start, start + count - 1
+    return true if hasNote notations[i + 1]
+  false
 -- Extension locale, désactivée par défaut : une barre de division garde au
 -- moins l'espace de son type (bar@... de GregorioTeX, voir
 -- exsurge/dimensions.moon) après la notation précédente, y compris sous
@@ -212,6 +220,9 @@ allowsCustosBefore = (notations, index) ->
     if nxt.isClef or isClass(nxt, ChantLineBreak)
       k += 1
       continue
+    -- Une syllabe sans note (rubrique) s'écrit en texte seul : un custos à la
+    -- fin du système précédent pointerait à travers le texte.
+    return false if isClass(nxt, TextOnly) and nxt\hasLyrics!
     return false if nxt.euouae and nxt.euouae.start
     break
   k = index
@@ -387,14 +398,20 @@ ChantLine = oop.extend ChantLayoutElement, {
   performLayout: (self, ctxt) ->
     staffSpaces = self.score.staffLineCount - 1
     staffLineCount = self.score.staffLineCount
-    self.notationBounds = Rect.new self.staffLeft,
-      -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval,
-      self.staffRight - self.staffLeft,
-      (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval
     notations = self.score.notations
+    -- Un système sans aucune note (rubrique) se grave en texte seul : ni
+    -- portée, ni clé, ni custos, et sa hauteur réservée est celle du texte.
+    self.hasNotes = rangeHasNotes notations, self.notationsStartIndex, self.numNotationsOnLine
+    if self.hasNotes
+      self.notationBounds = Rect.new self.staffLeft,
+        -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval,
+        self.staffRight - self.staffLeft,
+        (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval
+    else
+      self.notationBounds = Rect.new self.staffLeft, 0, self.staffRight - self.staffLeft, 0
     lastNeumeIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
     lastIndex = self.notationsStartIndex + self.numNotationsOnLine
-    self.notationBounds\union self.startingClef.bounds
+    self.notationBounds\union self.startingClef.bounds if self.hasNotes
     self.lyricLineHeight = ctxt.textStyles.lyric.size * (ctxt.textStyles.lyric.lineHeight or 1.1)
     self.lyricLineBaseline = 0
     self.numLyricLines = 0
@@ -517,8 +534,9 @@ ChantLine = oop.extend ChantLayoutElement, {
         self.notationBounds.y - self.altLineHeight - 0.5 * ctxt.staffInterval - aboveLinesLineHeight * (self.numAltLines - 1),
         0, aboveLinesLineHeight * self.numAltLines
       self.notationBounds\union altLineTextRect
-    self.notationBounds\union Rect.new(0, -ctxt.staffInterval, 0,
-      (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval)
+    if self.hasNotes
+      self.notationBounds\union Rect.new(0, -ctxt.staffInterval, 0,
+        (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval)
     for i = self.notationsStartIndex, lastIndex - 1
       for lyric in *notations[i + 1].lyrics
         if lyric and js.truthy(lyric.protrusionWidth)
@@ -561,29 +579,32 @@ ChantLine = oop.extend ChantLayoutElement, {
     x1 = self.staffLeft
     x2 = self.staffRight
     staffSpaces = self.score.staffLineCount - 1
-    if ctxt.editable
-      inner[#inner + 1] = QuickSvg.createFragment "rect",
-        A("x", x1, "y", ctxt.staffInterval * (self.score.staffLineCount * -2 + 1),
-          "width", x2 - x1, "height", ctxt.staffInterval * 2 * staffSpaces, "fill", "none")
-    staffLines = {}
-    i = self.score.staffLineCount * -2 + 1
-    while i < 0
-      staffLines[#staffLines + 1] = QuickSvg.createFragment "line",
-        A("x1", x1, "y1", ctxt.staffInterval * i, "x2", x2, "y2", ctxt.staffInterval * i,
-          "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "staffLine")
-      i += 2
-    inner[#inner + 1] = QuickSvg.createFragment "g", A("class", "staffLines"), table.concat(staffLines)
-    cursor = self\layoutInsertionCursor ctxt
-    inner[#inner + 1] = cursor\createSvgFragment(ctxt) if cursor
-    for ledgerLine in *self.ledgerLines
-      y = ctxt\calculateHeightFromStaffPosition ledgerLine.staffPosition
-      inner[#inner + 1] = QuickSvg.createFragment "line",
-        A("x1", ledgerLine.x1, "y1", y, "x2", ledgerLine.x2, "y2", y,
-          "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "ledgerLine")
-    for brace in *self.braces
-      inner[#inner + 1] = brace\createSvgFragment ctxt
-    for slur in *self.slurs
-      inner[#inner + 1] = slur\createSvgFragment ctxt
+    -- Système sans notes (rubrique) : ni portée, ni clé, ni custos, ni aucun
+    -- autre glyphe de notation ; seules les paroles sont gravées.
+    if self.hasNotes
+      if ctxt.editable
+        inner[#inner + 1] = QuickSvg.createFragment "rect",
+          A("x", x1, "y", ctxt.staffInterval * (self.score.staffLineCount * -2 + 1),
+            "width", x2 - x1, "height", ctxt.staffInterval * 2 * staffSpaces, "fill", "none")
+      staffLines = {}
+      i = self.score.staffLineCount * -2 + 1
+      while i < 0
+        staffLines[#staffLines + 1] = QuickSvg.createFragment "line",
+          A("x1", x1, "y1", ctxt.staffInterval * i, "x2", x2, "y2", ctxt.staffInterval * i,
+            "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "staffLine")
+        i += 2
+      inner[#inner + 1] = QuickSvg.createFragment "g", A("class", "staffLines"), table.concat(staffLines)
+      cursor = self\layoutInsertionCursor ctxt
+      inner[#inner + 1] = cursor\createSvgFragment(ctxt) if cursor
+      for ledgerLine in *self.ledgerLines
+        y = ctxt\calculateHeightFromStaffPosition ledgerLine.staffPosition
+        inner[#inner + 1] = QuickSvg.createFragment "line",
+          A("x1", ledgerLine.x1, "y1", y, "x2", ledgerLine.x2, "y2", y,
+            "stroke", ctxt.staffLineColor, "stroke-width", ctxt.staffLineWeight, "class", "ledgerLine")
+      for brace in *self.braces
+        inner[#inner + 1] = brace\createSvgFragment ctxt
+      for slur in *self.slurs
+        inner[#inner + 1] = slur\createSvgFragment ctxt
     if self.isFirstLine
       inner[#inner + 1] = self.score.dropCap\createSvgFragment(ctxt) if self.score.dropCap != nil
       if self.score.annotation != nil and (not ctxt.mergeAnnotationWithTextLeft or self.score.dropCap)
@@ -592,12 +613,15 @@ ChantLine = oop.extend ChantLayoutElement, {
             inner[#inner + 1] = annotation\createSvgFragment ctxt
         else
           inner[#inner + 1] = self.score.annotation\createSvgFragment ctxt
-    inner[#inner + 1] = self.startingClef\createSvgFragment ctxt
+    inner[#inner + 1] = self.startingClef\createSvgFragment ctxt if self.hasNotes
     notations = self.score.notations
     lastIndex = self.notationsStartIndex + self.numNotationsOnLine
     for i = self.notationsStartIndex, lastIndex - 1
-      if notations[i + 1] != self.custos
-        inner[#inner + 1] = notations[i + 1]\createSvgFragment ctxt
+      notation = notations[i + 1]
+      -- Un système sans notes ne grave aucun custos, même explicite.
+      continue if not self.hasNotes and isClass(notation, Custos)
+      if notation != self.custos
+        inner[#inner + 1] = notation\createSvgFragment ctxt
     inner[#inner + 1] = self.custos\createSvgFragment(ctxt) if self.custos
     table.concat inner
 
@@ -959,6 +983,9 @@ ChantLine = oop.extend ChantLayoutElement, {
           self\findNeumesToJustify prevLyrics
           break
       i += 1
+    -- Un système sans aucune note (rubrique) est gravé en texte seul : pas de
+    -- custos, ni ici ni à la fin du système précédent (allowsCustosBefore).
+    self.hasNotes = rangeHasNotes notations, self.notationsStartIndex, self.numNotationsOnLine
     lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
     last = notations[lastIndex + 1] or {}
     while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly))
@@ -969,7 +996,7 @@ ChantLine = oop.extend ChantLayoutElement, {
       self\findNeumesToJustify prevLyrics unless self.toJustify
       self.justify = (not isLastLine or last.isDivider) and
         self\getWhitespaceOnRight(ctxt) / (#(self.toJustify or {}) or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-    if not self.custos and self\wantsEolCustos(ctxt)
+    if not self.custos and self.hasNotes and self\wantsEolCustos(ctxt)
       k = self.notationsStartIndex + self.numNotationsOnLine
       while k < #notations
         notation = notations[k + 1]
@@ -983,6 +1010,7 @@ ChantLine = oop.extend ChantLayoutElement, {
             self.custos.bounds.x = self\notationRight(prevNeume) + prevNeume.calculatedTrailingSpace
           break
         k += 1
+    self.custos = nil unless self.hasNotes
     if self.lastLyricsBeforeTextOnly
       self.lastLyrics = self.lastLyricsBeforeTextOnly
       self.lastLyricsBeforeTextOnly = nil

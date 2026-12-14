@@ -84,7 +84,6 @@ layout = function(source, width)
   ctxt:setFont("Fake", 16, { }, {
     Regular = init.fakeFont
   })
-  ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
   local mappings = Gabc.createMappingsFromSource(ctxt, source)
   local score = Chant.ChantScore.new(ctxt, mappings, false)
   score:performLayout(ctxt)
