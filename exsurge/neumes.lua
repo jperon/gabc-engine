@@ -274,6 +274,8 @@ local NeumeBuilder = oop.extend(nil, {
     self.lastNote = nil
     self.lineIsHanging = false
     self.minX = 0
+    self.chainedFromNoteAt = false
+    self.spacingDisabled = false
   end,
   lineFrom = function(self, note)
     local previousNotation = self.ctxt.notations[self.ctxt.currNotationIndex]
@@ -284,7 +286,11 @@ local NeumeBuilder = oop.extend(nil, {
       self.lastNote = note
       self.lineIsHanging = true
     end
+    self.chainedFromNoteAt = false
     return self
+  end,
+  neumeSpacing = function(self)
+    return math.max(self.ctxt.intraNeumeSpacing, self.ctxt.neumeLineWeight * 2)
   end,
   needsLineTo = function(self, note, withStem)
     return self.lastNote ~= nil and (self.ctxt.glyphMultiplier < 1 or self.lineIsHanging or (withStem and band(note.shapeModifiers, NoteShapeModifiers.Stemmed) ~= 0) or (self.lastNote.glyphVisualizer and self.lastNote.glyphVisualizer.align == "right") or math.abs(self.lastNote.staffPosition - note.staffPosition) > 1)
@@ -317,10 +323,13 @@ local NeumeBuilder = oop.extend(nil, {
     end
     note:setGlyph(self.ctxt, glyph)
     local noteAlignsRight = note.glyphVisualizer.align == "right"
+    if self.chainedFromNoteAt and self.lastNote and not noteAlignsRight and not self.spacingDisabled then
+      self.x = self.x + self:neumeSpacing()
+    end
     if withLineTo and self:needsLineTo(note, withStem) then
       local line = self:addLineTo(note)
       if not (noteAlignsRight) then
-        self.x = line.bounds.x
+        self.x = line.bounds.x + line.bounds.width
       end
     end
     local xOffset = 0
@@ -339,6 +348,7 @@ local NeumeBuilder = oop.extend(nil, {
     self.neume:addVisualizer(note)
     self.lastNote = note
     self.lineIsHanging = false
+    self.chainedFromNoteAt = true
     return self
   end,
   virgaAt = function(self, note, withLineTo)
@@ -399,6 +409,7 @@ local NeumeBuilder = oop.extend(nil, {
   advanceBy = function(self, x)
     self.lastNote = nil
     self.lineIsHanging = false
+    self.chainedFromNoteAt = false
     self.x = self.x + x
     return self
   end,
@@ -411,6 +422,7 @@ local NeumeBuilder = oop.extend(nil, {
     line.bounds.x = self.x
     self.neume:addVisualizer(line)
     self.lastNote = note
+    self.chainedFromNoteAt = false
     return self
   end,
   withPodatus = function(self, lowerNote, upperNote)
@@ -459,6 +471,7 @@ local NeumeBuilder = oop.extend(nil, {
     end
     self:noteAt(lowerNote, lowerGlyph):noteAt(upperNote, upperGlyph)
     self.lastNote = nil
+    self.chainedFromNoteAt = false
     return self
   end,
   withPesQuassus = function(self, lower, upper)
@@ -1158,6 +1171,7 @@ local FusedNeume = oop.extend(Neume, {
   performLayout = function(self, ctxt)
     Neume.performLayout(self, ctxt)
     local builder = self:build(ctxt)
+    builder.spacingDisabled = true
     local glyphs = self.glyphs
     for i = 1, #glyphs do
       local gi = i - 1
