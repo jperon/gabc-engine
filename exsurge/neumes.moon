@@ -187,11 +187,6 @@ NeumeBuilder = oop.extend nil, {
     self.lastNote = nil
     self.lineIsHanging = false
     self.minX = 0
-    -- Vrai quand `lastNote` a été posé par `noteAt` dans ce neume : seules ces
-    -- chaînes reçoivent une réserve latérale (pas les `advanceBy` explicites).
-    self.chainedFromNoteAt = false
-    -- Les neumes fusionnés soudent volontairement leurs glyphes.
-    self.spacingDisabled = false
   lineFrom: (self, note) ->
     previousNotation = self.ctxt.notations[self.ctxt.currNotationIndex]
     if self.x == 0 and previousNotation and previousNotation.notes and
@@ -201,14 +196,7 @@ NeumeBuilder = oop.extend nil, {
     else
       self.lastNote = note
       self.lineIsHanging = true
-    self.chainedFromNoteAt = false
     self
-  -- Réserve latérale entre deux notes consécutives d'un même neume.
-  -- Dérivée de l'interligne (intraNeumeSpacing, lui-même proportionnel à la
-  -- largeur d'encre du punctum), avec pour plancher typographique l'épaisseur
-  -- du trait de neume : deux glyphes ne peuvent pas se toucher.
-  neumeSpacing: (self) ->
-    math.max self.ctxt.intraNeumeSpacing, self.ctxt.neumeLineWeight * 2
   needsLineTo: (self, note, withStem) ->
     self.lastNote != nil and
       (self.ctxt.glyphMultiplier < 1 or self.lineIsHanging or
@@ -231,17 +219,9 @@ NeumeBuilder = oop.extend nil, {
     error "NeumeBuilder.noteAt: glyph must be a valid glyph code" unless glyph
     note\setGlyph self.ctxt, glyph
     noteAlignsRight = note.glyphVisualizer.align == "right"
-    -- Réserve latérale entre deux notes chaînées par `noteAt` : les glyphes
-    -- ne portent aucune chasse (boîtes d'encre pure), donc sans cela leurs
-    -- encres se soudent (pièce 777, « cá » de multiplicábitur).
-    if self.chainedFromNoteAt and self.lastNote and not noteAlignsRight and not self.spacingDisabled
-      self.x += self\neumeSpacing!
     if withLineTo and self\needsLineTo(note, withStem)
       line = self\addLineTo note
-      -- Le trait occupe sa propre largeur : on avance d'autant au lieu de
-      -- reculer dessus, sinon le stem tombe dans l'interstice de la note
-      -- voisine et la chevauche.
-      self.x = line.bounds.x + line.bounds.width unless noteAlignsRight
+      self.x = line.bounds.x unless noteAlignsRight
     xOffset = 0
     if band(note.shapeModifiers, NoteShapeModifiers.Linea) != 0
       linea = LineaVisualizer.new self.ctxt, note
@@ -256,7 +236,6 @@ NeumeBuilder = oop.extend nil, {
     self.neume\addVisualizer note
     self.lastNote = note
     self.lineIsHanging = false
-    self.chainedFromNoteAt = true
     self
   virgaAt: (self, note, withLineTo) ->
     withLineTo = true if withLineTo == nil
@@ -303,7 +282,6 @@ NeumeBuilder = oop.extend nil, {
   advanceBy: (self, x) ->
     self.lastNote = nil
     self.lineIsHanging = false
-    self.chainedFromNoteAt = false
     self.x += x
     self
   withLineEndingAt: (self, note) ->
@@ -313,7 +291,6 @@ NeumeBuilder = oop.extend nil, {
     line.bounds.x = self.x
     self.neume\addVisualizer line
     self.lastNote = note
-    self.chainedFromNoteAt = false
     self
   withPodatus: (self, lowerNote, upperNote) ->
     upperGlyph = nil
@@ -339,7 +316,6 @@ NeumeBuilder = oop.extend nil, {
       upperGlyph = auctusHead upperNote, GlyphCode.PunctumQuadratum
     self\noteAt(lowerNote, lowerGlyph)\noteAt upperNote, upperGlyph
     self.lastNote = nil
-    self.chainedFromNoteAt = false
     self
   withPesQuassus: (self, lower, upper) ->
     self\noteAt lower, (if lower.shape == NoteShape.Oriscus then orisGetGlyphCode(lower, true) else GlyphCode.PunctumQuadratum), true, false
@@ -784,7 +760,6 @@ FusedNeume = oop.extend Neume, {
   performLayout: (self, ctxt) ->
     Neume.performLayout self, ctxt
     builder = self\build ctxt
-    builder.spacingDisabled = true
     glyphs = self.glyphs
     for i = 1, #glyphs
       gi = i - 1
