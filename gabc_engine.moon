@@ -550,6 +550,9 @@ render = (source, w, render_opts) ->
   -- Préférence de coupure après une barre (exsurge) : 0 = comportement
   -- historique, 1 = barème par importance de barre, au-delà plus forte.
   opts.barBreakPreference = render_opts.bar_break_preference if render_opts.bar_break_preference != nil
+  -- Justification intra-mot bornée (exsurge) : points aux césures à tiret,
+  -- plafond maxextraspace par écart. Défaut false côté moteur.
+  opts.justifyWithinWords = render_opts.justify_within_words if render_opts.justify_within_words != nil
   -- Veuve finale : seuils de reliquat et compression maximale (exsurge).
   opts.avoidFinalWidow = render_opts.avoid_final_widow if render_opts.avoid_final_widow != nil
   opts.widowNeumes = render_opts.widow_neumes if render_opts.widow_neumes != nil

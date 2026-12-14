@@ -958,6 +958,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     local condensableSpaces = {
       sum = 0
     }
+    self.justifyWithinWords = ctxt.justifyWithinWords
     self.notationsStartIndex = newElementStart
     self.numNotationsOnLine = 0
     self.clefLineBreak = nil
@@ -1310,7 +1311,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
           self.lastLyrics = prevLyrics
           if self.maxNumNotationsOnLine then
             local extraSpace = self:getWhitespaceOnRight(ctxt)
-            if extraSpace / #self.toJustify > ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals then
+            if extraSpace / self:countInterWordPoints() > ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals then
               local subset = { }
               for k = self.notationsStartIndex + self.numNotationsOnLine, self.notationsStartIndex + self.maxNumNotationsOnLine - 1 do
                 subset[#subset + 1] = notations[k + 1]
@@ -1425,7 +1426,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       if not (self.toJustify) then
         self:findNeumesToJustify(prevLyrics)
       end
-      self.justify = (not isLastLine or last.isDivider) and self:getWhitespaceOnRight(ctxt) / (#(self.toJustify or { }) or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+      self.justify = (not isLastLine or last.isDivider) and self:getWhitespaceOnRight(ctxt) / (self:countInterWordPoints() or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
     end
     if not self.custos and self.hasNotes and self:wantsEolCustos(ctxt) then
       local k = self.notationsStartIndex + self.numNotationsOnLine
@@ -2062,6 +2063,7 @@ ChantLine.alignHiddenAccidentals = function(self)
 end
 ChantLine.findNeumesToJustify = function(self, prevLyrics)
   self.toJustify = { }
+  self.numWithinWordPoints = 0
   local prev = nil
   local curr = nil
   local nxt = nil
@@ -2084,6 +2086,9 @@ ChantLine.findNeumesToJustify = function(self, prevLyrics)
         if self:canJustifyBefore(prev, curr, nextOrCurr, i, prevLyrics) then
           if not (nextOrCurr == self.custos and not nextOrCurr:hasLyrics()) then
             self.toJustify[#self.toJustify + 1] = curr
+            if self:isWithinWordGap(prevLyrics, nextOrCurr) then
+              self.numWithinWordPoints = self.numWithinWordPoints + 1
+            end
           end
         end
       end
@@ -2104,7 +2109,9 @@ ChantLine.canJustifyBefore = function(self, prev, curr, nextOrCurr, index, prevL
   end
   local hasLyrics = nextOrCurr:hasLyrics()
   if not curr.isDivider and #prevLyrics > 0 and prevLyrics[1]:allowsConnector() and hasLyrics then
-    return false
+    if not (self:isWithinWordGap(prevLyrics, nextOrCurr)) then
+      return false
+    end
   end
   if isClass(nextOrCurr, ChantLineBreak) then
     return false
@@ -2113,6 +2120,60 @@ ChantLine.canJustifyBefore = function(self, prev, curr, nextOrCurr, index, prevL
     return false
   end
   return true
+end
+ChantLine.isWithinWordGap = function(self, prevLyrics, nextOrCurr)
+  if not (self.justifyWithinWords) then
+    return false
+  end
+  local prevLyric = prevLyrics[1]
+  local currLyric = nextOrCurr.lyrics and nextOrCurr.lyrics[1]
+  return prevLyric and currLyric and not prevLyric.preventConnector and continuesWord(prevLyric, currLyric)
+end
+ChantLine.countInterWordPoints = function(self)
+  return #(self.toJustify or { }) - (self.numWithinWordPoints or 0)
+end
+ChantLine.distributeJustifySpace = function(self, ctxt, toJustify, extraSpace)
+  local increments = { }
+  local n = #toJustify
+  if n == 0 then
+    return increments
+  end
+  local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  local remaining = extraSpace
+  local free = { }
+  for i = 1, n do
+    free[i] = true
+  end
+  while true do
+    local count = 0
+    for i = 1, n do
+      if free[i] then
+        count = count + 1
+      end
+    end
+    if count == 0 then
+      break
+    end
+    local share = remaining / count
+    local capped = 0
+    for i = 1, n do
+      if free[i] and cap < share then
+        increments[i] = math.max(0, cap)
+        remaining = remaining - cap
+        free[i] = false
+        capped = capped + 1
+      end
+    end
+    if capped == 0 then
+      for i = 1, n do
+        if free[i] then
+          increments[i] = share
+        end
+      end
+      break
+    end
+  end
+  return increments
 end
 ChantLine.getWhitespaceOnRight = function(self, ctxt)
   local notations = self.score.notations
@@ -2359,6 +2420,10 @@ ChantLine.justifyElements = function(self, ctxt, doJustify, condensableSpaces)
   self.condensableSpaces = condensableSpaces
   local offset = 0
   local increment = extraSpace / #toJustify
+  local increments
+  if extraSpace > 0 and ctxt.justifyWithinWords then
+    increments = self:distributeJustifySpace(ctxt, toJustify, extraSpace)
+  end
   local multiplier = 0
   local toJustifyIndex = 1
   if extraSpace < 0 then
@@ -2378,6 +2443,13 @@ ChantLine.justifyElements = function(self, ctxt, doJustify, condensableSpaces)
     increment = 0
   end
   local nextToJustify = toJustify[toJustifyIndex]
+  local nextIncrement
+  if increments then
+    nextIncrement = increments[toJustifyIndex]
+  else
+    nextIncrement = increment
+  end
+  local pendingIncrement = nil
   toJustifyIndex = toJustifyIndex + 1
   local incrementOffsetAtNextChance = false
   local curr = nil
@@ -2410,14 +2482,20 @@ ChantLine.justifyElements = function(self, ctxt, doJustify, condensableSpaces)
       elseif nextToJustify == curr then
         if prev.hasNoWidth then
           incrementOffsetAtNextChance = true
+          pendingIncrement = nextIncrement
         else
-          offset = offset + increment
+          offset = offset + nextIncrement
         end
         nextToJustify = toJustify[toJustifyIndex]
         toJustifyIndex = toJustifyIndex + 1
+        if increments then
+          nextIncrement = (increments[toJustifyIndex] or increment)
+        else
+          nextIncrement = increment
+        end
       elseif incrementOffsetAtNextChance and not prev.hasNoWidth then
         incrementOffsetAtNextChance = false
-        offset = offset + increment
+        offset = offset + (pendingIncrement or increment)
       end
       curr.bounds.x = curr.bounds.x + offset
       _continue_0 = true

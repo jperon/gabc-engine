@@ -693,6 +693,9 @@ render = function(source, w, render_opts)
   if render_opts.bar_break_preference ~= nil then
     opts.barBreakPreference = render_opts.bar_break_preference
   end
+  if render_opts.justify_within_words ~= nil then
+    opts.justifyWithinWords = render_opts.justify_within_words
+  end
   if render_opts.avoid_final_widow ~= nil then
     opts.avoidFinalWidow = render_opts.avoid_final_widow
   end

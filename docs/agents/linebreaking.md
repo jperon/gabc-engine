@@ -50,6 +50,45 @@ ni avant un custos, un saut de ligne ou une autre barre, ni si la ligne
 suivante serait vide. `self.justify` garde la règle d'une coupure ordinaire
 (la ligne n'est pas la dernière) : rien n'est étiré au-delà.
 
+## Justification intra-mot bornée
+
+`findNeumesToJustify` exclut par défaut les césures intra-mot : dès que la
+syllabe précédente peut porter un tiret (`allowsConnector`), l'écart ne peut pas
+être étiré, si bien qu'une ligne coupée sur une barre reporte tout son blanc
+sur ses seuls points inter-mots. Avec un seul point, la répartition uniforme
+d'exsurge (`justifyElements`, `increment = extraSpace / #toJustify`) n'a aucun
+plafond : mesuré sur *In medio* (pièce 233, lutrin), 175,2 → 312,7 pt, soit
++137,6 pt pour un `maxextraspace` de 12,3 pt.
+
+L'option `justifyWithinWords` (contexte, défaut `false`, rendu amont à
+l'identique) corrige les deux points :
+
+- elle ouvre des points de justification aux césures intra-mot dont le tiret
+  est effectivement tracé, c'est-à-dire entre une syllabe de début ou de milieu
+  et une syllabe médiane ou finale du même mot (`continuesWord`), jamais après
+  une syllabe finale ni sur un tiret empêché (`preventConnector`) ;
+- chaque écart reçoit au plus `staffInterval × maxextraspace` ; le reliquat
+  reste au bord droit plutôt que de percer la ligne d'un blanc géant. La
+  répartition est un remplissage par paliers (`distributeJustifySpace`) : tant
+  qu'un écart libre demanderait plus que le plafond, il est plafonné et le
+  reste est reparti ; sous le plafond, on retrouve exactement l'incrément
+  uniforme d'exsurge.
+
+L'option ne déplace **aucune coupure** en glouton : les décisions qui
+dépendent du nombre de points (`maxNumNotationsOnLine` et justification de la
+dernière ligne) comptent les seuls points inter-mots (`countInterWordPoints`).
+`test/justify_within_words_spec` vérifie que le nombre de systèmes et les fins
+de système sont inchangés, et que le rendu sans option est identique à celui
+d'avant l'option.
+
+À éviter en mode « optimal » : les points intra-mots entreraient dans les
+démérrites (`linebreaking.moon`, `getStretch`), donc dans le choix des
+coupures — c'est précisément ce que l'option ne doit pas faire pendant la
+découpe. En l'état, les lignes d'essai du découpeur optimal n'ont pas de
+`ctxt` (`line.ctxt` n'est fixé que par `buildFromChantNotationIndex`), donc
+l'option n'y ouvre pas de point : le comportement est sûr, mais il dépend de ce
+détail d'implémentation.
+
 ## Veuve finale
 
 Quand le dernier système d'une pièce ne porte qu'un reliquat avant la barre

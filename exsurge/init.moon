@@ -35,6 +35,8 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
   ctxt.barBreakPreference = opts.barBreakPreference if opts.barBreakPreference != nil
+  -- Justification intra-mot bornée (voir docs/agents/linebreaking.md).
+  ctxt.justifyWithinWords = opts.justifyWithinWords if opts.justifyWithinWords != nil
   -- Veuve finale (voir docs/agents/linebreaking.md) : activée par défaut,
   -- seuil en neumes ou en largeur relative, compression maximale par espace.
   ctxt.avoidFinalWidow = opts.avoidFinalWidow if opts.avoidFinalWidow != nil
@@ -118,6 +120,9 @@ line_extents = (score) ->
 --                   fixe d'exsurge (-200), 1 (défaut) = graduée par type,
 --                   au-delà = préférence renforcée (voir
 --                   docs/agents/linebreaking.md)
+--   justifyWithinWords  points de justification aux césures intra-mot (tiret
+--                   tracé) et plafond maxextraspace par écart ; défaut false,
+--                   à éviter en mode « optimal »
 --   minimumDividerSpace  espace minimal « // » avant les barres de division
 --                   (extension locale, défaut false : rendu amont exact)
 --   unisonBreakBehavior  « breakable » rétablit l'ancien comportement (couper

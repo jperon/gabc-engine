@@ -672,6 +672,9 @@ ChantLine = oop.extend ChantLayoutElement, {
     prevNeume = nil
     prevLyrics = {}
     condensableSpaces = { sum: 0 }
+    -- Option retenue pour les décisions de justification prises sans contexte
+    -- (findNeumesToJustify, canJustifyBefore) : points intra-mot.
+    self.justifyWithinWords = ctxt.justifyWithinWords
     self.notationsStartIndex = newElementStart
     self.numNotationsOnLine = 0
     self.clefLineBreak = nil
@@ -932,7 +935,9 @@ ChantLine = oop.extend ChantLayoutElement, {
         self.lastLyrics = prevLyrics
         if self.maxNumNotationsOnLine
           extraSpace = self\getWhitespaceOnRight ctxt
-          if extraSpace / #self.toJustify > ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+          -- Les points intra-mot ne comptent pas ici : le repli sur
+          -- maxNumNotationsOnLine ne doit pas changer les coupures.
+          if extraSpace / self\countInterWordPoints! > ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
             subset = {}
             for k = self.notationsStartIndex + self.numNotationsOnLine, self.notationsStartIndex + self.maxNumNotationsOnLine - 1
               subset[#subset + 1] = notations[k + 1]
@@ -1023,8 +1028,10 @@ ChantLine = oop.extend ChantLayoutElement, {
     isLastLine = self.notationsStartIndex + self.numNotationsOnLine == #notations
     if (self.justify and self.extraTextOnlyIndex != nil) or (width > 0 and isLastLine)
       self\findNeumesToJustify prevLyrics unless self.toJustify
+      -- Même règle que ci-dessus : la moyenne se calcule sur les seuls
+      -- points inter-mots, l'option n'ouvre pas la dernière ligne.
       self.justify = (not isLastLine or last.isDivider) and
-        self\getWhitespaceOnRight(ctxt) / (#(self.toJustify or {}) or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+        self\getWhitespaceOnRight(ctxt) / (self\countInterWordPoints! or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
     if not self.custos and self.hasNotes and self\wantsEolCustos(ctxt)
       k = self.notationsStartIndex + self.numNotationsOnLine
       while k < #notations
@@ -1507,6 +1514,7 @@ ChantLine.alignHiddenAccidentals = (self) ->
 -- ChantLine.ts:1908
 ChantLine.findNeumesToJustify = (self, prevLyrics) ->
   self.toJustify = {}
+  self.numWithinWordPoints = 0
   prev = nil
   curr = nil
   nxt = nil
@@ -1528,6 +1536,7 @@ ChantLine.findNeumesToJustify = (self, prevLyrics) ->
         if self\canJustifyBefore(prev, curr, nextOrCurr, i, prevLyrics)
           unless nextOrCurr == self.custos and not nextOrCurr\hasLyrics!
             self.toJustify[#self.toJustify + 1] = curr
+            self.numWithinWordPoints += 1 if self\isWithinWordGap prevLyrics, nextOrCurr
     i += 1
   LyricArray.mergeIn prevLyrics, nextOrCurr.lyrics if nextOrCurr != nil
   nextOrCurr
@@ -1540,10 +1549,61 @@ ChantLine.canJustifyBefore = (self, prev, curr, nextOrCurr, index, prevLyrics) -
     return false
   hasLyrics = nextOrCurr\hasLyrics!
   if not curr.isDivider and #prevLyrics > 0 and prevLyrics[1]\allowsConnector! and hasLyrics
-    return false
+    return false unless self\isWithinWordGap prevLyrics, nextOrCurr
   return false if isClass nextOrCurr, ChantLineBreak
   return false if index == 0 and self.score.useDropCap and hasLyrics
   true
+
+-- Point de justification intra-mot : l'option justifyWithinWords l'autorise
+-- seulement là où la césure porte un tiret, c'est-à-dire entre une syllabe de
+-- début ou de milieu et une syllabe médiane ou finale du même mot (pas après
+-- une syllabe finale, pas sur un tiret empêché). Voir
+-- docs/agents/linebreaking.md.
+ChantLine.isWithinWordGap = (self, prevLyrics, nextOrCurr) ->
+  return false unless self.justifyWithinWords
+  prevLyric = prevLyrics[1]
+  currLyric = nextOrCurr.lyrics and nextOrCurr.lyrics[1]
+  prevLyric and currLyric and not prevLyric.preventConnector and
+    continuesWord prevLyric, currLyric
+
+-- Nombre de points de justification inter-mots : seuls eux décident de la
+-- justification (moyenne comparée à maxextraspace), pour que l'option
+-- n'ouvre ni ne déplace aucune coupure.
+ChantLine.countInterWordPoints = (self) ->
+  #(self.toJustify or {}) - (self.numWithinWordPoints or 0)
+
+-- Répartition de l'espace à justifier, plafonnée par maxextraspace quand
+-- justifyWithinWords est actif : chaque écart reçoit au plus
+-- staffInterval × maxextraspace, le reliquat reste au bord droit (ligne
+-- étirée moins que la justification complète, jamais percée d'un blanc
+-- géant). Sans l'option, l'appelant garde la répartition uniforme d'exsurge.
+ChantLine.distributeJustifySpace = (self, ctxt, toJustify, extraSpace) ->
+  increments = {}
+  n = #toJustify
+  return increments if n == 0
+  cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  remaining = extraSpace
+  free = {}
+  for i = 1, n
+    free[i] = true
+  while true
+    count = 0
+    for i = 1, n
+      count += 1 if free[i]
+    break if count == 0
+    share = remaining / count
+    capped = 0
+    for i = 1, n
+      if free[i] and cap < share
+        increments[i] = math.max 0, cap
+        remaining -= cap
+        free[i] = false
+        capped += 1
+    if capped == 0
+      for i = 1, n
+        increments[i] = share if free[i]
+      break
+  increments
 
 -- ChantLine.ts:1983
 ChantLine.getWhitespaceOnRight = (self, ctxt) ->
@@ -1700,6 +1760,10 @@ ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
   self.condensableSpaces = condensableSpaces
   offset = 0
   increment = extraSpace / #toJustify
+  -- Plafond par écart (option justifyWithinWords) : sans l'option,
+  -- increments reste nil et la répartition uniforme d'exsurge est conservée.
+  increments = if extraSpace > 0 and ctxt.justifyWithinWords
+    self\distributeJustifySpace ctxt, toJustify, extraSpace
   multiplier = 0
   toJustifyIndex = 1
   if extraSpace < 0
@@ -1716,6 +1780,8 @@ ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
       0
     increment = 0
   nextToJustify = toJustify[toJustifyIndex]
+  nextIncrement = if increments then increments[toJustifyIndex] else increment
+  pendingIncrement = nil
   toJustifyIndex += 1
   incrementOffsetAtNextChance = false
   curr = nil
@@ -1741,13 +1807,17 @@ ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
     elseif nextToJustify == curr
       if prev.hasNoWidth
         incrementOffsetAtNextChance = true
+        pendingIncrement = nextIncrement
       else
-        offset += increment
+        offset += nextIncrement
       nextToJustify = toJustify[toJustifyIndex]
       toJustifyIndex += 1
+      -- `curr` peut être nil après la dernière notation : la branche ci-dessus
+      -- s'exécutait déjà avec l'incrément uniforme, on garde ce repli.
+      nextIncrement = if increments then (increments[toJustifyIndex] or increment) else increment
     elseif incrementOffsetAtNextChance and not prev.hasNoWidth
       incrementOffsetAtNextChance = false
-      offset += increment
+      offset += pendingIncrement or increment
     curr.bounds.x += offset
   if extraSpaceBeforeCustos > 0
     self.custos.bounds.x = self\notationRight(lastNotation) + lastNotation.calculatedTrailingSpace
