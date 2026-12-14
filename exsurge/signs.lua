@@ -66,9 +66,24 @@ local Custos = oop.extend(ChantNotationElement, {
   performLayout = function(self, ctxt)
     ChantNotationElement.performLayout(self, ctxt)
     if self.auto then
-      local neume = ctxt:findNextNeume()
+      if ctxt.currNotationIndex == nil then
+        error("findNextNeume() called without a valid currNotationIndex set")
+      end
+      local neume = nil
+      local clef = ctxt.activeClef
+      local i = ctxt.currNotationIndex + 1
+      while i < #ctxt.notations do
+        local notation = ctxt.notations[i + 1]
+        if notation.isClef then
+          clef = notation
+        elseif notation.isNeume and not notation.hasNoWidth then
+          neume = notation
+          break
+        end
+        i = i + 1
+      end
       if neume then
-        self.staffPosition = getmetatable(self).automaticStaffPosition(ctxt.activeClef, neume.notes[1].pitch, ctxt.staffLineCount)
+        self.staffPosition = getmetatable(self).automaticStaffPosition(clef, neume.notes[1].pitch, ctxt.staffLineCount)
       else
         self.staffPosition = 2
       end

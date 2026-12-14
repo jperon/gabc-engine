@@ -50,9 +50,23 @@ Custos = oop.extend ChantNotationElement, {
   performLayout: (self, ctxt) ->
     ChantNotationElement.performLayout self, ctxt
     if self.auto
-      neume = ctxt\findNextNeume!
+      -- Hauteur de la première note du système suivant, en tenant compte
+      -- d'un changement de clé placé avant elle (le custos d'un système
+      -- peut précéder la clé du système suivant).
+      error "findNextNeume() called without a valid currNotationIndex set" if ctxt.currNotationIndex == nil
+      neume = nil
+      clef = ctxt.activeClef
+      i = ctxt.currNotationIndex + 1
+      while i < #ctxt.notations
+        notation = ctxt.notations[i + 1]
+        if notation.isClef
+          clef = notation
+        elseif notation.isNeume and not notation.hasNoWidth
+          neume = notation
+          break
+        i += 1
       if neume
-        self.staffPosition = getmetatable(self).automaticStaffPosition ctxt.activeClef, neume.notes[1].pitch, ctxt.staffLineCount
+        self.staffPosition = getmetatable(self).automaticStaffPosition clef, neume.notes[1].pitch, ctxt.staffLineCount
       else
         self.staffPosition = 2
     glyph = GlyphVisualizer.new ctxt, getmetatable(self).getGlyphCode(self.staffPosition, ctxt.staffLineCount)

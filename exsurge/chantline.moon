@@ -257,13 +257,15 @@ allowsCustosBefore = (notations, index) ->
     -- fin du système précédent pointerait à travers le texte.
     return false if isClass(nxt, TextOnly) and nxt\hasLyrics!
     return false if nxt.euouae and nxt.euouae.start
+    -- Pas de custos après une barre finale (double barre).
+    return false if isClass(nxt, DoubleBar)
     break
   k = index
   while k < #notations
     if notations[k + 1].isNeume
       return not notations[k + 1].notes[1].noCustosBefore
     k += 1
-  true
+  false
 
 ijRegex = require("exsurge.regex").compile [==[^(i\.?)+j\.?]==], ""
 ijStarRegex = require("exsurge.regex").compile [==[^(?:[*†]|i+j\.?)$]==], ""
@@ -1102,10 +1104,10 @@ ChantLine = oop.extend ChantLayoutElement, {
           self.custos = Custos.new true
           ctxt.currNotationIndex = k - 1
           self.custos\performLayout ctxt
-          if self.justify
-            self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
-          else
-            self.custos.bounds.x = self\notationRight(prevNeume) + prevNeume.calculatedTrailingSpace
+          -- Toujours au bord droit du système, que la ligne soit justifiée ou
+          -- non : collé à la dernière notation (barre comprise) ou calculé sur
+          -- un prevNeume resté hors ligne, il était mal placé.
+          self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
           break
         k += 1
     self.custos = nil unless self.hasNotes
@@ -1996,6 +1998,10 @@ ChantLine.eolCustos = (self, ctxt) ->
   if last and isClass(last, ChantLineBreak)
     return "always" if last.custos == "force"
     return "never" if last.custos == "none"
+  -- Pas de custos après une barre finale (ni devant).
+  return "never" if last and isClass(last, DoubleBar)
+  nxt = notations[lastIndex + 2]
+  return "never" if nxt and isClass(nxt, DoubleBar)
   i = lastIndex
   while i >= self.notationsStartIndex
     if notations[i + 1].isNeume

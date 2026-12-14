@@ -330,6 +330,9 @@ allowsCustosBefore = function(notations, index)
         if nxt.euouae and nxt.euouae.start then
           return false
         end
+        if isClass(nxt, DoubleBar) then
+          return false
+        end
         break
       end
       _continue_0 = true
@@ -345,7 +348,7 @@ allowsCustosBefore = function(notations, index)
     end
     k = k + 1
   end
-  return true
+  return false
 end
 local ijRegex = require("exsurge.regex").compile([==[^(i\.?)+j\.?]==], "")
 local ijStarRegex = require("exsurge.regex").compile([==[^(?:[*†]|i+j\.?)$]==], "")
@@ -1521,11 +1524,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
           self.custos = Custos.new(true)
           ctxt.currNotationIndex = k - 1
           self.custos:performLayout(ctxt)
-          if self.justify then
-            self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
-          else
-            self.custos.bounds.x = self:notationRight(prevNeume) + prevNeume.calculatedTrailingSpace
-          end
+          self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
           break
         end
         k = k + 1
@@ -2706,6 +2705,13 @@ ChantLine.eolCustos = function(self, ctxt)
     if last.custos == "none" then
       return "never"
     end
+  end
+  if last and isClass(last, DoubleBar) then
+    return "never"
+  end
+  local nxt = notations[lastIndex + 2]
+  if nxt and isClass(nxt, DoubleBar) then
+    return "never"
   end
   local i = lastIndex
   while i >= self.notationsStartIndex do
