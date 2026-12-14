@@ -674,6 +674,10 @@ ChantScore = oop.extend nil, {
   layoutChantLines: (self, ctxt, width, finishedCallback) ->
     lastLines = self.lines
     self.lines = {}
+    if ctxt.hyphenateWithinSyllables
+      for notation in *self.notations
+        for lyric in *notation.lyrics or {}
+          lyric\revertHyphenSplit ctxt if lyric.intraSyllableSplit
     self.keptInAreas = nil
     ctxt\noticeFontChanges!
     self\startDropCapLayout ctxt
@@ -770,6 +774,11 @@ ChantScore = oop.extend nil, {
   -- remplace condensingTolerance pendant la construction (compression de la
   -- veuve).
   rebuildTail: (self, ctxt, width, start, plannedEnd, tolerance, oneLine) ->
+    if ctxt.hyphenateWithinSyllables
+      for i = start + 2, #self.notations
+        notation = self.notations[i]
+        for lyric in *notation.lyrics or {}
+          lyric\revertHyphenSplit ctxt if lyric.intraSyllableSplit
     saved = ctxt.condensingTolerance
     if tolerance
       ctxt.condensingTolerance = tolerance

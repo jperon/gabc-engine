@@ -24,6 +24,7 @@ local stemQueue = ledgerLines.stemQueue
 local makeLig = require("exsurge.makeligature")
 local makeLigature = makeLig.makeLigature
 local rubrics = require("exsurge.rubrics")
+local latin = require("gabc_latin")
 local D = { }
 D.defaultLanguage = textmod.language.latin
 local canAccessDOM = false
@@ -725,6 +726,7 @@ local ChantContext = oop.extend(nil, {
     self.widowWidth = 0.15
     self.widowMaxCompression = 0.5
     self.justifyBetweenSyllables = false
+    self.hyphenateWithinSyllables = false
     self.alwaysDrawConnector = false
     self.hyphenThreshold = 1
     self.explicitSpanSpaces = false
@@ -2889,6 +2891,45 @@ end
 local letterRegex = R.compile([==[[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i")
 local letterRunRegex = R.compile([==[[a-z]+]==], "i")
 local dropCapStartRegex = R.compile([==[^(?:<\/?[^>]+>)*.?(?:<\/[^>]+>)*]==], "")
+local HyphenPrefix = oop.extend(TextElement, {
+  init = function(self, ctxt, spans, text, sourceIndex)
+    TextElement.init(self, ctxt, "", (function(c)
+      return c.textStyles.lyric.font
+    end), (function(c)
+      return c.textStyles.lyric.size
+    end), "start", sourceIndex, text, TextTypes.lyric, false)
+    self.text = text
+    self.spans = spans
+    self.originalText = text
+    self.sourceIndex = sourceIndex
+    return self:recalculateMetrics(ctxt)
+  end
+})
+local sliceSpans
+sliceSpans = function(spans, startIdx, endIdx)
+  local out = { }
+  local pos = 0
+  for _index_0 = 1, #spans do
+    local span = spans[_index_0]
+    local len = js.length16(span.text)
+    local s = math.max(startIdx, pos)
+    local e = math.min(endIdx, pos + len)
+    if e > s then
+      local piece = js.slice16(span.text, s - pos, e - pos)
+      if piece ~= "" then
+        local clone = span:clone()
+        clone.text = piece
+        clone.newLine = nil
+        clone.newLineSet = nil
+        clone.textLength = nil
+        clone.xOffset = nil
+        out[#out + 1] = clone
+      end
+    end
+    pos = pos + len
+  end
+  return out
+end
 local Lyric = oop.extend(TextElement, {
   init = function(self, ctxt, text, lyricType, notation, notations, sourceIndex, openStyles, measure)
     if openStyles == nil then
@@ -2933,6 +2974,132 @@ local Lyric = oop.extend(TextElement, {
   end,
   allowsConnector = function(self)
     return self.lyricType == LyricType.BeginningSyllable or self.lyricType == LyricType.MiddleSyllable
+  end,
+  intraSyllableCandidates = function(self)
+    if not (self.originalText and self.originalText ~= "") then
+      return { }
+    end
+    local t = self.lyricType
+    if not (t == LyricType.SingleSyllable or t == LyricType.BeginningSyllable or t == LyricType.MiddleSyllable or t == LyricType.EndingSyllable) then
+      return { }
+    end
+    if self.elidesToNext or self.forceConnector or self.preventConnector or self.dropCap then
+      return { }
+    end
+    if self.intraSyllableSplit then
+      return { }
+    end
+    if self.originalText:find("|", 1, true) then
+      return { }
+    end
+    if self.originalText:match("<e>" or self.originalText:match("</e>")) then
+      return { }
+    end
+    if self.notation and self.notation.lyrics and #self.notation.lyrics > 1 then
+      return { }
+    end
+    local _list_0 = self.spans or { }
+    for _index_0 = 1, #_list_0 do
+      local span = _list_0[_index_0]
+      if span.activeTags then
+        local _list_1 = span.activeTags
+        for _index_1 = 1, #_list_1 do
+          local tag = _list_1[_index_1]
+          if tag == "e" then
+            return { }
+          end
+        end
+      end
+    end
+    local textLength = js.length16(self.text)
+    local out = { }
+    local _list_1 = latin.hyphenationPoints(self.text)
+    for _index_0 = 1, #_list_1 do
+      local off = _list_1[_index_0]
+      if off > 0 and off < textLength then
+        if self.centerStartIndex >= 0 then
+          if off <= self.centerStartIndex then
+            out[#out + 1] = off
+          end
+        else
+          local suffix = js.slice16(self.text, off)
+          local found = false
+          local _list_2 = latin.chars_of(suffix)
+          for _index_1 = 1, #_list_2 do
+            local c = _list_2[_index_1]
+            if latin.is_vowel(c) then
+              found = true
+              break
+            end
+          end
+          if found then
+            out[#out + 1] = off
+          end
+        end
+      end
+    end
+    return out
+  end,
+  applyHyphenSplit = function(self, ctxt, offset)
+    if not (self.unsplitSpans) then
+      local saved = { }
+      local _list_0 = self.spans
+      for _index_0 = 1, #_list_0 do
+        local _continue_0 = false
+        repeat
+          local span = _list_0[_index_0]
+          if span == self.connectorSpan then
+            _continue_0 = true
+            break
+          end
+          saved[#saved + 1] = span
+          _continue_0 = true
+        until true
+        if not _continue_0 then
+          break
+        end
+      end
+      self.unsplitSpans = saved
+      self.unsplitText = self.text
+      self.unsplitCenterStartIndex = self.centerStartIndex
+    end
+    local saved = self.unsplitSpans
+    local savedText = self.unsplitText
+    local prefixSpans = sliceSpans(saved, 0, offset)
+    local suffixSpans = sliceSpans(saved, offset, js.length16(savedText))
+    local prefixText = js.slice16(savedText, 0, offset)
+    local suffixText = js.slice16(savedText, offset)
+    local hyphenSpan = TextSpan.new(ctxt.syllableConnector)
+    if #prefixSpans > 0 then
+      hyphenSpan.propertyArray = prefixSpans[#prefixSpans].propertyArray
+    end
+    prefixSpans[#prefixSpans + 1] = hyphenSpan
+    local prefix = HyphenPrefix.new(ctxt, prefixSpans, prefixText, self.sourceIndex)
+    self.intraSyllableSplit = offset
+    self.spans = suffixSpans
+    self.text = suffixText
+    if self.centerStartIndex >= 0 then
+      self.centerStartIndex = self.centerStartIndex - offset
+    end
+    self:recalculateMetrics(ctxt, false)
+    self.needsLayout = false
+    return prefix
+  end,
+  revertHyphenSplit = function(self, ctxt)
+    if not (self.unsplitSpans) then
+      return 
+    end
+    self.spans = self.unsplitSpans
+    self.text = self.unsplitText
+    if self.unsplitCenterStartIndex ~= nil then
+      self.centerStartIndex = self.unsplitCenterStartIndex
+    end
+    self.unsplitSpans = nil
+    self.unsplitText = nil
+    self.unsplitCenterStartIndex = nil
+    self.intraSyllableSplit = nil
+    self:recalculateMetrics(ctxt, false)
+    self.needsLayout = false
   end,
   setForceConnector = function(self, force)
     self.forceConnector = force and self:allowsConnector()
@@ -3090,12 +3257,14 @@ local Lyric = oop.extend(TextElement, {
     if self.centerStartIndex >= 0 and (self.centerStartIndex >= js.length16(self.text) or self.centerLength < 0 or self.centerStartIndex + self.centerLength > js.length16(self.text)) then
       self.centerStartIndex = -1
     end
+    local vowelStart = nil
     if js.length16(self.text) == 0 then
       if self.dropCap and self.originalText then
         offset = ctxt.hyphenWidth / 2
         vowelSegmentWidth = ctxt.hyphenWidth
       end
     elseif self.centerStartIndex >= 0 then
+      vowelStart = self.centerStartIndex
       local points = measureOnLine(self.centerStartIndex, self.centerLength)
       x1, x2 = points[1], points[2]
       offset = (x1 + x2) / 2
@@ -3161,12 +3330,14 @@ local Lyric = oop.extend(TextElement, {
             result.length = js.length16(self.text) - startIndex
           end
         end
+        vowelStart = result.startIndex
         local points = measureOnLine(result.startIndex, result.length)
         x1, x2 = points[1], points[2]
         offset = (x1 + x2) / 2
         vowelSegmentWidth = x2 - x1
       end
     end
+    self.vowelSegmentStart = vowelStart
     self.vowelSegmentWidth = vowelSegmentWidth
     self.protrusionWidth = 0
     local protrusionIndex
@@ -4209,6 +4380,7 @@ return {
   LyricType = LyricType,
   LyricArray = LyricArray,
   Lyric = Lyric,
+  HyphenPrefix = HyphenPrefix,
   VerseNumber = VerseNumber,
   ChoralSign = ChoralSign,
   NabcChoralSign = NabcChoralSign,

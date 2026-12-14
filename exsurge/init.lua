@@ -53,6 +53,15 @@ applyOptions = function(ctxt, opts)
   if opts.justifyBetweenSyllables ~= nil then
     ctxt.justifyBetweenSyllables = opts.justifyBetweenSyllables
   end
+  local hyph
+  if opts.hyphenate_within_syllables ~= nil then
+    hyph = opts.hyphenate_within_syllables
+  else
+    hyph = opts.hyphenateWithinSyllables
+  end
+  if hyph ~= nil then
+    ctxt.hyphenateWithinSyllables = hyph
+  end
   if opts.avoidFinalWidow ~= nil then
     ctxt.avoidFinalWidow = opts.avoidFinalWidow
   end

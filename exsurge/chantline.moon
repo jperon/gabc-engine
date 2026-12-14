@@ -193,6 +193,29 @@ isUnbreakableBefore = (ctxt, score, index) ->
     prev.allowLineBreakBeforeNext != false
   not explicitSpace
 
+-- Candidats de césure intra-syllabe pour la notation à l'index 0-based donné :
+-- renvoie la lyric et ses offsets latins (avant la voyelle centrée), ou nil si
+-- l'option est inactive, la syllabe exclue (directive, élision, `|`, tiret
+-- forcé, lettrine) ou le neume mélismatique (> 1 note).
+splitCandidates = (ctxt, score, notation, index) ->
+  return nil unless ctxt.hyphenateWithinSyllables and notation and notation\hasLyrics!
+  return nil if notation.isDivider or notation.isClef or isClass(notation, Custos) or
+    isClass(notation, ChantLineBreak)
+  return nil if #notation.lyrics > 1
+  lyric = notation.lyrics[1]
+  return nil unless lyric and lyric.originalText
+  idx = index or notation.notationIndex
+  idx = js.arr_indexof score.notations, notation if idx == nil
+  notes = nil
+  if idx != nil
+    counts = noteCounts score
+    notes = counts.notesInSyllable[idx + 1]
+  notes = #(notation.notes or {}) if notes == nil
+  return nil if notes and notes > 1
+  candidates = lyric\intraSyllableCandidates!
+  return nil if #candidates == 0
+  { :lyric, :candidates }
+
 -- ChantLine.ts:106
 goesBelowLyrics = (ctxt, notations, index, startIndex) ->
   lyrics = notations[index + 1].lyrics
@@ -401,6 +424,9 @@ ChantLine = oop.extend ChantLayoutElement, {
     self.lyricRows = {}
     self.extraTextOnlyIndex = nil
     self.extraTextOnlyLyricIndex = 0
+    self.hyphenPrefixes = {}
+    self.hyphenPrefixReserve = 0
+    self.intraSyllableSplit = nil
 
   staffSpaces: (self) -> self.score.staffLineCount - 1
 
@@ -482,6 +508,9 @@ ChantLine = oop.extend ChantLayoutElement, {
         for j = 1, #notation.alText
           notation.alText[j].bounds.y = offset + self.altLineBaseline
           offset -= aboveLinesLineHeight
+    for prefix in *self.hyphenPrefixes or {}
+      prefix.bounds.y = self.lyricLineBaseline
+      self.notationBounds\union prefix.bounds
     self.extraTextOnlyHeight = 0
     if ctxt.useExtraTextOnly
       extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
@@ -651,6 +680,8 @@ ChantLine = oop.extend ChantLayoutElement, {
       continue if not self.hasNotes and isClass(notation, Custos)
       if notation != self.custos
         inner[#inner + 1] = notation\createSvgFragment ctxt
+    for prefix in *self.hyphenPrefixes or {}
+      inner[#inner + 1] = prefix\createSvgFragment ctxt
     inner[#inner + 1] = self.custos\createSvgFragment(ctxt) if self.custos
     table.concat inner
 
@@ -675,6 +706,9 @@ ChantLine = oop.extend ChantLayoutElement, {
     -- Option retenue pour les décisions de justification prises sans contexte
     -- (findNeumesToJustify, canJustifyBefore) : écarts entre syllabes.
     self.justifyBetweenSyllables = ctxt.justifyBetweenSyllables
+    self.hyphenPrefixes = {}
+    self.hyphenPrefixReserve = 0
+    self.intraSyllableSplit = nil
     self.notationsStartIndex = newElementStart
     self.numNotationsOnLine = 0
     self.clefLineBreak = nil
@@ -1047,6 +1081,53 @@ ChantLine = oop.extend ChantLayoutElement, {
           break
         k += 1
     self.custos = nil unless self.hasNotes
+    -- Césure intra-syllabe : si la ligne se termine avant une syllabe qui peut
+    -- être coupée à une frontière latine avant sa voyelle, le préfixe vient en
+    -- fin de cette ligne (sans note, suivi du tiret) et la notation reste sur
+    -- le système suivant avec le suffixe. Préférée à un étirement non plafonné ;
+    -- avec justifyBetweenSyllables, l'élasticité reste prioritaire tant que
+    -- l'écart par point est sous le plafond maxextraspace.
+    if ctxt.hyphenateWithinSyllables and self.extraTextOnlyIndex == nil then
+      nextIndex = self.notationsStartIndex + self.numNotationsOnLine
+      nextNotation = notations[nextIndex + 1]
+      lastPlaced = notations[nextIndex]
+      unless lastPlaced and isClass(lastPlaced, ChantLineBreak)
+        candidate = nextNotation and splitCandidates ctxt, self.score, nextNotation, nextIndex
+        if candidate
+          lyric = candidate.lyric
+          candidates = candidate.candidates
+          available = self\getWhitespaceOnRight ctxt
+          minGap = ctxt.minLyricWordSpacing or 0
+          prefer = true
+          if ctxt.justifyBetweenSyllables
+            points = if self.toJustify then self\countInterWordPoints! else 0
+            if points <= 0
+              count = 0
+              for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1
+                n = notations[i + 1]
+                count += 1 if n and n\hasLyrics!
+              points = math.max 0, count - 1
+            cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+            prefer = available / math.max(1, points) >= cap - 1e-9
+          if prefer and available > 0
+            selected = nil
+            for k = #candidates, 1, -1
+              off = candidates[k]
+              width = lyric\measureSubstring(ctxt, off) + ctxt.hyphenWidth
+              if width <= available + 1e-9
+                selected = off
+                break
+            if selected != nil
+              prefix = lyric\applyHyphenSplit ctxt, selected
+              prefix.bounds.x = self.staffRight - prefix.bounds.width
+              self.hyphenPrefixes[#self.hyphenPrefixes + 1] = prefix
+              self.hyphenPrefixReserve = math.min prefix.bounds.width + minGap, available
+              self.intraSyllableSplit = {
+                notation: nextNotation
+                lyric: lyric
+                offset: selected
+                prefix: prefix
+              }
     if self.lastLyricsBeforeTextOnly
       self.lastLyrics = self.lastLyricsBeforeTextOnly
       self.lastLyricsBeforeTextOnly = nil
@@ -1754,7 +1835,8 @@ ChantLine.getWhitespaceOnRight = (self, ctxt) ->
       lastRightLyric = LyricArray.getRight self.custos.lyrics, false, true
   elseif ctxt and lastIndex < #notations and self\wantsEolCustos(ctxt)
     lastRightNeume += Glyphs.CustosLong.bounds.width * ctxt.glyphScaling
-  self.staffRight - math.max(lastRightLyric, lastRightNeume)
+  reserve = self.hyphenPrefixReserve or 0
+  self.staffRight - math.max(lastRightLyric + reserve, lastRightNeume)
 
 -- ChantLine.ts:2018
 ChantLine.notationRight = (self, notation) ->
@@ -2566,5 +2648,5 @@ return {
   :ChantLine, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
   :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore
   :copyBeginningLyrics, :resetNotation, :hasBackspace, :shrinkConnector, :sumCondensable
-  :breakableSpaceRegex, :isUnbreakableBefore, :noteCounts
+  :breakableSpaceRegex, :isUnbreakableBefore, :noteCounts, :splitCandidates
 }

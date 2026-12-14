@@ -255,6 +255,67 @@ consonantal_j = function(parts)
   return out
 end
 latin.consonantal_j = consonantal_j
+local u16_char_len
+u16_char_len = function(c)
+  if c:byte(1) >= 0xf0 then
+    return 2
+  end
+  return 1
+end
+local hyphenationPoints
+hyphenationPoints = function(word)
+  local s = tostring(word or "")
+  local chars = chars_of(s)
+  local pos = { }
+  local at = 0
+  for i = 1, #chars do
+    pos[i] = at
+    at = at + u16_char_len(chars[i])
+  end
+  pos[#chars + 1] = at
+  local out = { }
+  local i = 1
+  while i <= #chars do
+    local _continue_0 = false
+    repeat
+      if not (is_letter(chars[i])) then
+        i = i + 1
+        _continue_0 = true
+        break
+      end
+      local j = i
+      while j <= #chars and is_letter(chars[j]) do
+        j = j + 1
+      end
+      local run = { }
+      for k = i, j - 1 do
+        run[#run + 1] = chars[k]
+      end
+      local plain = ""
+      for _index_0 = 1, #run do
+        local c = run[_index_0]
+        plain = plain .. (ACCENT_MAP[c] or c)
+      end
+      local parts = hyphenate(plain)
+      if #parts > 1 then
+        local cursor = i
+        for n = 1, #parts - 1 do
+          cursor = cursor + #(chars_of(parts[n]))
+          if cursor >= i and cursor < j then
+            out[#out + 1] = pos[cursor]
+          end
+        end
+      end
+      i = j
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return out
+end
+latin.hyphenationPoints = hyphenationPoints
 local add_implicit_accents
 add_implicit_accents = function(syls)
   local last_accent = 0

@@ -30,6 +30,7 @@ stemQueue = ledgerLines.stemQueue
 makeLig = require "exsurge.makeligature"
 makeLigature = makeLig.makeLigature
 rubrics = require "exsurge.rubrics"
+latin = require "gabc_latin"
 
 -- forward references to classes and helpers defined later in this module
 D = {}
@@ -517,6 +518,11 @@ ChantContext = oop.extend nil, {
     -- « optimal », où ces points entreraient dans les démérrites et
     -- changeraient les coupures.
     self.justifyBetweenSyllables = false
+    -- Césure à l'intérieur d'une syllabe GABC (option opt-in, défaut false) :
+    -- la partie coupée termine la ligne précédente sans note, suivie du tiret ;
+    -- le neume reste avec la dernière partie du mot. Voir
+    -- docs/agents/linebreaking.md et docs/agents/cesure-intra-syllabe.md.
+    self.hyphenateWithinSyllables = false
     -- Tirets de syllabe : par défaut exsurge supprime le connecteur quand
     -- les deux syllabes se touchent ; l'option force le tiret (et l'espace
     -- qu'il occupe), comme Gregorio.
@@ -2158,6 +2164,43 @@ letterRegex = R.compile [==[[a-záéíóúýäëïöüÿàèìòùỳāēīōū�
 letterRunRegex = R.compile [==[[a-z]+]==], "i"
 dropCapStartRegex = R.compile [==[^(?:<\/?[^>]+>)*.?(?:<\/[^>]+>)*]==], ""
 
+-- Préfixe de césure intra-syllabe : fragment de parole dessiné seul en fin de
+-- ligne, suivi du tiret, sans notation ni neume.
+HyphenPrefix = oop.extend TextElement, {
+  init: (self, ctxt, spans, text, sourceIndex) ->
+    TextElement.init self, ctxt, "",
+      ((c) -> c.textStyles.lyric.font),
+      ((c) -> c.textStyles.lyric.size),
+      "start", sourceIndex, text, TextTypes.lyric, false
+    self.text = text
+    self.spans = spans
+    self.originalText = text
+    self.sourceIndex = sourceIndex
+    self\recalculateMetrics ctxt
+}
+
+-- Découpe une liste de spans à un offset UTF-16 et renvoie les clones de la
+-- tranche [startIdx, endIdx).
+sliceSpans = (spans, startIdx, endIdx) ->
+  out = {}
+  pos = 0
+  for span in *spans
+    len = js.length16 span.text
+    s = math.max startIdx, pos
+    e = math.min endIdx, pos + len
+    if e > s
+      piece = js.slice16 span.text, s - pos, e - pos
+      if piece != ""
+        clone = span\clone!
+        clone.text = piece
+        clone.newLine = nil
+        clone.newLineSet = nil
+        clone.textLength = nil
+        clone.xOffset = nil
+        out[#out + 1] = clone
+    pos += len
+  out
+
 -- Drawing.ts:4556
 Lyric = oop.extend TextElement, {
   init: (self, ctxt, text, lyricType, notation, notations, sourceIndex, openStyles, measure) ->
@@ -2193,6 +2236,86 @@ Lyric = oop.extend TextElement, {
 
   allowsConnector: (self) ->
     self.lyricType == LyricType.BeginningSyllable or self.lyricType == LyricType.MiddleSyllable
+
+  -- Offsets UTF-16 des frontières latines où une césure intra-syllabe est
+  -- permise : syllabe de mot ordinaire, sans élision, directive, `|`, tiret
+  -- forcé, prohibition ni lettrine ; frontière située avant la voyelle
+  -- centrée (le neume reste avec la partie droite).
+  intraSyllableCandidates: (self) ->
+    return {} unless self.originalText and self.originalText != ""
+    t = self.lyricType
+    unless t == LyricType.SingleSyllable or t == LyricType.BeginningSyllable or
+        t == LyricType.MiddleSyllable or t == LyricType.EndingSyllable
+      return {}
+    return {} if self.elidesToNext or self.forceConnector or self.preventConnector or self.dropCap
+    return {} if self.intraSyllableSplit
+    return {} if self.originalText\find "|", 1, true
+    return {} if self.originalText\match "<e>" or self.originalText\match "</e>"
+    if self.notation and self.notation.lyrics and #self.notation.lyrics > 1
+      return {}
+    for span in *self.spans or {}
+      if span.activeTags
+        for tag in *span.activeTags
+          return {} if tag == "e"
+    textLength = js.length16 self.text
+    out = {}
+    for off in *latin.hyphenationPoints self.text
+      if off > 0 and off < textLength
+        if self.centerStartIndex >= 0
+          out[#out + 1] = off if off <= self.centerStartIndex
+        else
+          -- La césure précède la voyelle centrée de la partie droite : le
+          -- suffixe doit contenir une voyelle (c'est elle qui sera centrée).
+          suffix = js.slice16 self.text, off
+          found = false
+          for c in *latin.chars_of suffix
+            if latin.is_vowel c
+              found = true
+              break
+          out[#out + 1] = off if found
+    out
+
+  -- Applique la césure à l'offset donné : crée le préfixe (spans coupés +
+  -- tiret) et remplace la lyric par son suffixe jusqu'à restauration.
+  applyHyphenSplit: (self, ctxt, offset) ->
+    unless self.unsplitSpans
+      saved = {}
+      for span in *self.spans
+        continue if span == self.connectorSpan
+        saved[#saved + 1] = span
+      self.unsplitSpans = saved
+      self.unsplitText = self.text
+      self.unsplitCenterStartIndex = self.centerStartIndex
+    saved = self.unsplitSpans
+    savedText = self.unsplitText
+    prefixSpans = sliceSpans saved, 0, offset
+    suffixSpans = sliceSpans saved, offset, js.length16(savedText)
+    prefixText = js.slice16 savedText, 0, offset
+    suffixText = js.slice16 savedText, offset
+    hyphenSpan = TextSpan.new ctxt.syllableConnector
+    if #prefixSpans > 0
+      hyphenSpan.propertyArray = prefixSpans[#prefixSpans].propertyArray
+    prefixSpans[#prefixSpans + 1] = hyphenSpan
+    prefix = HyphenPrefix.new ctxt, prefixSpans, prefixText, self.sourceIndex
+    self.intraSyllableSplit = offset
+    self.spans = suffixSpans
+    self.text = suffixText
+    self.centerStartIndex -= offset if self.centerStartIndex >= 0
+    self\recalculateMetrics ctxt, false
+    self.needsLayout = false
+    prefix
+
+  revertHyphenSplit: (self, ctxt) ->
+    return unless self.unsplitSpans
+    self.spans = self.unsplitSpans
+    self.text = self.unsplitText
+    self.centerStartIndex = self.unsplitCenterStartIndex if self.unsplitCenterStartIndex != nil
+    self.unsplitSpans = nil
+    self.unsplitText = nil
+    self.unsplitCenterStartIndex = nil
+    self.intraSyllableSplit = nil
+    self\recalculateMetrics ctxt, false
+    self.needsLayout = false
 
   setForceConnector: (self, force) -> self.forceConnector = force and self\allowsConnector!
   setPreventConnector: (self, prevent) -> self.preventConnector = prevent and self\allowsConnector!
@@ -2291,11 +2414,13 @@ Lyric = oop.extend TextElement, {
     if self.centerStartIndex >= 0 and (self.centerStartIndex >= js.length16(self.text) or
         self.centerLength < 0 or self.centerStartIndex + self.centerLength > js.length16(self.text))
       self.centerStartIndex = -1
+    vowelStart = nil
     if js.length16(self.text) == 0
       if self.dropCap and self.originalText
         offset = ctxt.hyphenWidth / 2
         vowelSegmentWidth = ctxt.hyphenWidth
     elseif self.centerStartIndex >= 0
+      vowelStart = self.centerStartIndex
       points = measureOnLine self.centerStartIndex, self.centerLength
       x1, x2 = points[1], points[2]
       offset = (x1 + x2) / 2
@@ -2336,10 +2461,12 @@ Lyric = oop.extend TextElement, {
           else
             result.startIndex = startIndex
             result.length = js.length16(self.text) - startIndex
+        vowelStart = result.startIndex
         points = measureOnLine result.startIndex, result.length
         x1, x2 = points[1], points[2]
         offset = (x1 + x2) / 2
         vowelSegmentWidth = x2 - x1
+    self.vowelSegmentStart = vowelStart
     self.vowelSegmentWidth = vowelSegmentWidth
     self.protrusionWidth = 0
     protrusionIndex = if self.protrusion then math.max(0, self.protrusion.textIndex - (if self.dropCap then 1 else 0)) else 0
@@ -3027,7 +3154,7 @@ return {
   :ChantLayoutElement, :SvgShape, :VerticalLineVisualizer, :DividerLineVisualizer
   :NeumeLineVisualizer, :NeumeBeamVisualizer, :VirgaLineVisualizer, :LineaVisualizer
   :GlyphVisualizer, :NabcNeumes, :BraceVisualizer, :RoundBraceVisualizer, :CurlyBraceVisualizer
-  :TextSpan, :MarkupStackFrame, :TextElement, :LyricType, :LyricArray, :Lyric
+  :TextSpan, :MarkupStackFrame, :TextElement, :LyricType, :LyricArray, :Lyric, :HyphenPrefix
   :VerseNumber, :ChoralSign, :NabcChoralSign, :AboveLinesText, :TranslationText, :DropCap, :DropCapImage
   :TitleTextElement, :CenteredTitle, :Supertitle, :Title, :Subtitle, :TextLeftRight
   :Annotation, :Annotations, :ChantNotationElement, :newLayoutId, :choralSignStaffPosition

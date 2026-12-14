@@ -185,6 +185,50 @@ consonantal_j = (parts) ->
 
 latin.consonantal_j = consonantal_j
 
+-- Points de coupure latins d'un mot, en offsets UTF-16 sur le texte nu
+-- (même découpage que `hyphenate`, accents aigus neutralisés comme dans
+-- `syllables`). Les segments non alphabétiques (ponctuation, espaces) sont
+-- ignorés ; les offsets portent sur la chaîne d'origine.
+u16_char_len = (c) ->
+    return 2 if c\byte(1) >= 0xf0
+    1
+
+hyphenationPoints = (word) ->
+    s = tostring word or ""
+    chars = chars_of s
+    pos = {}
+    at = 0
+    for i = 1, #chars
+        pos[i] = at
+        at += u16_char_len chars[i]
+    pos[#chars + 1] = at
+    out = {}
+    i = 1
+    while i <= #chars
+        unless is_letter chars[i]
+            i += 1
+            continue
+        j = i
+        while j <= #chars and is_letter chars[j]
+            j += 1
+        run = {}
+        for k = i, j - 1
+            run[#run + 1] = chars[k]
+        plain = ""
+        for c in *run
+            plain ..= (ACCENT_MAP[c] or c)
+        parts = hyphenate plain
+        if #parts > 1
+            cursor = i
+            for n = 1, #parts - 1
+                cursor += #(chars_of parts[n])
+                if cursor >= i and cursor < j
+                    out[#out + 1] = pos[cursor]
+        i = j
+    out
+
+latin.hyphenationPoints = hyphenationPoints
+
 -- Accents implicites jgabc (psalmtone.js, lignes 505–514) : en remontant de
 -- la fin, un accent tous les deux syllabes quand la syllabe qui suit (vers
 -- la fin) n'est pas elle-même accentuée. Exposé pour être reappliqué à chaque
