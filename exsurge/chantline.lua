@@ -1286,6 +1286,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             end
           end
           local breakInArea = nil
+          local fallbackCount = nil
+          local fallbackState = nil
+          local chosen = false
           local j = i - 1
           while j > self.notationsStartIndex and self.plannedEnd ~= i do
             local _continue_1 = false
@@ -1345,7 +1348,20 @@ local ChantLine = oop.extend(ChantLayoutElement, {
                 end
                 self.numNotationsOnLine = self.numNotationsOnLine - 1
               else
-                break
+                if ctxt.greedyStretchLimit and self:stretchExceedsLimit(ctxt, self.numNotationsOnLine) then
+                  if fallbackCount == nil then
+                    fallbackCount = self.numNotationsOnLine
+                    fallbackState = {
+                      maxNum = self.maxNumNotationsOnLine,
+                      breakInArea = breakInArea,
+                      lastTranslation = lastTranslationTextWithEndNeume
+                    }
+                  end
+                  self.numNotationsOnLine = self.numNotationsOnLine - 1
+                else
+                  chosen = true
+                  break
+                end
               end
               j = j - 1
               _continue_1 = true
@@ -1354,7 +1370,12 @@ local ChantLine = oop.extend(ChantLayoutElement, {
               break
             end
           end
-          if j == self.notationsStartIndex and breakInArea ~= nil then
+          if not chosen and fallbackCount ~= nil then
+            self.numNotationsOnLine = fallbackCount
+            self.maxNumNotationsOnLine = fallbackState.maxNum
+            breakInArea = fallbackState.breakInArea
+            lastTranslationTextWithEndNeume = fallbackState.lastTranslation
+          elseif j == self.notationsStartIndex and breakInArea ~= nil then
             self.numNotationsOnLine = breakInArea
           end
           if self.extraTextOnlyIndex and (self.notationsStartIndex + self.numNotationsOnLine) <= self.extraTextOnlyIndex then
@@ -1483,6 +1504,14 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         self:findNeumesToJustify(prevLyrics)
       end
       self.justify = (not isLastLine or last.isDivider) and self:getWhitespaceOnRight(ctxt) / (self:countInterWordPoints() or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    end
+    if ctxt.greedyStretchLimit and self.justify and width > 0 and not isLastLine then
+      local points = #(self.toJustify or { })
+      local extraSpace = self:getWhitespaceOnRight(ctxt)
+      local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+      if points > 0 and extraSpace > 0 and extraSpace / points > cap + 1e-9 then
+        self.justify = false
+      end
     end
     if not self.custos and self.hasNotes and self:wantsEolCustos(ctxt) then
       local k = self.notationsStartIndex + self.numNotationsOnLine
@@ -2174,6 +2203,34 @@ ChantLine.alignHiddenAccidentals = function(self)
     end
     i = i - 1
   end
+end
+ChantLine.stretchExceedsLimit = function(self, ctxt, numNotations)
+  if not (ctxt.greedyStretchLimit) then
+    return false
+  end
+  local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  if cap == nil or cap == math.huge then
+    return false
+  end
+  local savedCount = self.numNotationsOnLine
+  local savedToJustify = self.toJustify
+  local savedIntra = self.numIntraWordPoints
+  local savedLastLyrics = self.lastLyrics
+  local savedCustos = self.custos
+  self.numNotationsOnLine = numNotations
+  self.custos = nil
+  local prevLyrics = { }
+  self:findNeumesToJustify(prevLyrics)
+  self.lastLyrics = prevLyrics
+  local points = #(self.toJustify or { })
+  local extraSpace = self:getWhitespaceOnRight(ctxt)
+  local exceeds = extraSpace > 0 and extraSpace / math.max(1, points) > cap + 1e-9
+  self.numNotationsOnLine = savedCount
+  self.toJustify = savedToJustify
+  self.numIntraWordPoints = savedIntra
+  self.lastLyrics = savedLastLyrics
+  self.custos = savedCustos
+  return exceeds
 end
 ChantLine.findNeumesToJustify = function(self, prevLyrics)
   self.toJustify = { }

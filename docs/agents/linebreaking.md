@@ -149,3 +149,34 @@ même si des syllabes sans notes y côtoient des notes. Le calcul est fait par
 `hasNote`/`rangeHasNotes` dans `exsurge/chantline.moon` (`performLayout`,
 `createInnerSvgFragment`, `buildFromChantNotationIndex`) ; `test/rubrique_spec`
 couvre la rubrique seule, sa hauteur et le cas témoin.
+
+## Plafond d'étirement en glouton
+
+`greedyStretchLimit` (option de contexte, défaut `true`) applique en mode
+glouton le plafond déjà respecté par la justification (`staffInterval ×
+maxextraspace`) au **choix de la coupure** : une coupure qui laisse
+`extraSpace / nombre de points` au-dessus du plafond est refusée et le repli
+remonte à une coupure antérieure (y compris avant une chaîne insécable) qui
+reste sous le plafond ; s'il n'en existe aucune, la coupure historique est
+gardée. Comme le rapport `extraSpace / points` ne fait qu'augmenter quand on
+remonte dans la ligne, ce repli ne trouve en pratique aucun candidat sous le
+plafond : la coupure historique est conservée, mais la ligne n'est pas
+étirée au-delà du plafond. Concrètement, en mode glouton, une ligne non
+dernière dont `extraSpace / points` dépasse le plafond reste non justifiée
+(écarts naturels, blanc au bord droit) : ligne un peu moins remplie plutôt
+qu'étirée. Sans `justifyBetweenSyllables`, cela remplace l'étirement uniforme
+d'exsurge au-delà du plafond ; avec `justifyBetweenSyllables`, chaque écart
+était déjà plafonné mais la ligne était encore étirée jusqu'au plafond, elle
+reste désormais à ses écarts naturels.
+
+Le plafond et le repli sont calculés par `ChantLine.stretchExceedsLimit`
+(`exsurge/chantline.moon`) ; l'état du repli (`maxNumNotationsOnLine`,
+`breakInArea`, traduction) est restauré si la coupure historique est retenue.
+Les coupures et le nombre de systèmes ne changent pas ; seul l'espacement
+horizontal des lignes au-delà du plafond devient naturel. L'option est lue
+par `exsurge/init.moon` (`greedyStretchLimit`) et `gabc_engine.moon`
+(`greedy_stretch_limit`), et exposée par le paquet SILE
+(`gabc.greedystretchlimit`, défaut `true`, clé sha1 du cache). L'oracle
+`test/svg_spec` la désactive pour rester fidèle à exsurge amont ;
+`test/greedy_stretch_spec` couvre le repli devant un candidat interdit
+(unisson), le cas non justifié et l'invariance des systèmes ordinaires.

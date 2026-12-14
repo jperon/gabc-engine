@@ -693,6 +693,12 @@ render = function(source, w, render_opts)
   if render_opts.bar_break_preference ~= nil then
     opts.barBreakPreference = render_opts.bar_break_preference
   end
+  if render_opts.line_breaking ~= nil then
+    opts.lineBreaking = render_opts.line_breaking
+  end
+  if render_opts.greedy_stretch_limit ~= nil then
+    opts.greedyStretchLimit = render_opts.greedy_stretch_limit
+  end
   local justify
   if render_opts.justify_between_syllables ~= nil then
     justify = render_opts.justify_between_syllables

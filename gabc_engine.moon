@@ -550,6 +550,12 @@ render = (source, w, render_opts) ->
   -- Préférence de coupure après une barre (exsurge) : 0 = comportement
   -- historique, 1 = barème par importance de barre, au-delà plus forte.
   opts.barBreakPreference = render_opts.bar_break_preference if render_opts.bar_break_preference != nil
+  -- Mode de coupure de ligne (exsurge) : glouton par défaut, « optimal »
+  -- pour des sauts choisis sur tout le score.
+  opts.lineBreaking = render_opts.line_breaking if render_opts.line_breaking != nil
+  -- Glouton sans ligne étalée : refuser une coupure qui laisse un écart de
+  -- justification au-delà du plafond (défaut moteur true).
+  opts.greedyStretchLimit = render_opts.greedy_stretch_limit if render_opts.greedy_stretch_limit != nil
   -- Justification entre syllabes bornée (exsurge) : tous les écarts entre
   -- syllabes deviennent élastiques, plafond maxextraspace par écart. Défaut
   -- false côté moteur ; `justify_within_words` reste accepté comme ancien nom.

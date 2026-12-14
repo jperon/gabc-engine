@@ -61,6 +61,9 @@ oracle_options = (opts) ->
   -- L'évitement de la veuve finale est une extension du port (activée par
   -- défaut) : l'oracle garde la découpe d'exsurge amont.
   pinned.avoidFinalWidow = false
+  -- Le plafond d'étirement en glouton est une extension du port (activée par
+  -- défaut) : l'oracle garde les coupures d'exsurge amont.
+  pinned.greedyStretchLimit = false
   -- L'astérisque de chœur est agrandi et descendu par le port (star_spec) :
   -- l'oracle garde le caractère brut d'exsurge amont.
   pinned.asteriskProperties = {}

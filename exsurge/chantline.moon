@@ -919,6 +919,9 @@ ChantLine = oop.extend ChantLayoutElement, {
               countNotes += 1 if note
             k += 1
         breakInArea = nil
+        fallbackCount = nil
+        fallbackState = nil
+        chosen = false
         j = i - 1
         while j > self.notationsStartIndex and self.plannedEnd != i
           cne = notations[j + 1]
@@ -957,9 +960,25 @@ ChantLine = oop.extend ChantLayoutElement, {
               self.maxNumNotationsOnLine = self.numNotationsOnLine
             self.numNotationsOnLine -= 1
           else
-            break
+            if ctxt.greedyStretchLimit and self\stretchExceedsLimit(ctxt, self.numNotationsOnLine)
+              if fallbackCount == nil
+                fallbackCount = self.numNotationsOnLine
+                fallbackState = {
+                  maxNum: self.maxNumNotationsOnLine
+                  breakInArea: breakInArea
+                  lastTranslation: lastTranslationTextWithEndNeume
+                }
+              self.numNotationsOnLine -= 1
+            else
+              chosen = true
+              break
           j -= 1
-        if j == self.notationsStartIndex and breakInArea != nil
+        if not chosen and fallbackCount != nil
+          self.numNotationsOnLine = fallbackCount
+          self.maxNumNotationsOnLine = fallbackState.maxNum
+          breakInArea = fallbackState.breakInArea
+          lastTranslationTextWithEndNeume = fallbackState.lastTranslation
+        elseif j == self.notationsStartIndex and breakInArea != nil
           self.numNotationsOnLine = breakInArea
         if self.extraTextOnlyIndex and (self.notationsStartIndex + self.numNotationsOnLine) <= self.extraTextOnlyIndex
           self.extraTextOnlyIndex = nil
@@ -1066,6 +1085,15 @@ ChantLine = oop.extend ChantLayoutElement, {
       -- points inter-mots, l'option n'ouvre pas la dernière ligne.
       self.justify = (not isLastLine or last.isDivider) and
         self\getWhitespaceOnRight(ctxt) / (self\countInterWordPoints! or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    -- Ligne étirée au-delà du plafond : quand aucune coupure antérieure ne
+    -- reste sous le plafond, garder la coupure mais laisser la ligne moins
+    -- remplie (écarts naturels, blanc au bord droit) plutôt que de l'étirer.
+    if ctxt.greedyStretchLimit and self.justify and width > 0 and not isLastLine
+      points = #(self.toJustify or {})
+      extraSpace = self\getWhitespaceOnRight ctxt
+      cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+      if points > 0 and extraSpace > 0 and extraSpace / points > cap + 1e-9
+        self.justify = false
     if not self.custos and self.hasNotes and self\wantsEolCustos(ctxt)
       k = self.notationsStartIndex + self.numNotationsOnLine
       while k < #notations
@@ -1591,6 +1619,34 @@ ChantLine.alignHiddenAccidentals = (self) ->
     elseif nxt
       notation.bounds.x = nxt.bounds.x
     i -= 1
+
+-- Espace restant par point de justification si la ligne s'arrêtait après
+-- `numNotations` notations : en glouton, une coupure qui laisse la ligne
+-- au-delà du plafond (staffInterval × maxextraspace) est refusée et le repli
+-- remonte à une coupure antérieure. Ne modifie pas l'état de la ligne.
+ChantLine.stretchExceedsLimit = (self, ctxt, numNotations) ->
+  return false unless ctxt.greedyStretchLimit
+  cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  return false if cap == nil or cap == math.huge
+  savedCount = self.numNotationsOnLine
+  savedToJustify = self.toJustify
+  savedIntra = self.numIntraWordPoints
+  savedLastLyrics = self.lastLyrics
+  savedCustos = self.custos
+  self.numNotationsOnLine = numNotations
+  self.custos = nil
+  prevLyrics = {}
+  self\findNeumesToJustify prevLyrics
+  self.lastLyrics = prevLyrics
+  points = #(self.toJustify or {})
+  extraSpace = self\getWhitespaceOnRight ctxt
+  exceeds = extraSpace > 0 and extraSpace / math.max(1, points) > cap + 1e-9
+  self.numNotationsOnLine = savedCount
+  self.toJustify = savedToJustify
+  self.numIntraWordPoints = savedIntra
+  self.lastLyrics = savedLastLyrics
+  self.custos = savedCustos
+  exceeds
 
 -- ChantLine.ts:1908
 ChantLine.findNeumesToJustify = (self, prevLyrics) ->

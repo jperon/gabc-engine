@@ -50,6 +50,9 @@ applyOptions = function(ctxt, opts)
   if opts.barBreakPreference ~= nil then
     ctxt.barBreakPreference = opts.barBreakPreference
   end
+  if opts.greedyStretchLimit ~= nil then
+    ctxt.greedyStretchLimit = opts.greedyStretchLimit
+  end
   if opts.justifyBetweenSyllables ~= nil then
     ctxt.justifyBetweenSyllables = opts.justifyBetweenSyllables
   end

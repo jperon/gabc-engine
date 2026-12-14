@@ -6,16 +6,21 @@ assert(table.concat(latin.hyphenationPoints("sémitas"), ",") == "2,4")
 assert(table.concat(latin.hyphenationPoints("nivér"), ",") == "2")
 assert(#latin.hyphenationPoints("tens") == 0)
 local SOURCE = "name: T;\n%%\n(c4) De(f)us(g) tu(h) convér(i)tens(j) (::)\n"
-local off = E.render_svg(SOURCE, 120, { })
+local off = E.render_svg(SOURCE, 120, {
+  greedyStretchLimit = false
+})
 assert(off == select(1, E.render_svg(SOURCE, 120, {
-  hyphenate_within_syllables = false
+  hyphenate_within_syllables = false,
+  greedyStretchLimit = false
 })))
 assert(sha1(off) == "df055b0e751bdb036d90b9d114ec71b69ba3508b", "option off : SVG modifié (" .. tostring(sha1(off)) .. ")")
 assert(sha1(off) ~= sha1(select(1, E.render_svg(SOURCE, 120, {
-  hyphenate_within_syllables = true
+  hyphenate_within_syllables = true,
+  greedyStretchLimit = false
 }))))
 local on = select(1, E.render_svg(SOURCE, 120, {
-  hyphenate_within_syllables = true
+  hyphenate_within_syllables = true,
+  greedyStretchLimit = false
 }))
 assert(string.match(on, '<tspan[^>]*>con</tspan><tspan[^>]*>%-</tspan>'), "préfixe « con » suivi du tiret absent du SVG")
 assert(string.match(on, '<tspan[^>]*>vér</tspan>'), "partie droite « vér » absente")

@@ -15,15 +15,15 @@ SOURCE = "name: T;\n%%\n(c4) De(f)us(g) tu(h) convér(i)tens(j) (::)\n"
 
 -- 2. Option désactivée (défaut) : SVG byte-identique à l'état d'avant et à
 -- l'option explicite false.
-off = E.render_svg SOURCE, 120, {}
-assert off == select 1, E.render_svg SOURCE, 120, { hyphenate_within_syllables: false }
+off = E.render_svg SOURCE, 120, { greedyStretchLimit: false }
+assert off == select 1, E.render_svg SOURCE, 120, { hyphenate_within_syllables: false, greedyStretchLimit: false }
 assert sha1(off) == "df055b0e751bdb036d90b9d114ec71b69ba3508b",
   "option off : SVG modifié (#{sha1 off})"
-assert sha1(off) != sha1(select 1, E.render_svg SOURCE, 120, { hyphenate_within_syllables: true })
+assert sha1(off) != sha1(select 1, E.render_svg SOURCE, 120, { hyphenate_within_syllables: true, greedyStretchLimit: false })
 
 -- 3. Option activée : césure à la frontière latine « con|vér », avant la
 -- voyelle centrée de la partie droite ; le neume reste avec « vér ».
-on = select 1, E.render_svg SOURCE, 120, { hyphenate_within_syllables: true }
+on = select 1, E.render_svg SOURCE, 120, { hyphenate_within_syllables: true, greedyStretchLimit: false }
 assert string.match(on, '<tspan[^>]*>con</tspan><tspan[^>]*>%-</tspan>'),
   "préfixe « con » suivi du tiret absent du SVG"
 assert string.match(on, '<tspan[^>]*>vér</tspan>'), "partie droite « vér » absente"

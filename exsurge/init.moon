@@ -35,6 +35,9 @@ applyOptions = (ctxt, opts) ->
   ctxt.nabcVisibility = opts.nabcVisibility if opts.nabcVisibility != nil
   ctxt.lineBreaking = opts.lineBreaking if opts.lineBreaking != nil
   ctxt.barBreakPreference = opts.barBreakPreference if opts.barBreakPreference != nil
+  -- Glouton sans ligne étalée : refuser une coupure au-delà du plafond
+  -- d'étirement (défaut true, voir docs/agents/linebreaking.md).
+  ctxt.greedyStretchLimit = opts.greedyStretchLimit if opts.greedyStretchLimit != nil
   -- Justification entre syllabes, bornée (voir docs/agents/linebreaking.md).
   ctxt.justifyBetweenSyllables = opts.justifyBetweenSyllables if opts.justifyBetweenSyllables != nil
   -- Césure intra-syllabe (extension locale, défaut false) : coupe une syllabe
@@ -125,6 +128,9 @@ line_extents = (score) ->
 --   nabc_scale      facteur du réglage « neumes NABC » (défaut 1)
 --   nabcFont        police NABC (« gregall », « gresgmodern », « grelaon »)
 --   lineBreaking    « optimal » pour les sauts choisis sur tout le score
+--   greedyStretchLimit  en glouton, refuser une coupure qui laisse la ligne
+--                   étirée au-delà de staffInterval × maxextraspace et
+--                   remonter à une coupure antérieure (défaut true)
 --   avoidFinalWidow  évite un dernier système réduit à un reliquat (défaut
 --                   true) ; widowNeumes (défaut 1), widowWidth (0.15) et
 --                   widowMaxCompression (0.5) en règlent les seuils

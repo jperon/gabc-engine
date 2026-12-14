@@ -26,6 +26,9 @@ layout = (source, width, opts = {}) ->
   ctxt = D.ChantContext.new!
   ctxt\setFont "Fake", 16, {}, { Regular: E.fakeFont }
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
+  -- Référence : plafond d'étirement glouton désactivé (extension du port),
+  -- pour que ces cas testent uniquement justifyBetweenSyllables.
+  ctxt.greedyStretchLimit = false
   for key, value in pairs opts
     ctxt[key] = value
   mappings = E.createMappingsFromSource ctxt, source
@@ -168,7 +171,13 @@ for i = 1, #offWidths
 
 -- 5. Défaut désactivé : le rendu SVG sans option est identique à l'option
 -- explicite à false, et différent de l'option activée.
-svg = (opts) -> select 1, E.render_svg SOURCE, 240, opts
+svg = (opts) ->
+  copy = {}
+  for key, value in pairs (opts or {})
+    copy[key] = value
+  -- Référence du spec : plafond d'étirement glouton désactivé.
+  copy.greedyStretchLimit = false if copy.greedyStretchLimit == nil
+  select 1, E.render_svg SOURCE, 240, copy
 assert svg! == svg { justifyBetweenSyllables: false }
 assert svg! != svg { justifyBetweenSyllables: true }
 -- Ancien nom de l'option (paquet SILE non encore mis à jour) : même effet.

@@ -504,6 +504,11 @@ ChantContext = oop.extend nil, {
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
     self.barBreakPreference = 1
+    -- Glouton : refuser une coupure qui laisse la ligne étirée au-delà du
+    -- plafond staffInterval × maxextraspace, en remontant à une coupure
+    -- antérieure (si aucune ne convient, garder la coupure historique).
+    -- Voir docs/agents/linebreaking.md.
+    self.greedyStretchLimit = true
     -- Veuve finale : le dernier système réduit à un reliquat (une note, un mot
     -- bref) est ramené sur le précédent par compression, ou rééquilibré.
     -- Voir exsurge/chant.moon et docs/agents/linebreaking.md.

@@ -12,6 +12,7 @@ layout = function(source, width, opts)
     Regular = E.fakeFont
   })
   ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
+  ctxt.greedyStretchLimit = false
   for key, value in pairs(opts) do
     ctxt[key] = value
   end
@@ -200,7 +201,14 @@ for i = 1, #offWidths do
 end
 local svg
 svg = function(opts)
-  return select(1, E.render_svg(SOURCE, 240, opts))
+  local copy = { }
+  for key, value in pairs((opts or { })) do
+    copy[key] = value
+  end
+  if copy.greedyStretchLimit == nil then
+    copy.greedyStretchLimit = false
+  end
+  return select(1, E.render_svg(SOURCE, 240, copy))
 end
 assert(svg() == svg({
   justifyBetweenSyllables = false

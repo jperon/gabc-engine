@@ -721,6 +721,7 @@ local ChantContext = oop.extend(nil, {
     self.eolCustos = "auto"
     self.lineBreaking = "greedy"
     self.barBreakPreference = 1
+    self.greedyStretchLimit = true
     self.avoidFinalWidow = true
     self.widowNeumes = 1
     self.widowWidth = 0.15
