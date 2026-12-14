@@ -1811,9 +1811,57 @@ ChantLine.centerDividers = function(self, ctxt)
         end
         nxt.bounds.x = self.staffRight - nxt.bounds.width
       end
+      local oldBoundsX = curr.bounds.x
+      local barWidth = curr.bounds.width
+      local isTerminal = true
+      local k = i + 2
+      while k <= lastIndex do
+        local notation = self.score.notations[k]
+        if not (isClass(notation, TextOnly) or isClass(notation, ChantLineBreak)) then
+          isTerminal = false
+          break
+        end
+        k = k + 1
+      end
+      if isTerminal and prev then
+        local leftPoint
+        if isClass(prev, TextOnly) and prev:hasLyrics() then
+          leftPoint = prev.lyrics[1]:getRight()
+        else
+          leftPoint = prev.bounds:right()
+        end
+        if isClass(prev, TextOnly) then
+          local prevAlt = nil
+          k = i - 1
+          while k >= self.notationsStartIndex do
+            if not (isClass(self.score.notations[k + 1], TextOnly)) then
+              prevAlt = self.score.notations[k + 1]
+              break
+            end
+            k = k - 1
+          end
+          if prevAlt then
+            leftPoint = prevAlt.bounds:right()
+          else
+            leftPoint = 0
+          end
+        end
+        local minSpace = minimumDividerSpace(ctxt, curr)
+        local rightLimit = self.staffRight - barWidth
+        if self.custos then
+          rightLimit = math.min(rightLimit, self.custos.bounds.x - minSpace - barWidth)
+        end
+        if self.justify then
+          curr.bounds.x = rightLimit
+        else
+          curr.bounds.x = math.max(oldBoundsX, leftPoint + minSpace)
+          if rightLimit >= leftPoint + minSpace then
+            curr.bounds.x = math.min(curr.bounds.x, rightLimit)
+          end
+        end
+        curr.bounds.x = math.max(curr.bounds.x, leftPoint + minSpace)
+      end
       if prev and nxt then
-        local oldBoundsX = curr.bounds.x
-        local barWidth = curr.bounds.width
         local leftPoint
         if isClass(prev, TextOnly) and prev:hasLyrics() then
           leftPoint = prev.lyrics[1]:getRight()
@@ -1828,7 +1876,7 @@ ChantLine.centerDividers = function(self, ctxt)
         end
         if isClass(prev, TextOnly) then
           local prevAlt = nil
-          local k = i - 1
+          k = i - 1
           while k >= self.notationsStartIndex do
             if not (isClass(self.score.notations[k + 1], TextOnly)) then
               prevAlt = self.score.notations[k + 1]
@@ -1845,7 +1893,7 @@ ChantLine.centerDividers = function(self, ctxt)
         if isClass(nxt, TextOnly) then
           local nextAlt = nil
           local endp = self.notationsStartIndex + self.numNotationsOnLine
-          local k = i + 1
+          k = i + 1
           while k < endp do
             local notation = self.score.notations[k + 1]
             if not (isClass(notation, TextOnly) or isClass(notation, ChantLineBreak)) then
@@ -1877,13 +1925,15 @@ ChantLine.centerDividers = function(self, ctxt)
             rightPoint = math.min(rightPoint, prefixLeft - ctxt.intraNeumeSpacing / 2)
           end
         end
-        if js.truthy(leftPoint) and js.truthy(rightPoint) then
-          curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
-          curr.bounds.x = math.max(curr.bounds.x, leftPoint + minimumDividerSpace(ctxt, curr))
+        if not (isTerminal) then
+          if js.truthy(leftPoint) and js.truthy(rightPoint) then
+            curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
+            curr.bounds.x = math.max(curr.bounds.x, leftPoint + minimumDividerSpace(ctxt, curr))
+          end
         end
         if curr:hasLyrics() then
           local prevLyricRight = 0
-          local k = i - 1
+          k = i - 1
           while k >= self.notationsStartIndex do
             if self.score.notations[k + 1]:hasLyrics() then
               prevLyricRight = LyricArray.getRight(self.score.notations[k + 1].lyrics)
@@ -2035,11 +2085,6 @@ ChantLine.centerDividers = function(self, ctxt)
               end
             end
           end
-        end
-      elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar)) then
-        curr.bounds.x = self.staffRight - curr.bounds.width
-        if prev then
-          curr.bounds.x = math.max(curr.bounds.x, prev.bounds:right() + minimumDividerSpace(ctxt, curr))
         end
       end
     end

@@ -1306,9 +1306,44 @@ ChantLine.centerDividers = (self, ctxt) ->
       if prev == nxt and nxt == self.custos
         prev = if i - 2 >= self.notationsStartIndex then self.score.notations[i - 1] else self.startingClef
         nxt.bounds.x = self.staffRight - nxt.bounds.width
+      oldBoundsX = curr.bounds.x
+      barWidth = curr.bounds.width
+      -- Dernière barre de la ligne (éventuels TextOnly/saut de ligne exceptés).
+      isTerminal = true
+      k = i + 2
+      while k <= lastIndex
+        notation = self.score.notations[k]
+        unless isClass(notation, TextOnly) or isClass(notation, ChantLineBreak)
+          isTerminal = false
+          break
+        k += 1
+      if isTerminal and prev
+        -- Une barre terminale n'est jamais centrée entre la dernière note et
+        -- le custos : à droite si la ligne est justifiée, sinon après la
+        -- dernière notation ; le custos reste au bord droit.
+        leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
+        if isClass prev, TextOnly
+          prevAlt = nil
+          k = i - 1
+          while k >= self.notationsStartIndex
+            unless isClass self.score.notations[k + 1], TextOnly
+              prevAlt = self.score.notations[k + 1]
+              break
+            k -= 1
+          leftPoint = if prevAlt then prevAlt.bounds\right! else 0
+        minSpace = minimumDividerSpace ctxt, curr
+        rightLimit = self.staffRight - barWidth
+        if self.custos
+          rightLimit = math.min rightLimit,
+            self.custos.bounds.x - minSpace - barWidth
+        if self.justify
+          curr.bounds.x = rightLimit
+        else
+          curr.bounds.x = math.max oldBoundsX, leftPoint + minSpace
+          if rightLimit >= leftPoint + minSpace
+            curr.bounds.x = math.min curr.bounds.x, rightLimit
+        curr.bounds.x = math.max curr.bounds.x, leftPoint + minSpace
       if prev and nxt
-        oldBoundsX = curr.bounds.x
-        barWidth = curr.bounds.width
         leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
         rightPoint = if isClass(nxt, TextOnly) and nxt\hasLyrics! then nxt.lyrics[1]\getLeft! else nxt.bounds.x
         if isClass prev, TextOnly
@@ -1345,9 +1380,10 @@ ChantLine.centerDividers = (self, ctxt) ->
               prefixLeft = lyricLeft if prefixLeft == nil or lyricLeft < prefixLeft
           if prefixLeft
             rightPoint = math.min rightPoint, prefixLeft - ctxt.intraNeumeSpacing / 2
-        if js.truthy(leftPoint) and js.truthy(rightPoint)
-          curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
-          curr.bounds.x = math.max curr.bounds.x, leftPoint + minimumDividerSpace(ctxt, curr)
+        unless isTerminal
+          if js.truthy(leftPoint) and js.truthy(rightPoint)
+            curr.bounds.x = (leftPoint + rightPoint - barWidth) / 2
+            curr.bounds.x = math.max curr.bounds.x, leftPoint + minimumDividerSpace(ctxt, curr)
         if curr\hasLyrics!
           -- La parole de la barre (astérisque de chœur) doit rester à droite
           -- de la dernière parole précédente : « vum : » dépasse sa notation
@@ -1483,10 +1519,6 @@ ChantLine.centerDividers = (self, ctxt) ->
                   maxShift = math.max 0,
                     self.staffRight - (curr.bounds.x + lyric.bounds.x + lyric.bounds.width)
                   lyric.bounds.x += math.min need, maxShift
-      elseif i == lastIndex - 1 and self.justify and (isClass(curr, DoubleBar) or isClass(curr, FullBar))
-        curr.bounds.x = self.staffRight - curr.bounds.width
-        if prev
-          curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
 
 -- Dernier garde-fou : aucun élément gravé ne dépasse le bord droit du système.
 -- La justification répartit l'espace disponible et la compression absorbe un
