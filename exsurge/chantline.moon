@@ -32,6 +32,16 @@ rangeHasNotes = (notations, start, count) ->
   for i = start, start + count - 1
     return true if hasNote notations[i + 1]
   false
+-- Profondeur sous la ligne de base que la police garantit, en fraction de
+-- l'em : le descender du fichier, quand l'hôte le fournit sur l'objet de
+-- police. La boîte mesurée ne suffit pas (l'hôte garde des métriques
+-- verticales fixes pour l'espacement des paroles), et la frontière de
+-- système posée sur elle coupe les jambages de Q, g, q et la virgule.
+fontDescender = (ctxt, textStyle) ->
+  return 0 unless textStyle and textStyle.font and ctxt.getFontForProperties
+  font = ctxt\getFontForProperties {}, textStyle.font
+  descender = font and font.descender
+  if descender and descender > 0 then descender else 0
 -- Extension locale, désactivée par défaut : une barre de division garde au
 -- moins l'espace de son type (bar@... de GregorioTeX, voir
 -- exsurge/dimensions.moon) après la notation précédente, y compris sous
@@ -525,9 +535,28 @@ ChantLine = oop.extend ChantLayoutElement, {
         self.notationBounds\union dropCap.bounds
         dropCap.bounds.y = self.lyricLineBaseline
     if self.numLyricLines > 0
-      lyricAndTextRect = Rect.new 0, notationBoundsOffset, 0,
-        self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight +
-          self.translationLineHeight * self.numTranslationLines
+      textHeight = self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight +
+        self.translationLineHeight * self.numTranslationLines
+      textBottom = notationBoundsOffset + textHeight
+      -- La boîte de ligne (taille × 1,1) peut laisser moins de place sous la
+      -- ligne de base que les jambages de la police (Q, g, q, virgule),
+      -- surtout quand une parole vide ou haute relève la ligne de base. La
+      -- frontière de système passe alors dans les jambages, et la tranche
+      -- suivante les redessine en tête de page. On réserve la profondeur du
+      -- descender de la police sous la dernière ligne de paroles.
+      lyricDescender = fontDescender(ctxt, ctxt.textStyles.lyric) * ctxt.textStyles.lyric.size
+      translationDescender = fontDescender(ctxt, ctxt.textStyles.translation) *
+        ctxt.textStyles.translation.size
+      if lyricDescender > 0 or translationDescender > 0
+        for i = self.notationsStartIndex, lastIndex - 1
+          for lyric in *notations[i + 1].lyrics
+            if lyric and lyric.bounds
+              textBottom = math.max textBottom, lyric.bounds.y + lyricDescender
+          if i < lastNeumeIndex and notations[i + 1].translationText
+            for text in *notations[i + 1].translationText
+              if text and text.bounds
+                textBottom = math.max textBottom, text.bounds.y + translationDescender
+      lyricAndTextRect = Rect.new 0, notationBoundsOffset, 0, textBottom - notationBoundsOffset
       self.notationBounds\union lyricAndTextRect
     if self.numAltLines > 0
       altLineTextRect = Rect.new 0,

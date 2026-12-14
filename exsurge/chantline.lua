@@ -46,6 +46,19 @@ rangeHasNotes = function(notations, start, count)
   end
   return false
 end
+local fontDescender
+fontDescender = function(ctxt, textStyle)
+  if not (textStyle and textStyle.font and ctxt.getFontForProperties) then
+    return 0
+  end
+  local font = ctxt:getFontForProperties({ }, textStyle.font)
+  local descender = font and font.descender
+  if descender and descender > 0 then
+    return descender
+  else
+    return 0
+  end
+end
 local minimumDividerSpace
 minimumDividerSpace = function(ctxt, notation)
   if not (ctxt.minimumDividerSpace) then
@@ -750,7 +763,31 @@ local ChantLine = oop.extend(ChantLayoutElement, {
       end
     end
     if self.numLyricLines > 0 then
-      local lyricAndTextRect = Rect.new(0, notationBoundsOffset, 0, self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight + self.translationLineHeight * self.numTranslationLines)
+      local textHeight = self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight + self.translationLineHeight * self.numTranslationLines
+      local textBottom = notationBoundsOffset + textHeight
+      local lyricDescender = fontDescender(ctxt, ctxt.textStyles.lyric) * ctxt.textStyles.lyric.size
+      local translationDescender = fontDescender(ctxt, ctxt.textStyles.translation) * ctxt.textStyles.translation.size
+      if lyricDescender > 0 or translationDescender > 0 then
+        for i = self.notationsStartIndex, lastIndex - 1 do
+          local _list_2 = notations[i + 1].lyrics
+          for _index_0 = 1, #_list_2 do
+            local lyric = _list_2[_index_0]
+            if lyric and lyric.bounds then
+              textBottom = math.max(textBottom, lyric.bounds.y + lyricDescender)
+            end
+          end
+          if i < lastNeumeIndex and notations[i + 1].translationText then
+            local _list_3 = notations[i + 1].translationText
+            for _index_0 = 1, #_list_3 do
+              local text = _list_3[_index_0]
+              if text and text.bounds then
+                textBottom = math.max(textBottom, text.bounds.y + translationDescender)
+              end
+            end
+          end
+        end
+      end
+      local lyricAndTextRect = Rect.new(0, notationBoundsOffset, 0, textBottom - notationBoundsOffset)
       self.notationBounds:union(lyricAndTextRect)
     end
     if self.numAltLines > 0 then
