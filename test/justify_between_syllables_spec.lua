@@ -255,4 +255,73 @@ for _index_0 = 1, #sources do
     end
   end
 end
+local wideCtxt, wide = layout(SOURCE, 100000)
+assert(not wide.lines[1].justify, "la référence large ne doit pas être justifiée")
+local natural = { }
+for i, notation in ipairs(wide.notations) do
+  local lyric = notation.lyrics and notation.lyrics[1]
+  if lyric and lyric.originalText then
+    natural[i] = {
+      left = lyric:getLeft(),
+      right = lyric:getRight()
+    }
+  end
+end
+local _list_2 = {
+  400,
+  600
+}
+for _index_0 = 1, #_list_2 do
+  local width = _list_2[_index_0]
+  local shortCtxt, short = layout(SOURCE, width, {
+    justifyBetweenSyllables = true
+  })
+  local shortCap = shortCtxt.staffInterval * shortCtxt.maxExtraSpaceInStaffIntervals
+  for lineIndex, line in ipairs(short.lines) do
+    local _continue_0 = false
+    repeat
+      if not (line.justify) then
+        _continue_0 = true
+        break
+      end
+      local indexes = { }
+      for i = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
+        local n = short.notations[i + 1]
+        local lyric = n and n.lyrics and n.lyrics[1]
+        if lyric and lyric.originalText then
+          indexes[#indexes + 1] = i + 1
+        end
+      end
+      local total = 0
+      local stretched = 0
+      for k = 2, #indexes do
+        local _continue_1 = false
+        repeat
+          local before, after = short.notations[indexes[k - 1]], short.notations[indexes[k]]
+          if not (natural[indexes[k - 1]] and natural[indexes[k]]) then
+            _continue_1 = true
+            break
+          end
+          local delta = (after.lyrics[1]:getLeft() - before.lyrics[1]:getRight()) - (natural[indexes[k]].left - natural[indexes[k - 1]].right)
+          total = total + delta
+          if delta > 1e-9 then
+            stretched = stretched + 1
+          end
+          assert(delta <= shortCap + 1e-9, "écart étiré de " .. tostring(delta) .. " pt > plafond " .. tostring(shortCap) .. " (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ")")
+          _continue_1 = true
+        until true
+        if not _continue_1 then
+          break
+        end
+      end
+      assert(total <= #(line.toJustify or { }) * shortCap + 1e-9, "plus d'un plafond par point (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ") : " .. tostring(total) .. " pt")
+      assert(stretched > 0, "aucun écart étiré (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ")")
+      assert(line:getWhitespaceOnRight(shortCtxt) > 0.5, "le reliquat doit rester au bord droit (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ")")
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+end
 return print("justify_between_syllables_spec : OK")

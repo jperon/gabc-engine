@@ -85,4 +85,24 @@ assert rubrics.headRange("gloria") == nil, "un mot chanté n'est pas une rubriqu
 assert rubrics.headRange("Or : ") == nil, "hors liste fermée, rien n'est détecté"
 assert rubrics.headRange("") == nil, "pas de rubrique dans un texte vide"
 
+-- 6. Orthographe 1962 : « ij. » y devient « ii. » (et « iij. » → « iii. »).
+-- La détection se fait sur le numéral normalisé (j → i), donc les deux
+-- orthographes sont reconnues par la même entrée de la liste.
+assert rubrics.normalizeAbbreviation("ij.") == "ii.", "normalisation de ij."
+assert rubrics.normalizeAbbreviation("iij.") == "iii.", "normalisation de iij."
+assert rubrics.normalizeAbbreviation("Ps.") == "Ps.", "un non-numéral n'est pas normalisé"
+for spelling in *{ "ij.", "ii.", "iij.", "iii." }
+  assert rubrics.headRange("* #{spelling}~{~}") != nil, "#{spelling} doit être détecté"
+  assert rubrics.headRange(rubrics.stripTags("<i>#{spelling}</i>")) != nil,
+    "#{spelling} balisé doit être détecté"
+assert rubrics.headRange("iiij.") == nil, "iiij. n'est pas dans la liste fermée"
+assert rubrics.headRange("iis.") == nil, "iis. n'est pas un numéral romain de la liste"
+-- Gravure : « ii. » (orthographe 1962) sort rouge comme « ij. ».
+for spelling in *{ "ii.", "ij." }
+  source = "name: Rubriques 1962;\n%%\n(c4) <i>#{spelling}</i> Con(g)fi(hj)te(h) (::)\n"
+  item = find tspans(init.render_svg source, 400, {}), spelling
+  assert item, "#{spelling} doit être gravé"
+  assert hasFill(item), "#{spelling} doit être rouge: #{item.attrs}"
+  assert (item.attrs\match "font%-style:%s*italic"), "l'italique de #{spelling} est conservé"
+
 print "rubric_italics_spec: ok"

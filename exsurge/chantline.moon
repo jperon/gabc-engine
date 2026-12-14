@@ -1670,6 +1670,73 @@ ChantLine.distributeJustifySpace = (self, ctxt, toJustify, extraSpace) ->
       break
   increments
 
+-- Écart qui porte chaque incrément plafonné : renvoie une table `index de
+-- notation (0-based, comme `i` dans justifyElements)` -> incrément à ajouter
+-- en ouvrant l'écart devant cette notation. Une notation de largeur nulle ne
+-- peut pas ouvrir d'écart : l'incrément est reporté sur la première notation
+-- suivante qui a une largeur. Deux points qui retombent sur le même écart ne
+-- le percent jamais : le total y est borné par le plafond, l'excédent restant
+-- en blanc au bord droit (ligne moins remplie, jamais trouée).
+ChantLine.justifyAddAt = (self, ctxt, toJustify, increments) ->
+  notations = self.score.notations
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  addAt = {}
+  -- Espace déjà donné à chaque écart (repéré par la dernière syllabe avant
+  -- lui) : un écart entre deux paroles peut couvrir plusieurs notations
+  -- (barre, astérisque, texte seul), et deux points y retombant ne doivent
+  -- pas le percer de deux incréments.
+  used = {}
+  for k = 1, #toJustify
+    increment = increments[k] or 0
+    continue if increment <= 0
+    point = toJustify[k]
+    index = if point then point.notationIndex
+    index = js.arr_indexof notations, point if point and index == nil
+    continue if index == nil or index < 0
+    continue if index < self.notationsStartIndex or index >= lastIndex
+    anchor = index
+    -- L'écart s'ouvre devant `notations[anchor + 1]` ; `notations[anchor]` est
+    -- la notation précédente, celle qui doit avoir une largeur.
+    while anchor < lastIndex - 1 and notations[anchor] and notations[anchor].hasNoWidth
+      anchor += 1
+    gap = -1
+    j = anchor
+    while j >= self.notationsStartIndex
+      previous = notations[j]
+      if previous and previous\hasLyrics!
+        gap = j
+        break
+      j -= 1
+    room = cap - (used[gap] or 0)
+    continue if room <= 1e-9
+    amount = math.min increment, room
+    used[gap] = (used[gap] or 0) + amount
+    addAt[anchor] = (addAt[anchor] or 0) + amount
+  addAt
+
+-- Application des incréments plafonnés (option justifyBetweenSyllables) :
+-- chaque point reçoit au plus le plafond, au plus une fois par écart (voir
+-- justifyAddAt). Sans point recevable, le blanc reste au bord droit.
+ChantLine.applyCappedJustifySpace = (self, ctxt, toJustify, increments) ->
+  notations = self.score.notations
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  addAt = self\justifyAddAt ctxt, toJustify, increments
+  offset = 0
+  for i = self.notationsStartIndex, lastIndex - 1
+    curr = notations[i + 1]
+    if self.extraTextOnlyIndex != nil and i >= self.extraTextOnlyIndex and isClass(curr, TextOnly)
+      continue
+    offset += addAt[i] or 0
+    if curr == self.custos
+      if curr\hasLyrics!
+        curr.bounds.x = math.min(curr.bounds.x + (self.staffRight - LyricArray.getRight(curr.lyrics)),
+          self.staffRight - curr.bounds.width)
+      else
+        curr.bounds.x = math.min(curr.bounds.x + offset, self.staffRight - curr.bounds.width)
+      continue
+    curr.bounds.x += offset
+
 -- ChantLine.ts:1983
 ChantLine.getWhitespaceOnRight = (self, ctxt) ->
   notations = self.score.notations
@@ -1829,6 +1896,13 @@ ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
   -- increments reste nil et la répartition uniforme d'exsurge est conservée.
   increments = if extraSpace > 0 and ctxt.justifyBetweenSyllables
     self\distributeJustifySpace ctxt, toJustify, extraSpace
+  -- Chemin plafonné : chaque incrément est appliqué une seule fois, à l'écart
+  -- qui l'ouvre, et jamais plus que le plafond par écart.
+  if increments
+    self\applyCappedJustifySpace ctxt, toJustify, increments
+    if extraSpaceBeforeCustos > 0
+      self.custos.bounds.x = self\notationRight(lastNotation) + lastNotation.calculatedTrailingSpace
+    return
   multiplier = 0
   toJustifyIndex = 1
   if extraSpace < 0

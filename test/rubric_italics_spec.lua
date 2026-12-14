@@ -81,4 +81,32 @@ assert(rubrics.headRange("Psalmo") == nil, "Ps. suivi d'une lettre n'est pas une
 assert(rubrics.headRange("gloria") == nil, "un mot chanté n'est pas une rubrique")
 assert(rubrics.headRange("Or : ") == nil, "hors liste fermée, rien n'est détecté")
 assert(rubrics.headRange("") == nil, "pas de rubrique dans un texte vide")
+assert(rubrics.normalizeAbbreviation("ij.") == "ii.", "normalisation de ij.")
+assert(rubrics.normalizeAbbreviation("iij.") == "iii.", "normalisation de iij.")
+assert(rubrics.normalizeAbbreviation("Ps.") == "Ps.", "un non-numéral n'est pas normalisé")
+local _list_0 = {
+  "ij.",
+  "ii.",
+  "iij.",
+  "iii."
+}
+for _index_0 = 1, #_list_0 do
+  local spelling = _list_0[_index_0]
+  assert(rubrics.headRange("* " .. tostring(spelling) .. "~{~}") ~= nil, tostring(spelling) .. " doit être détecté")
+  assert(rubrics.headRange(rubrics.stripTags("<i>" .. tostring(spelling) .. "</i>")) ~= nil, tostring(spelling) .. " balisé doit être détecté")
+end
+assert(rubrics.headRange("iiij.") == nil, "iiij. n'est pas dans la liste fermée")
+assert(rubrics.headRange("iis.") == nil, "iis. n'est pas un numéral romain de la liste")
+local _list_1 = {
+  "ii.",
+  "ij."
+}
+for _index_0 = 1, #_list_1 do
+  local spelling = _list_1[_index_0]
+  local source = "name: Rubriques 1962;\n%%\n(c4) <i>" .. tostring(spelling) .. "</i> Con(g)fi(hj)te(h) (::)\n"
+  local item = find(tspans(init.render_svg(source, 400, { })), spelling)
+  assert(item, tostring(spelling) .. " doit être gravé")
+  assert(hasFill(item), tostring(spelling) .. " doit être rouge: " .. tostring(item.attrs))
+  assert((item.attrs:match("font%-style:%s*italic")), "l'italique de " .. tostring(spelling) .. " est conservé")
+end
 return print("rubric_italics_spec: ok")

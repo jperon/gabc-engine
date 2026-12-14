@@ -196,4 +196,42 @@ for source in *sources
           assert math.abs(a.bounds.width - b.bounds.width) < 1e-12,
             "neume #{i} élargi (largeur #{width}, #{lineBreaking})"
 
+-- 7. Ligne courte : le plafond vaut pour tous les points, y compris les
+-- écarts inter-mots. Un écart peut couvrir plusieurs notations (barre,
+-- astérisque) : deux points qui y retombent ne le percent pas de deux
+-- incréments. Le reliquat non plaçable reste au bord droit (ligne moins
+-- remplie), il ne se concentre jamais sur un écart.
+wideCtxt, wide = layout SOURCE, 100000
+assert not wide.lines[1].justify, "la référence large ne doit pas être justifiée"
+natural = {}
+for i, notation in ipairs wide.notations
+  lyric = notation.lyrics and notation.lyrics[1]
+  natural[i] = { left: lyric\getLeft!, right: lyric\getRight! } if lyric and lyric.originalText
+for width in *{ 400, 600 }
+  shortCtxt, short = layout SOURCE, width, { justifyBetweenSyllables: true }
+  shortCap = shortCtxt.staffInterval * shortCtxt.maxExtraSpaceInStaffIntervals
+  for lineIndex, line in ipairs short.lines
+    continue unless line.justify
+    indexes = {}
+    for i = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1
+      n = short.notations[i + 1]
+      lyric = n and n.lyrics and n.lyrics[1]
+      indexes[#indexes + 1] = i + 1 if lyric and lyric.originalText
+    total = 0
+    stretched = 0
+    for k = 2, #indexes
+      before, after = short.notations[indexes[k - 1]], short.notations[indexes[k]]
+      continue unless natural[indexes[k - 1]] and natural[indexes[k]]
+      delta = (after.lyrics[1]\getLeft! - before.lyrics[1]\getRight!) -
+        (natural[indexes[k]].left - natural[indexes[k - 1]].right)
+      total += delta
+      stretched += 1 if delta > 1e-9
+      assert delta <= shortCap + 1e-9,
+        "écart étiré de #{delta} pt > plafond #{shortCap} (largeur #{width}, ligne #{lineIndex})"
+    assert total <= #(line.toJustify or {}) * shortCap + 1e-9,
+      "plus d'un plafond par point (largeur #{width}, ligne #{lineIndex}) : #{total} pt"
+    assert stretched > 0, "aucun écart étiré (largeur #{width}, ligne #{lineIndex})"
+    assert line\getWhitespaceOnRight(shortCtxt) > 0.5,
+      "le reliquat doit rester au bord droit (largeur #{width}, ligne #{lineIndex})"
+
 print "justify_between_syllables_spec : OK"

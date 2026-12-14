@@ -15,12 +15,18 @@ que `ij.` nu est rouge.
 ## Sémantique
 
 - Détection **fermée** (`exsurge/rubrics.moon`) : liste exhaustive
-  (`Extra T. P.`, `T. P.`, `In fine`, `Resp.`, `Ant.`, `Ps.`, `ij.`, `Or.`,
-  `℣.`, `℟.`, `vel`), testée sur le texte **balises retirées**, uniquement en
-  tête de parole (les signes de chœur `*`, `†`, `+` et les espaces sont
+  (`Extra T. P.`, `T. P.`, `In fine`, `Resp.`, `Ant.`, `Ps.`, `iij.`, `ij.`,
+  `Or.`, `℣.`, `℟.`, `vel`), testée sur le texte **balises retirées**, uniquement
+  en tête de parole (les signes de chœur `*`, `†`, `+` et les espaces sont
   sautés), et le caractère suivant doit être une fin de mot (« velut » et
   « Psalmo » ne sont pas des rubriques). Une abréviation non reconnue reste
   noire plutôt que de colorer du texte chanté.
+- **Orthographe 1962** : `orthography = "1962"` réécrit `ij.` en `ii.` (et
+  `iij.` en `iii.`). La comparaison se fait donc sur le numéral romain
+  **normalisé** (`normalizeAbbreviation`, `j` → `i` quand la tête est
+  exactement `^[ij]+\.$`) : `ii.` et `ij.` tombent sur la même entrée de la
+  liste, de même que `iii.` et `iij.`. Sans cela, `ii.` sortait en italique
+  noir, sans `fill`, alors que `Ps.` et `T. P.` sortaient rouges.
 - Coloration à la gravure, sur l'AST, **sans réécriture du GABC** :
   `Lyric\applyRubricColor` (`drawing.moon`) pose `fill = rubricColor` sur les
   seuls tspans de l'abréviation. L'italique du transcripteur est conservé, la
@@ -61,4 +67,5 @@ sans effet bien que présente dans la clé de cache.
 
 `sh test/run.sh rubric_italics_spec.lua` : rouge sur `<i>Ps.</i>` (tspan
 `fill: #d00`), noir avec `rubric_italics: false`, `<i>gloria</i>` chanté
-inchangé, `<c>Ps.</c>` non recoloré, et la liste fermée testée directement.
+inchangé, `<c>Ps.</c>` non recoloré, `<i>ii.</i>` et `<i>ij.</i>` rouges
+(orthographe 1962 et GregoBase), et la liste fermée testée directement.

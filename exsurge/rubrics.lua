@@ -7,12 +7,34 @@ local abbreviations = {
   "Resp.",
   "Ant.",
   "Ps.",
+  "iij.",
   "ij.",
   "Or.",
   "℣.",
   "℟.",
   "vel"
 }
+local romanRegex = R.compile([==[^[ij]+\.$]==], "")
+local jRegex = R.compile([[j]], "g")
+local normalizeAbbreviation
+normalizeAbbreviation = function(text)
+  if R.test(romanRegex, text) then
+    return R.replace(jRegex, text, "i")
+  else
+    return text
+  end
+end
+local abbreviationKeys
+do
+  local _accum_0 = { }
+  local _len_0 = 1
+  for _index_0 = 1, #abbreviations do
+    local abbr = abbreviations[_index_0]
+    _accum_0[_len_0] = normalizeAbbreviation(abbr)
+    _len_0 = _len_0 + 1
+  end
+  abbreviationKeys = _accum_0
+end
 local letterRegex = R.compile([==[^[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i")
 local tagRegex = R.compile([==[<[^<>]*>]==], "g")
 local headingRegex = R.compile([==[^[\s*†+]+]==], "")
@@ -36,10 +58,10 @@ headRange = function(text)
     start = 0
   end
   local n = js.length16(text)
-  for _index_0 = 1, #abbreviations do
-    local abbr = abbreviations[_index_0]
+  for k = 1, #abbreviations do
+    local abbr = abbreviationKeys[k]
     local len = js.length16(abbr)
-    if n - start >= len and js.slice16(text, start, start + len) == abbr then
+    if n - start >= len and normalizeAbbreviation(js.slice16(text, start, start + len)) == abbr then
       local rest = js.slice16(text, start + len)
       if js.length16(rest) == 0 or not R.test(letterRegex, js.charat16(rest, 0)) then
         return {
@@ -53,6 +75,7 @@ headRange = function(text)
 end
 return {
   abbreviations = abbreviations,
+  normalizeAbbreviation = normalizeAbbreviation,
   stripTags = stripTags,
   headRange = headRange
 }

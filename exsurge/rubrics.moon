@@ -15,8 +15,21 @@ R = require "exsurge.regex"
 -- Du plus long au plus court : la première correspondance gagne
 -- (« Extra T. P. » avant « T. P. »).
 abbreviations = {
-  "Extra T. P.", "T. P.", "In fine", "Resp.", "Ant.", "Ps.", "ij.", "Or.", "℣.", "℟.", "vel"
+  "Extra T. P.", "T. P.", "In fine", "Resp.", "Ant.", "Ps.", "iij.", "ij.", "Or.", "℣.", "℟.", "vel"
 }
+
+-- Normalisation des numéraux romains : en orthographe 1962 (option
+-- `orthography`), GregoBase « ij. » / « iij. » s'écrit « ii. » / « iii. ».
+-- La comparaison se fait sur la forme normalisée (j → i dans un numéral
+-- romain), si bien que les deux orthographes sont détectées avec une seule
+-- entrée dans la liste.
+romanRegex = R.compile [==[^[ij]+\.$]==], ""
+jRegex = R.compile [[j]], "g"
+normalizeAbbreviation = (text) ->
+  if R.test romanRegex, text then R.replace jRegex, text, "i" else text
+
+-- Clés normalisées, dans l'ordre de `abbreviations`.
+abbreviationKeys = [normalizeAbbreviation abbr for abbr in *abbreviations]
 
 letterRegex = R.compile [==[^[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i"
 tagRegex = R.compile [==[<[^<>]*>]==], "g"
@@ -35,12 +48,15 @@ headRange = (text) ->
   heading = R.exec_at headingRegex, text, 0
   start = if heading then js.length16(heading.text) else 0
   n = js.length16 text
-  for abbr in *abbreviations
+  -- Du plus long au plus court. La clé normalisée est comparée à la forme
+  -- normalisée de l'abréviation : « ii. » est reconnu comme « ij. ».
+  for k = 1, #abbreviations
+    abbr = abbreviationKeys[k]
     len = js.length16 abbr
-    if n - start >= len and js.slice16(text, start, start + len) == abbr
+    if n - start >= len and normalizeAbbreviation(js.slice16(text, start, start + len)) == abbr
       rest = js.slice16 text, start + len
       if js.length16(rest) == 0 or not R.test(letterRegex, js.charat16(rest, 0))
         return { start: start, end: start + len }
   nil
 
-return { :abbreviations, :stripTags, :headRange }
+return { :abbreviations, :normalizeAbbreviation, :stripTags, :headRange }

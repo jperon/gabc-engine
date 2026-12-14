@@ -2246,6 +2246,97 @@ ChantLine.distributeJustifySpace = function(self, ctxt, toJustify, extraSpace)
   end
   return increments
 end
+ChantLine.justifyAddAt = function(self, ctxt, toJustify, increments)
+  local notations = self.score.notations
+  local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  local addAt = { }
+  local used = { }
+  for k = 1, #toJustify do
+    local _continue_0 = false
+    repeat
+      local increment = increments[k] or 0
+      if increment <= 0 then
+        _continue_0 = true
+        break
+      end
+      local point = toJustify[k]
+      local index
+      if point then
+        index = point.notationIndex
+      end
+      if point and index == nil then
+        index = js.arr_indexof(notations, point)
+      end
+      if index == nil or index < 0 then
+        _continue_0 = true
+        break
+      end
+      if index < self.notationsStartIndex or index >= lastIndex then
+        _continue_0 = true
+        break
+      end
+      local anchor = index
+      while anchor < lastIndex - 1 and notations[anchor] and notations[anchor].hasNoWidth do
+        anchor = anchor + 1
+      end
+      local gap = -1
+      local j = anchor
+      while j >= self.notationsStartIndex do
+        local previous = notations[j]
+        if previous and previous:hasLyrics() then
+          gap = j
+          break
+        end
+        j = j - 1
+      end
+      local room = cap - (used[gap] or 0)
+      if room <= 1e-9 then
+        _continue_0 = true
+        break
+      end
+      local amount = math.min(increment, room)
+      used[gap] = (used[gap] or 0) + amount
+      addAt[anchor] = (addAt[anchor] or 0) + amount
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return addAt
+end
+ChantLine.applyCappedJustifySpace = function(self, ctxt, toJustify, increments)
+  local notations = self.score.notations
+  local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  local addAt = self:justifyAddAt(ctxt, toJustify, increments)
+  local offset = 0
+  for i = self.notationsStartIndex, lastIndex - 1 do
+    local _continue_0 = false
+    repeat
+      local curr = notations[i + 1]
+      if self.extraTextOnlyIndex ~= nil and i >= self.extraTextOnlyIndex and isClass(curr, TextOnly) then
+        _continue_0 = true
+        break
+      end
+      offset = offset + (addAt[i] or 0)
+      if curr == self.custos then
+        if curr:hasLyrics() then
+          curr.bounds.x = math.min(curr.bounds.x + (self.staffRight - LyricArray.getRight(curr.lyrics)), self.staffRight - curr.bounds.width)
+        else
+          curr.bounds.x = math.min(curr.bounds.x + offset, self.staffRight - curr.bounds.width)
+        end
+        _continue_0 = true
+        break
+      end
+      curr.bounds.x = curr.bounds.x + offset
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+end
 ChantLine.getWhitespaceOnRight = function(self, ctxt)
   local notations = self.score.notations
   local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
@@ -2494,6 +2585,13 @@ ChantLine.justifyElements = function(self, ctxt, doJustify, condensableSpaces)
   local increments
   if extraSpace > 0 and ctxt.justifyBetweenSyllables then
     increments = self:distributeJustifySpace(ctxt, toJustify, extraSpace)
+  end
+  if increments then
+    self:applyCappedJustifySpace(ctxt, toJustify, increments)
+    if extraSpaceBeforeCustos > 0 then
+      self.custos.bounds.x = self:notationRight(lastNotation) + lastNotation.calculatedTrailingSpace
+    end
+    return 
   end
   local multiplier = 0
   local toJustifyIndex = 1

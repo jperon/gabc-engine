@@ -68,10 +68,20 @@ l'identique) rend élastique **tout écart entre deux syllabes de mot**
   `adjustConnectors` qui décide ensuite, une fois l'espace réparti, s'il y a la
   place pour le tiret ; les directives, astérisques et rubriques ne sont pas
   des syllabes et gardent l'espacement historique ;
-- chaque écart reçoit au plus `staffInterval × maxextraspace` ; le reliquat
-  reste au bord droit plutôt que de percer la ligne d'un blanc géant. La
-  répartition est un remplissage par paliers (`distributeJustifySpace`) sur le
-  plus grand nombre de points utilisables ;
+- chaque écart reçoit au plus `staffInterval × maxextraspace`, **inter-mots
+  compris** : le plafond ne visait d'abord que les écarts intra-mot, si bien
+  qu'un écart inter-mots continuait d'absorber tout le résidu (mesuré en
+  lutrin : 116,7 pt pour un plafond de 12,3 pt). Le reliquat reste au bord
+  droit plutôt que de percer la ligne d'un blanc géant : la ligne est moins
+  remplie, jamais trouée. La répartition est un remplissage par paliers
+  (`distributeJustifySpace`) sur le plus grand nombre de points utilisables ;
+- l'application des incréments est refaite par `applyCappedJustifySpace`
+  (`justifyAddAt`) : chaque incrément est porté par l'écart qui l'ouvre, une
+  seule fois, et un écart qui couvre plusieurs notations (barre, astérisque,
+  texte seul) ne reçoit jamais plus du plafond. L'ancien report
+  (`incrementOffsetAtNextChance`) pouvait poser deux incréments dans le même
+  écart, et un décalage d'indice dans `increments` restituait, pour le dernier
+  point, la part uniforme non plafonnée (`extraSpace / #toJustify`) ;
 - un point intra-mot dont le minimum (`justifyMinimum` : de quoi loger le
   tiret, c'est-à-dire `hyphenThreshold × hyphenWidth` moins l'écart courant) ne
   tient pas dans le plafond, ou dépasse la part équitable, est écarté : sa part
@@ -82,8 +92,9 @@ L'option ne déplace **aucune coupure** en glouton : les décisions qui
 dépendent du nombre de points (`maxNumNotationsOnLine` et justification de la
 dernière ligne) comptent les seuls points inter-mots (`countInterWordPoints`).
 `test/justify_between_syllables_spec` vérifie que le nombre de systèmes, les
-fins de système et la largeur des neumes sont inchangés, et que le rendu sans
-option est identique à celui d'avant l'option.
+fins de système et la largeur des neumes sont inchangés, que le rendu sans
+option est identique à celui d'avant l'option, et que sur une ligne courte
+aucun écart ne dépasse le plafond, le reliquat restant au bord droit.
 
 À éviter en mode « optimal » : les points intra-mots entreraient dans les
 démérrites (`linebreaking.moon`, `getStretch`), donc dans le choix des
