@@ -724,6 +724,7 @@ local ChantContext = oop.extend(nil, {
     self.widowNeumes = 1
     self.widowWidth = 0.15
     self.widowMaxCompression = 0.5
+    self.justifyWithinWords = false
     self.alwaysDrawConnector = false
     self.hyphenThreshold = 1
     self.explicitSpanSpaces = false
