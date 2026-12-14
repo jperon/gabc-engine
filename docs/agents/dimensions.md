@@ -159,7 +159,7 @@ dessin d'un glyphe), soit déjà réglées par une autre option.
 | Constante | Emplacement | Correspondance GregorioTeX | Pourquoi |
 | --- | --- | --- | --- |
 | `staffLineCount = 4` | `exsurge/drawing.moon`, `exsurge/chant.moon` | en-tête GABC `staff-lines` | nombre de lignes, pas une dimension |
-| `neumeSpaceMultipliers = { "/0": 0.5, "/!": 1, "/": 1, "//": 2, " ": 2 }` | `exsurge/drawing.moon` | espaces neumatiques explicites du GABC | pas des barres : les barres ont leurs `bar@...` ci-dessus |
+| `neumeSpaceMultipliers = { "/0": 0.5, "/!": 1, "/": 1, "//": 2, " ": 1 }` | `exsurge/drawing.moon` | espaces neumatiques explicites du GABC | pas des barres : les barres ont leurs `bar@...` ci-dessus ; le blanc a la largeur de `/`, `!` ne change que l'insécabilité |
 | tailles de texte (lyric 0,9 ; translation 0,75 ; annotation 2/3 ; title 3/2) | `textTypeDefinitions`, `exsurge/drawing.moon` | tailles de police Gregorio | réglées par `text_scale` / la police |
 | `lineHeight` des paroles (× 1,1) | `exsurge/chantline.moon` | `spacelinestext`/`baselineskip` | interligne du texte, lié à la police |
 | `NabcDimensions` (`interElementSpace` 0,06927 cm, `largerSpace` 0,10938 cm, `aboveLinesRaise` 0,17351 cm, `aboveLinesHeight` 0,3 cm, `belowLinesHeight` 0,6 cm) | `exsurge/drawing.moon` | `nabcinterelementspace`, `nabclargerspace`, `abovelinesnabcraise`, `abovelinesnabcheight`, `belowlinesnabcheight` | dimensions propres au NABC, à exposer séparément |
