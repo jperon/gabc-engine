@@ -2273,8 +2273,15 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
   local guard = nil
   while k > firstIndex and wanted > 0.0001 do
     local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
+    local minimum = 0
     if isImplicitUnisonBetween(notations[k - 1], notations[k]) then
-      gap = math.max(0, gap - ctxt.intraNeumeSpacing)
+      minimum = math.max(minimum, ctxt.intraNeumeSpacing)
+    end
+    if startsWordWithLyrics(notations[k]) then
+      minimum = math.max(minimum, ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
+    end
+    if minimum > 0 then
+      gap = math.max(0, gap - minimum)
     end
     if guard and k <= guard.prevIndex then
       guard = nil
@@ -3706,7 +3713,8 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     curr.bounds.x = curr.bounds.x + S.barSpace(ctxt, curr)
     curr.bounds.x = math.max(curr.bounds.x, prev.bounds:right() + minimumDividerSpace(ctxt, curr))
   end
-  if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr) then
+  local startsWord = not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
+  if startsWord then
     curr.bounds.x = curr.bounds.x + (ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
   end
   local startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex ~= nil and self.score.notations[curr.notationIndex + 1] == curr and self:startsWithClefChangeAt(curr.notationIndex)
@@ -3757,7 +3765,10 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     space.condensable = 0
   end
   if isImplicitUnisonBetween(prev, curr) then
-    space.minimum = ctxt.intraNeumeSpacing
+    space.minimum = math.max(space.minimum or 0, ctxt.intraNeumeSpacing)
+  end
+  if startsWord then
+    space.minimum = math.max(space.minimum or 0, ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
   end
   local currRight
   currRight = function()
