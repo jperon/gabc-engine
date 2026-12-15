@@ -139,8 +139,9 @@ line_extents = (score) ->
 --                   au-delà = préférence renforcée (voir
 --                   docs/agents/linebreaking.md)
 --   justifyBetweenSyllables  points de justification à tous les écarts entre
---                   syllabes (intra-mot compris) et plafond maxextraspace par
---                   écart ; défaut false, à éviter en mode « optimal »
+--                   syllabes (intra-mot compris) et autour des barres,
+--                   répartition intégrale de l'espace ; défaut false, à
+--                   éviter en mode « optimal »
 --   hyphenate_within_syllables  césure à l'intérieur d'une syllabe GABC à une
 --                   frontière latine avant sa voyelle centrée (défaut false) ;
 --                   le neume reste avec la partie droite, le préfixe terminant

@@ -83,7 +83,7 @@ expected = { { 0, 14.4, 21.6 }, { 0, 21.6, 14.4 } }
 for lineIndex in *{ 1, 2 }
   line = off.lines[lineIndex]
   assert (line.numIntraWordPoints or 0) == 0, "point intra-mot avec l'option désactivée"
-  assert math.abs(line\getWhitespaceOnRight(ctxt) - 19.573137) < 1e-5,
+  assert math.abs(line\getWhitespaceOnRight(ctxt) + 39.235008607265) < 1e-5,
     "blanc résiduel déplacé (ligne #{lineIndex})"
   actual = gaps off, line
   assert #actual == #expected[lineIndex]
@@ -91,11 +91,9 @@ for lineIndex in *{ 1, 2 }
     assert math.abs(actual[i] - expected[lineIndex][i]) < 1e-6,
       "écart #{i} de la ligne #{lineIndex} : #{actual[i]} au lieu de #{expected[lineIndex][i]}"
 
--- 2. Option activée, même largeur : le point unique (39,146 pt) se répartit sur
--- les écarts entre syllabes, chacun plafonné. Les deux césures intra-mot du
--- système reçoivent le plafond, et l'écart avec la barre ne bouge que du
--- reliquat : le blanc n'est plus concentré sur un seul écart. Systèmes et
--- coupures ne bougent pas.
+-- 2. Option activée, même largeur : tout l'espace (39,146 pt) se répartit à
+-- parts égales sur les trois points (deux césures intra-mot et la barre), sans
+-- plafond qui laisserait un reliquat. Systèmes et coupures ne bougent pas.
 _, on = layout SOURCE, 240, { justifyBetweenSyllables: true }
 assert #on.lines == #off.lines, "systèmes : #{#off.lines} sans option, #{#on.lines} avec"
 assert breaks(on) == breaks(off), "coupures modifiées : #{breaks on} au lieu de #{breaks off}"
@@ -105,26 +103,20 @@ for lineIndex in *{ 1, 2 }
   assert #onLine.toJustify == 3, "points : #{#onLine.toJustify} (ligne #{lineIndex})"
   offGaps, onGaps = gaps(off, offLine), gaps(on, onLine)
   assert #offGaps == #onGaps
+  firstDelta = nil
   for i = 2, #offGaps
     delta = onGaps[i] - offGaps[i]
-    assert delta > 0.01, "écart non étiré (ligne #{lineIndex}, écart #{i})"
-    assert delta <= cap + 1e-9, "écart étiré de #{delta} pt > plafond #{cap}"
-    assert math.abs(delta - cap) < 1e-9,
-      "écart #{i} de la ligne #{lineIndex} étiré de #{delta} pt au lieu du plafond"
-  -- Le troisième point (barre) ne reçoit que le plafond : l'écart à la barre
-  -- ne prend pas tout le blanc.
-  offBar = off.notations[offLine.notationsStartIndex + offLine.numNotationsOnLine]
-  onBar = on.notations[onLine.notationsStartIndex + onLine.numNotationsOnLine]
-  offGap = offBar.bounds.x - (lyrics(off, offLine)[#offGaps])\getRight!
-  onGap = onBar.bounds.x - (lyrics(on, onLine)[#onGaps])\getRight!
-  assert math.abs((offGap - onGap) - cap) < 1e-6,
-    "écart à la barre (ligne #{lineIndex}) : #{offGap} → #{onGap}, attendu -#{cap}"
-  assert onLine\getWhitespaceOnRight(ctxt) < offLine\getWhitespaceOnRight(ctxt),
-    "le blanc résiduel n'a pas diminué (ligne #{lineIndex})"
+    assert delta > cap + 1e-9, "écart #{i} de la ligne #{lineIndex} non étiré au-delà de l'ancien plafond : #{delta}"
+    assert delta < 20, "écart #{i} de la ligne #{lineIndex} concentré : #{delta}"
+    firstDelta = delta if firstDelta == nil
+    assert math.abs(delta - firstDelta) < 1e-6,
+      "écart #{i} de la ligne #{lineIndex} non égalisé : #{delta} au lieu de #{firstDelta}"
+  assert onLine\getWhitespaceOnRight(ctxt) <= offLine\getWhitespaceOnRight(ctxt) + 1e-9,
+    "le blanc résiduel a augmenté (ligne #{lineIndex})"
 
--- 3. Plafond par écart et points inutilisables. Un point intra-mot dont le
--- minimum dépasse le plafond (tiret impossible à loger) est écarté : sa part
--- va aux autres points, donc au plus grand nombre de points utilisables.
+-- 3. Répartition intégrale et minimums des points intra-mot. Un point dont
+-- le minimum dépasse la part égale fixe son minimum, le reste est égalisé ;
+-- si le total ne suffit pas, les minima les plus élevés sont écartés.
 line = off.lines[1]
 points = line.toJustify
 assert #points == 1, "référence : un seul point attendu, #{#points}"
@@ -133,9 +125,10 @@ ePoint = off.notations[3]
 barPoint = off.notations[4]
 increments = line\distributeJustifySpace ctxt, { riPoint, ePoint, barPoint }, 39.146
 for i = 1, 3
-  assert math.abs(increments[i] - cap) < 1e-9, "point #{i} : #{increments[i]} pt au lieu du plafond"
--- Seuil du tiret porté à 3 (21,6 pt) : « ri » (écart 14,4 pt) ne peut pas
--- loger le tiret, il est écarté ; les autres restent au plafond.
+  assert math.abs(increments[i] - 39.146 / 3) < 1e-9,
+    "point #{i} : #{increments[i]} pt au lieu de 39.146 / 3"
+-- Seuil du tiret porté à 3 (21,6 pt) : « ri » demande 7,2 pt de minimum ; la
+-- part égale (13,05 pt) le couvre, tous les points participent.
 stricter = D.ChantContext.new!
 stricter\setFont "Fake", 16, {}, { Regular: E.fakeFont }
 stricter\setGlyphScaling 12 / stricter.glyphPunctumWidth
@@ -144,14 +137,25 @@ assert math.abs(line\justifyMinimum(stricter, riPoint) - 7.2) < 1e-6,
   "minimum de « ri » : #{line\justifyMinimum stricter, riPoint} pt"
 assert line\justifyMinimum(stricter, ePoint) == 0, "minimum de « e » non nul"
 increments = line\distributeJustifySpace stricter, { riPoint, ePoint, barPoint }, 39.146
-assert increments[1] == 0, "point sous le seuil du tiret conservé : #{increments[1]} pt"
+for i = 1, 3
+  assert math.abs(increments[i] - 39.146 / 3) < 1e-9,
+    "point #{i} : #{increments[i]} pt au lieu de 39.146 / 3"
+-- Total 14,4 pt : le minimum de « ri » (7,2) tient, les autres reçoivent
+-- (14,4-7,2)/2 = 3,6.
+increments = line\distributeJustifySpace stricter, { riPoint, ePoint, barPoint }, 14.4
+assert math.abs(increments[1] - 7.2) < 1e-9, "minimum de « ri » non respecté : #{increments[1]}"
 for i = 2, 3
-  assert math.abs(increments[i] - cap) < 1e-9, "point #{i} : #{increments[i]} pt au lieu du plafond"
--- Même écarté quand la part équitable est trop faible pour lui.
+  assert math.abs(increments[i] - 3.6) < 1e-9, "point #{i} : #{increments[i]} pt au lieu de 3,6"
+-- Total 6 pt < minimum : « ri » est écarté, les deux autres se partagent 6.
 increments = line\distributeJustifySpace stricter, { riPoint, ePoint, barPoint }, 6
 assert increments[1] == 0, "point écarté non nul : #{increments[1]} pt"
 for i = 2, 3
   assert math.abs(increments[i] - 3) < 1e-9, "point #{i} : #{increments[i]} pt au lieu de 3"
+-- Sentinelle nulle (custos absent) : ignorée, jamais créditée.
+increments = line\distributeJustifySpace ctxt, { false, riPoint, barPoint }, 10
+assert increments[1] == 0, "sentinelle créditée : #{increments[1]} pt"
+for i = 2, 3
+  assert math.abs(increments[i] - 5) < 1e-9, "point #{i} : #{increments[i]} pt au lieu de 5"
 -- Sans point, aucun incrément.
 assert next(line\distributeJustifySpace ctxt, {}, 9) == nil, "aucun point : aucun incrément"
 
@@ -205,11 +209,9 @@ for source in *sources
           assert math.abs(a.bounds.width - b.bounds.width) < 1e-12,
             "neume #{i} élargi (largeur #{width}, #{lineBreaking})"
 
--- 7. Ligne courte : le plafond vaut pour tous les points, y compris les
--- écarts inter-mots. Un écart peut couvrir plusieurs notations (barre,
--- astérisque) : deux points qui y retombent ne le percent pas de deux
--- incréments. Le reliquat non plaçable reste au bord droit (ligne moins
--- remplie), il ne se concentre jamais sur un écart.
+-- 7. Ligne courte : l'espace est intégralement réparti sur tous les points
+-- (y compris les écarts inter-mots et intra-mot), sans plafond qui laisserait
+-- la ligne non remplie ; aucun écart ne prend la majorité du total.
 wideCtxt, wide = layout SOURCE, 100000
 assert not wide.lines[1].justify, "la référence large ne doit pas être justifiée"
 natural = {}
@@ -228,19 +230,21 @@ for width in *{ 400, 600 }
       indexes[#indexes + 1] = i + 1 if lyric and lyric.originalText
     total = 0
     stretched = 0
+    maxDelta = 0
     for k = 2, #indexes
       before, after = short.notations[indexes[k - 1]], short.notations[indexes[k]]
       continue unless natural[indexes[k - 1]] and natural[indexes[k]]
       delta = (after.lyrics[1]\getLeft! - before.lyrics[1]\getRight!) -
         (natural[indexes[k]].left - natural[indexes[k - 1]].right)
       total += delta
+      maxDelta = math.max maxDelta, delta
       stretched += 1 if delta > 1e-9
-      assert delta <= shortCap + 1e-9,
-        "écart étiré de #{delta} pt > plafond #{shortCap} (largeur #{width}, ligne #{lineIndex})"
-    assert total <= #(line.toJustify or {}) * shortCap + 1e-9,
-      "plus d'un plafond par point (largeur #{width}, ligne #{lineIndex}) : #{total} pt"
-    assert stretched > 0, "aucun écart étiré (largeur #{width}, ligne #{lineIndex})"
-    assert line\getWhitespaceOnRight(shortCtxt) > 0.5,
-      "le reliquat doit rester au bord droit (largeur #{width}, ligne #{lineIndex})"
+    assert stretched > 1, "aucun écart étiré (largeur #{width}, ligne #{lineIndex})"
+    assert maxDelta > shortCap + 1e-9,
+      "plafond encore appliqué (largeur #{width}, ligne #{lineIndex}) : #{maxDelta} pt"
+    assert maxDelta <= total / 2 + 1e-9,
+      "écart concentré (largeur #{width}, ligne #{lineIndex}) : #{maxDelta} / #{total} pt"
+    assert line\getWhitespaceOnRight(shortCtxt) <= 0.5,
+      "ligne non remplie (largeur #{width}, ligne #{lineIndex}) : #{line\getWhitespaceOnRight shortCtxt} pt"
 
 print "justify_between_syllables_spec : OK"

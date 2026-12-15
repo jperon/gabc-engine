@@ -2393,70 +2393,168 @@ ChantLine.justifyMinimum = function(self, ctxt, notation)
   end
   return math.max(0, ctxt.hyphenThreshold * ctxt.hyphenWidth - info.gap)
 end
+ChantLine.justifyAnchor = function(self, notation, lastIndex)
+  local notations = self.score.notations
+  local index
+  if notation then
+    index = notation.notationIndex
+  end
+  if notation and index == nil then
+    index = js.arr_indexof(notations, notation)
+  end
+  if index == nil or index < 0 then
+    return nil
+  end
+  if index < self.notationsStartIndex or index >= lastIndex then
+    return nil
+  end
+  local anchor = index
+  while anchor < lastIndex - 1 and notations[anchor] and notations[anchor].hasNoWidth do
+    anchor = anchor + 1
+  end
+  return anchor
+end
 ChantLine.distributeJustifySpace = function(self, ctxt, toJustify, extraSpace)
   local increments = { }
   local n = #toJustify
-  if n == 0 then
-    return increments
-  end
-  local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-  local minimums = { }
-  local active = { }
   for i = 1, n do
-    minimums[i] = self:justifyMinimum(ctxt, toJustify[i])
-    active[i] = minimums[i] <= cap
     increments[i] = 0
   end
-  while true do
-    local count = 0
-    for i = 1, n do
-      if active[i] then
-        count = count + 1
-      end
-    end
-    if count == 0 then
-      break
-    end
-    local share = extraSpace / count
-    local dropped = false
-    for i = 1, n do
-      if active[i] and share + 1e-9 < minimums[i] then
-        active[i] = false
-        dropped = true
-      end
-    end
-    if not (dropped) then
-      break
-    end
+  if n == 0 or extraSpace <= 0 then
+    return increments
   end
-  local remaining = extraSpace
-  while true do
-    local count = 0
-    for i = 1, n do
-      if active[i] then
-        count = count + 1
-      end
-    end
-    if count == 0 then
-      break
-    end
-    local share = remaining / count
-    local capped = 0
-    for i = 1, n do
-      if active[i] and cap < share then
-        increments[i] = cap
-        remaining = remaining - cap
-        active[i] = false
-        capped = capped + 1
-      end
-    end
-    if capped == 0 then
-      for i = 1, n do
-        if active[i] then
-          increments[i] = share
+  local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  local groups = { }
+  local byAnchor = { }
+  for i = 1, n do
+    local point = toJustify[i]
+    if point then
+      local anchor = self:justifyAnchor(point, lastIndex)
+      if anchor ~= nil then
+        local existing = byAnchor[anchor]
+        if existing then
+          local minimum = self:justifyMinimum(ctxt, point)
+          existing.minimum = math.max(existing.minimum, minimum)
+        else
+          local group = {
+            index = i,
+            anchor = anchor,
+            minimum = self:justifyMinimum(ctxt, point)
+          }
+          groups[#groups + 1] = group
+          byAnchor[anchor] = group
         end
       end
+    end
+  end
+  if #groups == 0 then
+    return increments
+  end
+  local totalMinimum = 0
+  for _index_0 = 1, #groups do
+    local group = groups[_index_0]
+    totalMinimum = totalMinimum + group.minimum
+  end
+  local active = { }
+  for _index_0 = 1, #groups do
+    local group = groups[_index_0]
+    active[group] = true
+  end
+  if totalMinimum > extraSpace + 1e-9 then
+    local sorted = { }
+    for _index_0 = 1, #groups do
+      local group = groups[_index_0]
+      sorted[#sorted + 1] = group
+    end
+    table.sort(sorted, function(a, b)
+      return a.minimum > b.minimum
+    end)
+    local sumMinimum = totalMinimum
+    for _index_0 = 1, #sorted do
+      local group = sorted[_index_0]
+      if sumMinimum > extraSpace + 1e-9 then
+        active[group] = false
+        sumMinimum = sumMinimum - group.minimum
+      end
+    end
+  end
+  local count = 0
+  for _index_0 = 1, #groups do
+    local group = groups[_index_0]
+    if active[group] then
+      count = count + 1
+    end
+  end
+  if extraSpace > 0 and count > 1 then
+    for _index_0 = 1, #groups do
+      local group = groups[_index_0]
+      if active[group] and group.minimum > extraSpace / 2 + 1e-9 then
+        active[group] = false
+      end
+    end
+  end
+  count = 0
+  for _index_0 = 1, #groups do
+    local group = groups[_index_0]
+    if active[group] then
+      count = count + 1
+    end
+  end
+  if count == 0 then
+    local best = nil
+    for _index_0 = 1, #groups do
+      local group = groups[_index_0]
+      if best == nil or group.minimum < best.minimum then
+        best = group
+      end
+    end
+    if best then
+      active[best] = true
+      count = 1
+    end
+  end
+  if count == 0 then
+    return increments
+  end
+  local remaining = extraSpace
+  local unassigned = { }
+  for _index_0 = 1, #groups do
+    local group = groups[_index_0]
+    if active[group] then
+      unassigned[#unassigned + 1] = group
+    end
+  end
+  while #unassigned > 0 do
+    local share = remaining / #unassigned
+    local fixed = false
+    local next = { }
+    for _index_0 = 1, #unassigned do
+      local group = unassigned[_index_0]
+      if group.minimum > share + 1e-9 then
+        increments[group.index] = group.minimum
+        remaining = remaining - group.minimum
+        fixed = true
+      else
+        next[#next + 1] = group
+      end
+    end
+    if not fixed then
+      for _index_0 = 1, #unassigned do
+        local group = unassigned[_index_0]
+        increments[group.index] = share
+      end
+      remaining = 0
       break
+    end
+    unassigned = next
+  end
+  if remaining > 1e-9 then
+    for _index_0 = 1, #groups do
+      local group = groups[_index_0]
+      if active[group] then
+        local _update_0 = group.index
+        increments[_update_0] = increments[_update_0] + (remaining / count)
+      end
     end
   end
   return increments
@@ -2464,59 +2562,15 @@ end
 ChantLine.justifyAddAt = function(self, ctxt, toJustify, increments)
   local notations = self.score.notations
   local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
-  local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
   local addAt = { }
-  local used = { }
   for k = 1, #toJustify do
-    local _continue_0 = false
-    repeat
-      local increment = increments[k] or 0
-      if increment <= 0 then
-        _continue_0 = true
-        break
-      end
+    local increment = increments[k] or 0
+    if increment > 0 then
       local point = toJustify[k]
-      local index
-      if point then
-        index = point.notationIndex
+      local anchor = self:justifyAnchor(point, lastIndex)
+      if anchor ~= nil then
+        addAt[anchor] = (addAt[anchor] or 0) + increment
       end
-      if point and index == nil then
-        index = js.arr_indexof(notations, point)
-      end
-      if index == nil or index < 0 then
-        _continue_0 = true
-        break
-      end
-      if index < self.notationsStartIndex or index >= lastIndex then
-        _continue_0 = true
-        break
-      end
-      local anchor = index
-      while anchor < lastIndex - 1 and notations[anchor] and notations[anchor].hasNoWidth do
-        anchor = anchor + 1
-      end
-      local gap = -1
-      local j = anchor
-      while j >= self.notationsStartIndex do
-        local previous = notations[j]
-        if previous and previous:hasLyrics() then
-          gap = j
-          break
-        end
-        j = j - 1
-      end
-      local room = cap - (used[gap] or 0)
-      if room <= 1e-9 then
-        _continue_0 = true
-        break
-      end
-      local amount = math.min(increment, room)
-      used[gap] = (used[gap] or 0) + amount
-      addAt[anchor] = (addAt[anchor] or 0) + amount
-      _continue_0 = true
-    until true
-    if not _continue_0 then
-      break
     end
   end
   return addAt

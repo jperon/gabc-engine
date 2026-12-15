@@ -517,11 +517,11 @@ ChantContext = oop.extend nil, {
     self.widowWidth = 0.15
     self.widowMaxCompression = 0.5
     -- Justification entre syllabes (voir docs/agents/linebreaking.md) : tous
-    -- les écarts entre deux syllabes, y compris à l'intérieur d'un mot, sont
-    -- élastiques, chaque écart étant plafonné par maxextraspace. Désactivé par
-    -- défaut : rendu d'exsurge amont à l'identique. À éviter en mode
-    -- « optimal », où ces points entreraient dans les démérrites et
-    -- changeraient les coupures.
+    -- les écarts entre deux syllabes, y compris à l'intérieur d'un mot, et
+    -- les espaces autour des barres sont élastiques ; l'espace est réparti
+    -- intégralement sur ces points. Désactivé par défaut : rendu d'exsurge
+    -- amont à l'identique. À éviter en mode « optimal », où ces points
+    -- entreraient dans les démérrites et changeraient les coupures.
     self.justifyBetweenSyllables = false
     -- Césure à l'intérieur d'une syllabe GABC (option opt-in, défaut false) :
     -- la partie coupée termine la ligne précédente sans note, suivie du tiret ;

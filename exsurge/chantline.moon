@@ -1785,110 +1785,146 @@ ChantLine.justifyMinimum = (self, ctxt, notation) ->
   return 0 unless info and info.intraWord and info.collapsible
   math.max 0, ctxt.hyphenThreshold * ctxt.hyphenWidth - info.gap
 
--- Répartition de l'espace à justifier, plafonnée par maxextraspace quand
--- justifyBetweenSyllables est actif : chaque écart reçoit au plus
--- staffInterval × maxextraspace, le reliquat reste au bord droit (ligne
--- étirée moins que la justification complète, jamais percée d'un blanc
--- géant). La part est répartie sur le plus grand nombre de points utilisables
--- plutôt que concentrée sur un seul. Sans l'option, l'appelant garde la
--- répartition uniforme d'exsurge.
+-- Répartition de l'espace à justifier (option justifyBetweenSyllables) :
+-- l'espace disponible est intégralement réparti sur les écarts entre
+-- syllabes (intra-mot compris) et autour des barres, sans plafond total qui
+-- laisserait la ligne non remplie (l'utilisateur préfère justifier). Chaque
+-- écart intra-mot reçoit au moins de quoi loger le tiret (justifyMinimum),
+-- sinon adjustConnectors reprendrait l'espace ; si le total ne suffit pas
+-- pour tous, les minima les plus élevés sont écartés au profit des autres
+-- points, et la part restante est égalisée (remplissage par paliers).
+-- Un même écart physique n'est compté qu'une fois ; les points nuls
+-- (sentinelle de custos) sont ignorés.
+ChantLine.justifyAnchor = (self, notation, lastIndex) ->
+  notations = self.score.notations
+  index = if notation then notation.notationIndex
+  index = js.arr_indexof notations, notation if notation and index == nil
+  return nil if index == nil or index < 0
+  return nil if index < self.notationsStartIndex or index >= lastIndex
+  anchor = index
+  while anchor < lastIndex - 1 and notations[anchor] and notations[anchor].hasNoWidth
+    anchor += 1
+  anchor
+
 ChantLine.distributeJustifySpace = (self, ctxt, toJustify, extraSpace) ->
   increments = {}
   n = #toJustify
-  return increments if n == 0
-  cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-  minimums = {}
-  active = {}
   for i = 1, n
-    minimums[i] = self\justifyMinimum ctxt, toJustify[i]
-    -- Un point dont le minimum dépasse le plafond ne peut pas être utilisé :
-    -- l'espace qu'il recevrait serait repris par adjustConnectors.
-    active[i] = minimums[i] <= cap
-    -- 0 explicite : un point écarté ne doit pas retomber sur l'incrément
-    -- uniforme d'exsurge dans justifyElements.
     increments[i] = 0
-  -- Retirer les points dont le minimum dépasse la part équitable : leur part
-  -- revient aux autres, donc à un plus grand nombre de points utiles.
-  while true
-    count = 0
-    for i = 1, n
-      count += 1 if active[i]
-    break if count == 0
-    share = extraSpace / count
-    dropped = false
-    for i = 1, n
-      if active[i] and share + 1e-9 < minimums[i]
-        active[i] = false
-        dropped = true
-    break unless dropped
+  return increments if n == 0 or extraSpace <= 0
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  groups = {}
+  byAnchor = {}
+  for i = 1, n
+    point = toJustify[i]
+    if point
+      anchor = self\justifyAnchor point, lastIndex
+      if anchor != nil
+        existing = byAnchor[anchor]
+        if existing
+          minimum = self\justifyMinimum ctxt, point
+          existing.minimum = math.max existing.minimum, minimum
+        else
+          group = {
+            index: i
+            anchor: anchor
+            minimum: self\justifyMinimum(ctxt, point)
+          }
+          groups[#groups + 1] = group
+          byAnchor[anchor] = group
+  return increments if #groups == 0
+  totalMinimum = 0
+  for group in *groups
+    totalMinimum += group.minimum
+  active = {}
+  for group in *groups
+    active[group] = true
+  if totalMinimum > extraSpace + 1e-9
+    -- Budget insuffisant pour tous les minima : retirer d'abord les plus
+    -- élevés, puis ceux qui dépasseraient à eux seuls la moitié du total.
+    sorted = {}
+    for group in *groups
+      sorted[#sorted + 1] = group
+    table.sort sorted, (a, b) -> a.minimum > b.minimum
+    sumMinimum = totalMinimum
+    for group in *sorted
+      if sumMinimum > extraSpace + 1e-9
+        active[group] = false
+        sumMinimum -= group.minimum
+  count = 0
+  for group in *groups
+    count += 1 if active[group]
+  if extraSpace > 0 and count > 1
+    for group in *groups
+      if active[group] and group.minimum > extraSpace / 2 + 1e-9
+        active[group] = false
+  count = 0
+  for group in *groups
+    count += 1 if active[group]
+  if count == 0
+    -- Aucun point ne satisfait les minima : garder le moins exigeant pour
+    -- justifier la ligne plutôt que de tout laisser au bord droit.
+    best = nil
+    for group in *groups
+      if best == nil or group.minimum < best.minimum
+        best = group
+    if best
+      active[best] = true
+      count = 1
+  return increments if count == 0
+  -- Égalisation sous contrainte de minimum : les points dont le minimum
+  -- dépasse la part courante sont fixés à leur minimum, le reste est partagé
+  -- à parts égales entre les autres.
   remaining = extraSpace
-  while true
-    count = 0
-    for i = 1, n
-      count += 1 if active[i]
-    break if count == 0
-    share = remaining / count
-    capped = 0
-    for i = 1, n
-      if active[i] and cap < share
-        increments[i] = cap
-        remaining -= cap
-        active[i] = false
-        capped += 1
-    if capped == 0
-      for i = 1, n
-        increments[i] = share if active[i]
+  unassigned = {}
+  for group in *groups
+    if active[group]
+      unassigned[#unassigned + 1] = group
+  while #unassigned > 0
+    share = remaining / #unassigned
+    fixed = false
+    next = {}
+    for group in *unassigned
+      if group.minimum > share + 1e-9
+        increments[group.index] = group.minimum
+        remaining -= group.minimum
+        fixed = true
+      else
+        next[#next + 1] = group
+    if not fixed
+      for group in *unassigned
+        increments[group.index] = share
+      remaining = 0
       break
+    unassigned = next
+  if remaining > 1e-9
+    -- Repli d'arrondi : répartir le reliquat sur les points actifs.
+    for group in *groups
+      increments[group.index] += remaining / count if active[group]
   increments
 
--- Écart qui porte chaque incrément plafonné : renvoie une table `index de
--- notation (0-based, comme `i` dans justifyElements)` -> incrément à ajouter
--- en ouvrant l'écart devant cette notation. Une notation de largeur nulle ne
+-- Écart qui porte chaque incrément : renvoie une table `index de notation
+-- (0-based, comme `i` dans justifyElements)` -> incrément à ajouter en
+-- ouvrant l'écart devant cette notation. Une notation de largeur nulle ne
 -- peut pas ouvrir d'écart : l'incrément est reporté sur la première notation
--- suivante qui a une largeur. Deux points qui retombent sur le même écart ne
--- le percent jamais : le total y est borné par le plafond, l'excédent restant
--- en blanc au bord droit (ligne moins remplie, jamais trouée).
+-- suivante qui a une largeur. Les incréments sont répartis une seule fois par
+-- écart (voir distributeJustifySpace).
 ChantLine.justifyAddAt = (self, ctxt, toJustify, increments) ->
   notations = self.score.notations
   lastIndex = self.notationsStartIndex + self.numNotationsOnLine
-  cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
   addAt = {}
-  -- Espace déjà donné à chaque écart (repéré par la dernière syllabe avant
-  -- lui) : un écart entre deux paroles peut couvrir plusieurs notations
-  -- (barre, astérisque, texte seul), et deux points y retombant ne doivent
-  -- pas le percer de deux incréments.
-  used = {}
   for k = 1, #toJustify
     increment = increments[k] or 0
-    continue if increment <= 0
-    point = toJustify[k]
-    index = if point then point.notationIndex
-    index = js.arr_indexof notations, point if point and index == nil
-    continue if index == nil or index < 0
-    continue if index < self.notationsStartIndex or index >= lastIndex
-    anchor = index
-    -- L'écart s'ouvre devant `notations[anchor + 1]` ; `notations[anchor]` est
-    -- la notation précédente, celle qui doit avoir une largeur.
-    while anchor < lastIndex - 1 and notations[anchor] and notations[anchor].hasNoWidth
-      anchor += 1
-    gap = -1
-    j = anchor
-    while j >= self.notationsStartIndex
-      previous = notations[j]
-      if previous and previous\hasLyrics!
-        gap = j
-        break
-      j -= 1
-    room = cap - (used[gap] or 0)
-    continue if room <= 1e-9
-    amount = math.min increment, room
-    used[gap] = (used[gap] or 0) + amount
-    addAt[anchor] = (addAt[anchor] or 0) + amount
+    if increment > 0
+      point = toJustify[k]
+      anchor = self\justifyAnchor point, lastIndex
+      if anchor != nil
+        addAt[anchor] = (addAt[anchor] or 0) + increment
   addAt
 
--- Application des incréments plafonnés (option justifyBetweenSyllables) :
--- chaque point reçoit au plus le plafond, au plus une fois par écart (voir
--- justifyAddAt). Sans point recevable, le blanc reste au bord droit.
+-- Application des incréments (option justifyBetweenSyllables) : chaque
+-- incrément est appliqué à l'écart qui l'ouvre (voir justifyAddAt). Sans
+-- point recevable, le blanc reste au bord droit.
 ChantLine.applyCappedJustifySpace = (self, ctxt, toJustify, increments) ->
   notations = self.score.notations
   lastIndex = self.notationsStartIndex + self.numNotationsOnLine
@@ -2068,12 +2104,13 @@ ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
   self.condensableSpaces = condensableSpaces
   offset = 0
   increment = extraSpace / #toJustify
-  -- Plafond par écart (option justifyBetweenSyllables) : sans l'option,
-  -- increments reste nil et la répartition uniforme d'exsurge est conservée.
+  -- Répartition sur tous les écarts (option justifyBetweenSyllables) : sans
+  -- l'option, increments reste nil et la répartition uniforme d'exsurge est
+  -- conservée.
   increments = if extraSpace > 0 and ctxt.justifyBetweenSyllables
     self\distributeJustifySpace ctxt, toJustify, extraSpace
-  -- Chemin plafonné : chaque incrément est appliqué une seule fois, à l'écart
-  -- qui l'ouvre, et jamais plus que le plafond par écart.
+  -- Chemin réparti : chaque incrément est appliqué une seule fois, à l'écart
+  -- qui l'ouvre (voir distributeJustifySpace).
   if increments
     self\applyCappedJustifySpace ctxt, toJustify, increments
     if extraSpaceBeforeCustos > 0

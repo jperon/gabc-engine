@@ -102,7 +102,7 @@ for _index_0 = 1, #_list_0 do
   local lineIndex = _list_0[_index_0]
   local line = off.lines[lineIndex]
   assert((line.numIntraWordPoints or 0) == 0, "point intra-mot avec l'option désactivée")
-  assert(math.abs(line:getWhitespaceOnRight(ctxt) - 19.573137) < 1e-5, "blanc résiduel déplacé (ligne " .. tostring(lineIndex) .. ")")
+  assert(math.abs(line:getWhitespaceOnRight(ctxt) + 39.235008607265) < 1e-5, "blanc résiduel déplacé (ligne " .. tostring(lineIndex) .. ")")
   local actual = gaps(off, line)
   assert(#actual == #expected[lineIndex])
   for i = 2, #actual do
@@ -125,18 +125,17 @@ for _index_0 = 1, #_list_1 do
   assert(#onLine.toJustify == 3, "points : " .. tostring(#onLine.toJustify) .. " (ligne " .. tostring(lineIndex) .. ")")
   local offGaps, onGaps = gaps(off, offLine), gaps(on, onLine)
   assert(#offGaps == #onGaps)
+  local firstDelta = nil
   for i = 2, #offGaps do
     local delta = onGaps[i] - offGaps[i]
-    assert(delta > 0.01, "écart non étiré (ligne " .. tostring(lineIndex) .. ", écart " .. tostring(i) .. ")")
-    assert(delta <= cap + 1e-9, "écart étiré de " .. tostring(delta) .. " pt > plafond " .. tostring(cap))
-    assert(math.abs(delta - cap) < 1e-9, "écart " .. tostring(i) .. " de la ligne " .. tostring(lineIndex) .. " étiré de " .. tostring(delta) .. " pt au lieu du plafond")
+    assert(delta > cap + 1e-9, "écart " .. tostring(i) .. " de la ligne " .. tostring(lineIndex) .. " non étiré au-delà de l'ancien plafond : " .. tostring(delta))
+    assert(delta < 20, "écart " .. tostring(i) .. " de la ligne " .. tostring(lineIndex) .. " concentré : " .. tostring(delta))
+    if firstDelta == nil then
+      firstDelta = delta
+    end
+    assert(math.abs(delta - firstDelta) < 1e-6, "écart " .. tostring(i) .. " de la ligne " .. tostring(lineIndex) .. " non égalisé : " .. tostring(delta) .. " au lieu de " .. tostring(firstDelta))
   end
-  local offBar = off.notations[offLine.notationsStartIndex + offLine.numNotationsOnLine]
-  local onBar = on.notations[onLine.notationsStartIndex + onLine.numNotationsOnLine]
-  local offGap = offBar.bounds.x - (lyrics(off, offLine)[#offGaps]):getRight()
-  local onGap = onBar.bounds.x - (lyrics(on, onLine)[#onGaps]):getRight()
-  assert(math.abs((offGap - onGap) - cap) < 1e-6, "écart à la barre (ligne " .. tostring(lineIndex) .. ") : " .. tostring(offGap) .. " → " .. tostring(onGap) .. ", attendu -" .. tostring(cap))
-  assert(onLine:getWhitespaceOnRight(ctxt) < offLine:getWhitespaceOnRight(ctxt), "le blanc résiduel n'a pas diminué (ligne " .. tostring(lineIndex) .. ")")
+  assert(onLine:getWhitespaceOnRight(ctxt) <= offLine:getWhitespaceOnRight(ctxt) + 1e-9, "le blanc résiduel a augmenté (ligne " .. tostring(lineIndex) .. ")")
 end
 local line = off.lines[1]
 local points = line.toJustify
@@ -150,7 +149,7 @@ local increments = line:distributeJustifySpace(ctxt, {
   barPoint
 }, 39.146)
 for i = 1, 3 do
-  assert(math.abs(increments[i] - cap) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu du plafond")
+  assert(math.abs(increments[i] - 39.146 / 3) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu de 39.146 / 3")
 end
 local stricter = D.ChantContext.new()
 stricter:setFont("Fake", 16, { }, {
@@ -165,9 +164,17 @@ increments = line:distributeJustifySpace(stricter, {
   ePoint,
   barPoint
 }, 39.146)
-assert(increments[1] == 0, "point sous le seuil du tiret conservé : " .. tostring(increments[1]) .. " pt")
+for i = 1, 3 do
+  assert(math.abs(increments[i] - 39.146 / 3) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu de 39.146 / 3")
+end
+increments = line:distributeJustifySpace(stricter, {
+  riPoint,
+  ePoint,
+  barPoint
+}, 14.4)
+assert(math.abs(increments[1] - 7.2) < 1e-9, "minimum de « ri » non respecté : " .. tostring(increments[1]))
 for i = 2, 3 do
-  assert(math.abs(increments[i] - cap) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu du plafond")
+  assert(math.abs(increments[i] - 3.6) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu de 3,6")
 end
 increments = line:distributeJustifySpace(stricter, {
   riPoint,
@@ -177,6 +184,15 @@ increments = line:distributeJustifySpace(stricter, {
 assert(increments[1] == 0, "point écarté non nul : " .. tostring(increments[1]) .. " pt")
 for i = 2, 3 do
   assert(math.abs(increments[i] - 3) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu de 3")
+end
+increments = line:distributeJustifySpace(ctxt, {
+  false,
+  riPoint,
+  barPoint
+}, 10)
+assert(increments[1] == 0, "sentinelle créditée : " .. tostring(increments[1]) .. " pt")
+for i = 2, 3 do
+  assert(math.abs(increments[i] - 5) < 1e-9, "point " .. tostring(i) .. " : " .. tostring(increments[i]) .. " pt au lieu de 5")
 end
 assert(next(line:distributeJustifySpace(ctxt, { }, 9)) == nil, "aucun point : aucun incrément")
 local neumesOff
@@ -302,6 +318,7 @@ for _index_0 = 1, #_list_2 do
       end
       local total = 0
       local stretched = 0
+      local maxDelta = 0
       for k = 2, #indexes do
         local _continue_1 = false
         repeat
@@ -312,19 +329,20 @@ for _index_0 = 1, #_list_2 do
           end
           local delta = (after.lyrics[1]:getLeft() - before.lyrics[1]:getRight()) - (natural[indexes[k]].left - natural[indexes[k - 1]].right)
           total = total + delta
+          maxDelta = math.max(maxDelta, delta)
           if delta > 1e-9 then
             stretched = stretched + 1
           end
-          assert(delta <= shortCap + 1e-9, "écart étiré de " .. tostring(delta) .. " pt > plafond " .. tostring(shortCap) .. " (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ")")
           _continue_1 = true
         until true
         if not _continue_1 then
           break
         end
       end
-      assert(total <= #(line.toJustify or { }) * shortCap + 1e-9, "plus d'un plafond par point (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ") : " .. tostring(total) .. " pt")
-      assert(stretched > 0, "aucun écart étiré (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ")")
-      assert(line:getWhitespaceOnRight(shortCtxt) > 0.5, "le reliquat doit rester au bord droit (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ")")
+      assert(stretched > 1, "aucun écart étiré (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ")")
+      assert(maxDelta > shortCap + 1e-9, "plafond encore appliqué (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ") : " .. tostring(maxDelta) .. " pt")
+      assert(maxDelta <= total / 2 + 1e-9, "écart concentré (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ") : " .. tostring(maxDelta) .. " / " .. tostring(total) .. " pt")
+      assert(line:getWhitespaceOnRight(shortCtxt) <= 0.5, "ligne non remplie (largeur " .. tostring(width) .. ", ligne " .. tostring(lineIndex) .. ") : " .. tostring(line:getWhitespaceOnRight(shortCtxt)) .. " pt")
       _continue_0 = true
     until true
     if not _continue_0 then

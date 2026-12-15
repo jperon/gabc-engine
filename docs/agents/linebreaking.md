@@ -50,7 +50,7 @@ ni avant un custos, un saut de ligne ou une autre barre, ni si la ligne
 suivante serait vide. `self.justify` garde la règle d'une coupure ordinaire
 (la ligne n'est pas la dernière) : rien n'est étiré au-delà.
 
-## Justification entre syllabes bornée
+## Justification entre syllabes
 
 `findNeumesToJustify` exclut par défaut les écarts intra-mot : dès que la
 syllabe précédente peut porter un tiret (`allowsConnector`), l'écart ne peut pas
@@ -68,33 +68,31 @@ l'identique) rend élastique **tout écart entre deux syllabes de mot**
   `adjustConnectors` qui décide ensuite, une fois l'espace réparti, s'il y a la
   place pour le tiret ; les directives, astérisques et rubriques ne sont pas
   des syllabes et gardent l'espacement historique ;
-- chaque écart reçoit au plus `staffInterval × maxextraspace`, **inter-mots
-  compris** : le plafond ne visait d'abord que les écarts intra-mot, si bien
-  qu'un écart inter-mots continuait d'absorber tout le résidu (mesuré en
-  lutrin : 116,7 pt pour un plafond de 12,3 pt). Le reliquat reste au bord
-  droit plutôt que de percer la ligne d'un blanc géant : la ligne est moins
-  remplie, jamais trouée. La répartition est un remplissage par paliers
-  (`distributeJustifySpace`) sur le plus grand nombre de points utilisables ;
-- l'application des incréments est refaite par `applyCappedJustifySpace`
-  (`justifyAddAt`) : chaque incrément est porté par l'écart qui l'ouvre, une
-  seule fois, et un écart qui couvre plusieurs notations (barre, astérisque,
-  texte seul) ne reçoit jamais plus du plafond. L'ancien report
-  (`incrementOffsetAtNextChance`) pouvait poser deux incréments dans le même
-  écart, et un décalage d'indice dans `increments` restituait, pour le dernier
-  point, la part uniforme non plafonnée (`extraSpace / #toJustify`) ;
-- un point intra-mot dont le minimum (`justifyMinimum` : de quoi loger le
-  tiret, c'est-à-dire `hyphenThreshold × hyphenWidth` moins l'écart courant) ne
-  tient pas dans le plafond, ou dépasse la part équitable, est écarté : sa part
-  va aux autres. Sans cela, l'espace donnée à un écart trop étroit serait
-  reprise par `adjustConnectors` et le blanc resterait au bord droit.
+- **tout** l'espace disponible est réparti (`distributeJustifySpace`) sur les
+  points utilisables (syllabes intra-mot et inter-mots, espaces autour des
+  barres) : pas de plafond total qui laisserait un reliquat au bord droit — une
+  ligne pleine est préférée à une ligne trouée ;
+- chaque point intra-mot reçoit au moins son minimum (`justifyMinimum` : de
+  quoi loger le tiret, `hyphenThreshold × hyphenWidth` moins l'écart courant),
+  sinon `adjustConnectors` reprendrait l'espace. Si le total ne couvre pas
+  tous les minima, les plus élevés sont écartés (et un minimum supérieur à la
+  moitié du total quand d'autres points existent), puis la part restante est
+  égalisée entre les points actifs ;
+- un même écart physique n'est compté qu'une fois et la sentinelle nulle de
+  custos (`false` dans `toJustify`) est ignorée. Les incréments sont appliqués
+  par `applyCappedJustifySpace` (`justifyAddAt`), une seule fois par écart
+  ouvrant, barre et astérisque compris : l'espace avant et après une barre
+  participe chacun de la part commune.
 
 L'option ne déplace **aucune coupure** en glouton : les décisions qui
 dépendent du nombre de points (`maxNumNotationsOnLine` et justification de la
 dernière ligne) comptent les seuls points inter-mots (`countInterWordPoints`).
-`test/justify_between_syllables_spec` vérifie que le nombre de systèmes, les
-fins de système et la largeur des neumes sont inchangés, que le rendu sans
-option est identique à celui d'avant l'option, et que sur une ligne courte
-aucun écart ne dépasse le plafond, le reliquat restant au bord droit.
+`test/justify_between_syllables_spec` et `test/justify_distribution_spec`
+vérifient que le nombre de systèmes, les fins de système et la largeur des
+neumes sont inchangés, que le rendu sans option est identique à celui d'avant
+l'option, que l'excédent est égalisé sur plusieurs points (barres comprises),
+que la ligne est remplie, et que `greedyStretchLimit` reste maître du refus
+d'étirement quand il est actif.
 
 À éviter en mode « optimal » : les points intra-mots entreraient dans les
 démérrites (`linebreaking.moon`, `getStretch`), donc dans le choix des
@@ -165,9 +163,9 @@ plafond : la coupure historique est conservée, mais la ligne n'est pas
 dernière dont `extraSpace / points` dépasse le plafond reste non justifiée
 (écarts naturels, blanc au bord droit) : ligne un peu moins remplie plutôt
 qu'étirée. Sans `justifyBetweenSyllables`, cela remplace l'étirement uniforme
-d'exsurge au-delà du plafond ; avec `justifyBetweenSyllables`, chaque écart
-était déjà plafonné mais la ligne était encore étirée jusqu'au plafond, elle
-reste désormais à ses écarts naturels.
+d'exsurge au-delà du plafond ; avec `justifyBetweenSyllables`, la répartition
+sur tous les points n'a plus de plafond total, mais la décision de coupe
+refuse toujours une ligne dont l'étirement moyen dépasse `maxextraspace`.
 
 Le plafond et le repli sont calculés par `ChantLine.stretchExceedsLimit`
 (`exsurge/chantline.moon`) ; l'état du repli (`maxNumNotationsOnLine`,
