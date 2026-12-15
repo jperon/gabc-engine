@@ -1638,15 +1638,17 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
       overIndex = i
   excess = maxRight - self.staffRight
   return if excess <= 0.0001
-  -- Écart maximal retirable à chaque position, de droite à gauche.
-  takes = {}
-  wanted = excess
+  -- Écart maximal retirable à chaque position, de droite à gauche. La prise
+  -- est ensuite répartie au prorata (voir plus bas) et non consommée par les
+  -- seules espaces de droite.
+  limits = {}
+  sumLimits = 0
   k = overIndex
   -- Marge encore disponible entre les deux paroles encadrantes : les prises
   -- d'espace dans les notations sans parole (barre, texte) décalent aussi la
   -- parole suivante, et ne doivent pas manger l'écart garanti entre deux mots.
   guard = nil
-  while k > firstIndex and wanted > 0.0001
+  while k > firstIndex
     gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
     -- Ne pas retirer les minima typographiques : réserve d'unisson
     -- (frontière implicite entre deux notes de même hauteur, même métrique
@@ -1681,16 +1683,20 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
         gap = math.min gap, math.max(0, clearance)
         guard = { prevIndex: j, remaining: math.max(0, clearance) }
     gap = math.min gap, guard.remaining if guard
-    take = math.min wanted, gap
-    takes[k] = take
-    guard.remaining -= take if guard
-    wanted -= take
+    limits[k] = gap
+    sumLimits += gap
+    guard.remaining -= gap if guard
     k -= 1
-  total = excess - wanted
-  return if total <= 0.0001
+  return if sumLimits <= 0.0001
+  -- Répartition au prorata des écarts retirables : la correction reste
+  -- répartie sur toute la ligne au lieu d'être absorbée par les dernières
+  -- espaces (une frontière de mot ne tombe pas au plancher pendant que ses
+  -- voisines gardent 3 à 7 fois plus).
+  total = math.min excess, sumLimits
+  factor = total / sumLimits
   shift = 0
   for i = firstIndex + 1, overIndex
-    shift += takes[i] or 0
+    shift += (limits[i] or 0) * factor
     notations[i].bounds.x -= shift
   for i = overIndex + 1, lastIndex
     notations[i].bounds.x -= total
