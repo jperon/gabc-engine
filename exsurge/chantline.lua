@@ -174,6 +174,21 @@ isExplicitBreak = function(source, allowBreak)
   local before = #source - #space
   return not (before > 0 and source:sub(before, before) == "!")
 end
+local isImplicitUnisonBetween
+isImplicitUnisonBetween = function(prev, next)
+  if not (prev and next) then
+    return false
+  end
+  local lastNote = prev.notes and prev.notes[#prev.notes]
+  local firstNote = next.notes and next.notes[1]
+  if not (lastNote and firstNote) then
+    return false
+  end
+  if not (lastNote.staffPosition == firstNote.staffPosition) then
+    return false
+  end
+  return not isExplicitBreak(lastNote.sourceGabc or "", prev.allowLineBreakBeforeNext ~= false)
+end
 local noteCounts
 noteCounts = function(score)
   if not (score.noteCounts) then
@@ -3049,7 +3064,11 @@ ChantLine.justifyElements = function(self, ctxt, doJustify, condensableSpaces)
       end
       if multiplier ~= 0 then
         if nextToJustify and nextToJustify.notation == curr then
-          offset = offset + (multiplier * nextToJustify.condensable)
+          local reduce = -multiplier * nextToJustify.condensable
+          if nextToJustify.minimum then
+            reduce = math.min(reduce, math.max(0, nextToJustify.total - nextToJustify.minimum))
+          end
+          offset = offset - reduce
           nextToJustify = toJustify[toJustifyIndex]
           toJustifyIndex = toJustifyIndex + 1
         end
@@ -3733,6 +3752,9 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
   end
   if startsWithClefChange then
     space.condensable = 0
+  end
+  if isImplicitUnisonBetween(prev, curr) then
+    space.minimum = ctxt.intraNeumeSpacing
   end
   local currRight
   currRight = function()
