@@ -1648,6 +1648,10 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
   guard = nil
   while k > firstIndex and wanted > 0.0001
     gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
+    -- La réserve d'unisson (frontière implicite entre deux notes de même
+    -- hauteur) n'est pas retirable : même métrique que la distropha.
+    if isImplicitUnisonBetween notations[k - 1], notations[k]
+      gap = math.max 0, gap - ctxt.intraNeumeSpacing
     guard = nil if guard and k <= guard.prevIndex
     -- Ne jamais manger l'espace minimal entre une parole et la précédente :
     -- retirer ce gap décale la parole d'autant vers la gauche.

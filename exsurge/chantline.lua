@@ -2273,6 +2273,9 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
   local guard = nil
   while k > firstIndex and wanted > 0.0001 do
     local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
+    if isImplicitUnisonBetween(notations[k - 1], notations[k]) then
+      gap = math.max(0, gap - ctxt.intraNeumeSpacing)
+    end
     if guard and k <= guard.prevIndex then
       guard = nil
     end
