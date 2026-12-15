@@ -1,9 +1,12 @@
 local E = require("exsurge.init")
 local D = require("exsurge.drawing")
 local layout
-layout = function(content, width)
+layout = function(content, width, opts)
   if width == nil then
     width = 400
+  end
+  if opts == nil then
+    opts = { }
   end
   local ctxt = D.ChantContext.new()
   ctxt:setFont("Fake", 16, { }, {
@@ -13,6 +16,9 @@ layout = function(content, width)
   ctxt.unbreakableSyllableNotes = 0
   ctxt.unbreakableInitialNotes = 0
   ctxt.unbreakableFinalNotes = 0
+  for key, value in pairs(opts) do
+    ctxt[key] = value
+  end
   local source = "name: T;\n%%\n(c4) " .. tostring(content) .. " (::)\n"
   local mappings = E.createMappingsFromSource(ctxt, source)
   local score = E.ChantScore.new(ctxt, mappings, false)
@@ -198,24 +204,70 @@ local joint = gapsOf("h!h")
 assert(#joint.gaps == 1 and approx(joint.gaps[1], 0), "h!h : joint " .. tostring(joint.gaps[1]) .. " au lieu de 0")
 local quilisma = gapsOf("hhw")
 assert(#quilisma.gaps == 1 and approx(quilisma.gaps[1], intra), "hhw : unisson " .. tostring(quilisma.gaps[1]) .. " au lieu de " .. tostring(intra))
-local unisonGapsOf
-unisonGapsOf = function(syllable)
-  m = gapsOf(syllable)
+local notesPerLine
+notesPerLine = function(score)
   local out = { }
-  for i = 1, #m.gaps do
-    if m.ns[i].staffPosition == m.ns[i + 1].staffPosition then
-      out[#out + 1] = m.gaps[i]
+  local _list_3 = score.lines
+  for _index_0 = 1, #_list_3 do
+    local line = _list_3[_index_0]
+    local ns = { }
+    for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
+      local _continue_0 = false
+      repeat
+        local notation = score.notations[idx + 1]
+        if not (notation and notation.isNeume) then
+          _continue_0 = true
+          break
+        end
+        local _list_4 = notation.notes
+        for _index_1 = 1, #_list_4 do
+          local note = _list_4[_index_1]
+          ns[#ns + 1] = {
+            staffPosition = note.staffPosition,
+            x = notation.bounds.x + note.bounds.x,
+            right = notation.bounds.x + note.bounds:right()
+          }
+        end
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+    out[#out + 1] = ns
+  end
+  return out
+end
+local unisonGapsIn
+unisonGapsIn = function(score)
+  local out = { }
+  local _list_3 = notesPerLine(score)
+  for _index_0 = 1, #_list_3 do
+    local ns = _list_3[_index_0]
+    for i = 1, #ns - 1 do
+      if ns[i].staffPosition == ns[i + 1].staffPosition then
+        out[#out + 1] = ns[i + 1].x - ns[i].right
+      end
     end
   end
   return out
 end
 local checkUnisons
-checkUnisons = function(label, syllable, count)
-  gaps = unisonGapsOf(syllable)
+checkUnisons = function(label, syllable, count, width, opts)
+  if width == nil then
+    width = 400
+  end
+  if opts == nil then
+    opts = { }
+  end
+  local score
+  ctxt, score = layout("a(" .. tostring(syllable) .. ")", width, opts)
+  gaps = unisonGapsIn(score)
   assert(#gaps == count, tostring(label) .. " : " .. tostring(#gaps) .. " unissons, " .. tostring(count) .. " attendus")
   for _index_0 = 1, #gaps do
     local gap = gaps[_index_0]
-    assert(approx(gap, intra), tostring(label) .. " : unisson " .. tostring(gap) .. " au lieu de " .. tostring(intra) .. " (espace doublé ou manquant)")
+    assert(gap > 0, tostring(label) .. " : unisson " .. tostring(gap) .. " non strictement positif")
+    assert(approx(gap, ctxt.intraNeumeSpacing), tostring(label) .. " : unisson " .. tostring(gap) .. " au lieu de " .. tostring(ctxt.intraNeumeSpacing) .. " (espace doublé ou manquant)")
   end
 end
 checkUnisons("ixjjvIG'", "ixjjvIG'", 1)
@@ -245,4 +297,42 @@ builder:noteAt(first, D.GlyphCode.PunctumQuadratum)
 builder:noteAt(second, D.GlyphCode.PunctumQuadratum)
 local chainGap = second.bounds.x - (first.bounds.x + first.bounds.width)
 assert(approx(chainGap, ctxt.intraNeumeSpacing), "chaîne noteAt d'unisson : " .. tostring(chainGap) .. " au lieu de " .. tostring(ctxt.intraNeumeSpacing))
+local compressed
+compressed = function(syllable, width)
+  if width == nil then
+    width = 116
+  end
+  return layout("a(" .. tostring(syllable) .. ")", width, {
+    condensingTolerance = 1
+  })
+end
+local checkCompressed
+checkCompressed = function(label, syllable, count)
+  local score
+  ctxt, score = compressed(syllable)
+  gaps = unisonGapsIn(score)
+  assert(#gaps == count, tostring(label) .. " : " .. tostring(#gaps) .. " unissons, " .. tostring(count) .. " attendus")
+  for _index_0 = 1, #gaps do
+    local gap = gaps[_index_0]
+    assert(gap > 0, tostring(label) .. " : unisson " .. tostring(gap) .. " non strictement positif")
+    assert(approx(gap, ctxt.intraNeumeSpacing), tostring(label) .. " : unisson " .. tostring(gap) .. " au lieu de " .. tostring(ctxt.intraNeumeSpacing))
+  end
+end
+checkCompressed("ixjjvIG' compressé", "ixjjvIG'", 1)
+checkCompressed("Béniamin compressé", "jjjkvJ'IGh_g/h!iw!jvIHijhhg.", 3)
+checkCompressed("Congregáte compressé", "hf/hhf//hhf//hhjvIH.!f!hhjvIH'/!ihh'hf", 6)
+checkCompressed("Dómini compressé", "f_[oh:h]g_[oh:h]d_[oh:h]fv.efd.!fg!hvhg", 1)
+checkCompressed("hhg compressé", "hhg", 1)
+checkCompressed("ghhg compressé", "ghhg", 1)
+checkCompressed("hh compressé", "hh", 1)
+checkCompressed("hhh compressé", "hhh", 2)
+local jointCtxt, jointScore = compressed("h!h")
+local jointNs = notesOf(jointScore)
+assert(approx(jointNs[2].x - jointNs[1].right, 0), "h!h compressé : joint " .. tostring(jointNs[2].x - jointNs[1].right) .. " au lieu de 0")
+local clivisCtxt, clivisScore = compressed("hg")
+local clivisNs = notesOf(clivisScore)
+assert(approx(clivisNs[2].x - clivisNs[1].right, 0), "hg compressé : clivis " .. tostring(clivisNs[2].x - clivisNs[1].right) .. " au lieu de 0")
+local _, pesScore = compressed("gh")
+local pesNs = notesOf(pesScore)
+assert(pesNs[2].x < pesNs[1].right, "gh compressé : recouvrement du PodatusUpper perdu")
 return print("joint_spacing_spec: ok")
