@@ -2902,8 +2902,14 @@ NeumeBuilder = oop.extend(nil, {
         self.currNoteIndex = self.currNoteIndex - 1
       end
       neume.keepWithNext = true
-      if self.notes[self.currNoteIndex + 2].shape == NoteShape.Quilisma then
-        neume.trailingSpace = 0
+      local nextNote = self.notes[self.currNoteIndex + 2]
+      local lastNote = neume.notes[#neume.notes]
+      if nextNote.shape == NoteShape.Quilisma then
+        if lastNote and nextNote.staffPosition == lastNote.staffPosition then
+          neume.trailingSpace = TrailingSpaceMultiple(1)
+        else
+          neume.trailingSpace = 0
+        end
       else
         neume.trailingSpace = TrailingSpaceMultiple(1)
         neume.allowLineBreakBeforeNext = true
@@ -3494,8 +3500,14 @@ createFusedNeumes = function(ctxt, notes, finalTrailingSpace, autoFused)
       current.allowLineBreakBeforeNext = false
     elseif js.is_callable(current.trailingSpace) and type(current.trailingSpace) == "table" and current.trailingSpace.isDefault then
       current.keepWithNext = true
-      if neumes[n + 1].notes[1].shape == NoteShape.Quilisma then
-        current.trailingSpace = 0
+      local nextNote = neumes[n + 1].notes[1]
+      local lastNote = current.notes[#current.notes]
+      if nextNote.shape == NoteShape.Quilisma then
+        if lastNote and nextNote.staffPosition == lastNote.staffPosition then
+          current.trailingSpace = TrailingSpaceMultiple(1)
+        else
+          current.trailingSpace = 0
+        end
       else
         current.trailingSpace = TrailingSpaceMultiple(1)
         current.allowLineBreakBeforeNext = true
