@@ -151,7 +151,7 @@ line_extents = (score) ->
 --   unisonBreakBehavior  « breakable » rétablit l'ancien comportement (couper
 --                   entre deux notes de même hauteur) ; défaut : insécable
 --   unbreakableSyllableNotes / unbreakableInitialNotes / unbreakableFinalNotes
---                   seuils de \gresetunbreakablesyllablenotes (défauts 10/4/4)
+--                   seuils de \gresetunbreakablesyllablenotes (défauts 6/4/4)
 --   useDropCap, width, relayoutWidths et les réglages de contexte du corpus
 --   annotation      texte (ou liste de deux textes) au-dessus de la lettrine
 --   mode            mode à écrire au-dessus de la lettrine si annotation est absent

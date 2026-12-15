@@ -178,3 +178,18 @@ par `exsurge/init.moon` (`greedyStretchLimit`) et `gabc_engine.moon`
 `test/svg_spec` la désactive pour rester fidèle à exsurge amont ;
 `test/greedy_stretch_spec` couvre le repli devant un candidat interdit
 (unisson), le cas non justifié et l'invariance des systèmes ordinaires.
+
+## Insécabilité des syllabes mélismatiques
+
+`unbreakableSyllableNotes`, `unbreakableInitialNotes` et `unbreakableFinalNotes`
+(`exsurge/drawing.moon`, défauts 6, 4 et 4) appliquent
+`\gresetunbreakablesyllablenotes` dans `isUnbreakableBefore`
+(`exsurge/chantline.moon`) : une syllabe de moins de 6 notes reste entière, et
+au-delà, ses 4 premières et 4 dernières notes ne se coupent pas du reste ; les
+exclusions (clé suivante, barre précédente, début d'une syllabe suivante)
+restent celles du port. Le seuil mélismatique était à 10 dans le port initial ;
+abaissé à 6, il permet de couper dans un long mélisme (par exemple
+`exspéctant`) en gardant le mot entier, conformément au GR 1961 et au LU,
+sans changer les seuils de bord. Les options de rendu
+`unbreakableSyllableNotes`, `unbreakableInitialNotes` et
+`unbreakableFinalNotes` de `gabc_engine` les surchargent si besoin.

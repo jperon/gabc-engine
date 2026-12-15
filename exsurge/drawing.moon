@@ -541,7 +541,7 @@ ChantContext = oop.extend nil, {
     -- rendeurs SVG le suppriment) ; l'option le remplace par une abscisse.
     self.explicitSpanSpaces = false
     self.unisonBreakBehavior = "unbreakable"
-    self.unbreakableSyllableNotes = 10
+    self.unbreakableSyllableNotes = 6
     self.unbreakableInitialNotes = 4
     self.unbreakableFinalNotes = 4
     self.finalHyphenDemerits = 0
