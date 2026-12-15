@@ -84,6 +84,25 @@ hasLyricPrefix = (ctxt, lyric) ->
         return true if prop[1] == "font-family" and prop[2] == pair[2]
   false
 
+-- Premier span d'un signe de verset (℣. / ℟.), ou nil. Le signe est reconnu
+-- au caractère (littéral GABC) ou, quand le parseur l'a réduit à « V. »/« R. »,
+-- à sa police de caractère spécial. Sert au recul du signe sous la barre.
+verseSignSpan = (ctxt, lyric) ->
+  spans = lyric.spans
+  return nil unless spans and #spans > 0
+  span = spans[1]
+  text = span.text
+  return nil unless text and text != ""
+  first = js.charat16 text, 0
+  return span if first == "℣" or first == "℟"
+  return nil unless first == "V" or first == "R"
+  props = span\mergedProperties!
+  for pair in *ctxt.specialCharProperties
+    if pair[1] == "font-family"
+      for prop in *props
+        return span if prop[1] == "font-family" and prop[2] == pair[2]
+  nil
+
 -- ChantLine.ts:78
 isClefLineBreak = (notations, index) ->
   js.truthy(notations[index + 1].isClef) and not notations[index + 1]\hasLyrics! and
@@ -1185,6 +1204,7 @@ ChantLine = oop.extend ChantLayoutElement, {
     self\alignHiddenAccidentals!
     self\centerDividers ctxt
     self\keepWithinStaffRight ctxt
+    self\retreatVerseSigns ctxt
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
       lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       self.staffRight = lastNotation.bounds\right! if lastNotation
@@ -1527,6 +1547,61 @@ ChantLine.centerDividers = (self, ctxt) ->
 -- rester posée au-delà du bord. On reprend ici l'excédent aux écarts entre
 -- notations, en commençant par le plus proche de la fin (celui de la barre),
 -- et chaque écart retiré décale tout ce qui le suit.
+-- Recul du signe de verset (℣. / ℟.) vers la barre ou la clé qui le précède
+-- (GR 1961 : le signe est collé à la barre). Le signe est dans la ligne des
+-- paroles, sous la portée : il peut passer sous la barre ou la clé sans les
+-- masquer. Le recul est borné par la largeur du signe (dimension
+-- versesignretreat, en fraction) et par l'écart disponible avec la parole
+-- précédente de la même ligne ; en début de ligne (pas de parole précédente)
+-- ou sans élément structurel avant, aucun recul.
+ChantLine.retreatVerseSigns = (self, ctxt) ->
+  rate = ctxt.dimensions and ctxt.dimensions.versesignretreat or 0
+  return unless rate > 0
+  notations = self.score.notations
+  for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1
+    curr = notations[i + 1]
+    continue unless curr and curr\hasLyrics!
+    for j = 1, #curr.lyrics
+      lyric = curr.lyrics[j]
+      continue unless lyric
+      span = verseSignSpan ctxt, lyric
+      continue unless span
+      -- Une passe précédente a pu poser un recul : on repart du nominal.
+      previous = span.verseSignRetreat or 0
+      base = (span.xOffset or 0) - previous
+      span.xOffset = if base != 0 then base else nil
+      span.verseSignRetreat = nil
+      -- Parole précédente de la même rangée de paroles.
+      prev = nil
+      k = i - 1
+      while k >= self.notationsStartIndex
+        n = notations[k + 1]
+        if n\hasLyrics!
+          prev = n.lyrics[j]
+          break
+        k -= 1
+      continue unless prev
+      -- Élément structurel (barre ou clé) entre cette parole et le signe.
+      structural = false
+      k = i - 1
+      while k >= self.notationsStartIndex
+        n = notations[k + 1]
+        break if n\hasLyrics!
+        if n.isDivider or n.isClef
+          structural = true
+          break
+        k -= 1
+      continue unless structural
+      left = lyric.notation.bounds.x + lyric.bounds.x
+      floor = prev\getRight! + lyricWordGap ctxt
+      available = math.min left - floor, left - self.staffLeft
+      continue unless available > 0.0001
+      width = lyric\measureSubstring ctxt, js.length16(span.text), false, true
+      retreat = math.min available, width * rate
+      continue unless retreat > 0.0001
+      span.xOffset = (span.xOffset or 0) - retreat
+      span.verseSignRetreat = retreat
+
 ChantLine.keepWithinStaffRight = (self, ctxt) ->
   return if self.staffRight == math.huge
   notations = self.score.notations

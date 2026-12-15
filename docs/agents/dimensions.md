@@ -61,6 +61,7 @@ lignes de la portée), comme les dimensions « scalable » de Gregorio.
 | — | `ledgerlineoverhang` | débord des lignes supplémentaires | 1.0157 | interligne |
 | — | `custosledgerlineoverhang` | débord des lignes supplémentaires du custos | 0.6347 | interligne |
 | — | `condensingtolerance` | `condensingTolerance` | 0.3 | × |
+| — | `versesignretreat` | recul du signe de verset (fraction de sa largeur) | 0.75 | × |
 
 Les défauts du moteur ne sont pas toujours ceux de `gsp-default.tex` (par
 exemple `spaceabovelines` vaut ici 2 interlignes, contre 0 cm chez Gregorio) :

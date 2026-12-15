@@ -146,6 +146,14 @@ defs = {
     kind: "ratio"
     description: "part compressible d'un espace de justification"
   }
+  -- Pas de nom Gregorio : recul du signe de verset (℣., ℟.) vers la barre
+  -- ou la clé précédente, en fraction de la largeur du signe. 0 = aucun recul.
+  versesignretreat: {
+    gregorio: nil
+    default: 0.75
+    kind: "ratio"
+    description: "recul du signe de verset (℣., ℟.) sous la barre précédente, en fraction de sa largeur"
+  }
   -- bar@... : espaces autour des barres, en interlignes de portée du moteur.
   -- Valeurs de gregoriotex-gsp-default.tex (base du skip, en cm) ; la
   -- sélection par type de barre est dans exsurge/signs.moon.

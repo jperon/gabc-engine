@@ -99,6 +99,39 @@ hasLyricPrefix = function(ctxt, lyric)
   end
   return false
 end
+local verseSignSpan
+verseSignSpan = function(ctxt, lyric)
+  local spans = lyric.spans
+  if not (spans and #spans > 0) then
+    return nil
+  end
+  local span = spans[1]
+  local text = span.text
+  if not (text and text ~= "") then
+    return nil
+  end
+  local first = js.charat16(text, 0)
+  if first == "℣" or first == "℟" then
+    return span
+  end
+  if not (first == "V" or first == "R") then
+    return nil
+  end
+  local props = span:mergedProperties()
+  local _list_0 = ctxt.specialCharProperties
+  for _index_0 = 1, #_list_0 do
+    local pair = _list_0[_index_0]
+    if pair[1] == "font-family" then
+      for _index_1 = 1, #props do
+        local prop = props[_index_1]
+        if prop[1] == "font-family" and prop[2] == pair[2] then
+          return span
+        end
+      end
+    end
+  end
+  return nil
+end
 local isClefLineBreak
 isClefLineBreak = function(notations, index)
   return js.truthy(notations[index + 1].isClef) and not notations[index + 1]:hasLyrics() and index + 1 < #notations - 1 and isClass(notations[index + 2], ChantLineBreak) and not notations[index + 2]:hasLyrics()
@@ -1629,6 +1662,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     self:alignHiddenAccidentals()
     self:centerDividers(ctxt)
     self:keepWithinStaffRight(ctxt)
+    self:retreatVerseSigns(ctxt)
     if width > 0 and isLastLine and self.score.extendLastSystemStaffLines ~= true then
       local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
       if lastNotation then
@@ -2087,6 +2121,100 @@ ChantLine.centerDividers = function(self, ctxt)
           end
         end
       end
+    end
+  end
+end
+ChantLine.retreatVerseSigns = function(self, ctxt)
+  local rate = ctxt.dimensions and ctxt.dimensions.versesignretreat or 0
+  if not (rate > 0) then
+    return 
+  end
+  local notations = self.score.notations
+  for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1 do
+    local _continue_0 = false
+    repeat
+      local curr = notations[i + 1]
+      if not (curr and curr:hasLyrics()) then
+        _continue_0 = true
+        break
+      end
+      for j = 1, #curr.lyrics do
+        local _continue_1 = false
+        repeat
+          local lyric = curr.lyrics[j]
+          if not (lyric) then
+            _continue_1 = true
+            break
+          end
+          local span = verseSignSpan(ctxt, lyric)
+          if not (span) then
+            _continue_1 = true
+            break
+          end
+          local previous = span.verseSignRetreat or 0
+          local base = (span.xOffset or 0) - previous
+          if base ~= 0 then
+            span.xOffset = base
+          else
+            span.xOffset = nil
+          end
+          span.verseSignRetreat = nil
+          local prev = nil
+          local k = i - 1
+          while k >= self.notationsStartIndex do
+            local n = notations[k + 1]
+            if n:hasLyrics() then
+              prev = n.lyrics[j]
+              break
+            end
+            k = k - 1
+          end
+          if not (prev) then
+            _continue_1 = true
+            break
+          end
+          local structural = false
+          k = i - 1
+          while k >= self.notationsStartIndex do
+            local n = notations[k + 1]
+            if n:hasLyrics() then
+              break
+            end
+            if n.isDivider or n.isClef then
+              structural = true
+              break
+            end
+            k = k - 1
+          end
+          if not (structural) then
+            _continue_1 = true
+            break
+          end
+          local left = lyric.notation.bounds.x + lyric.bounds.x
+          local floor = prev:getRight() + lyricWordGap(ctxt)
+          local available = math.min(left - floor, left - self.staffLeft)
+          if not (available > 0.0001) then
+            _continue_1 = true
+            break
+          end
+          local width = lyric:measureSubstring(ctxt, js.length16(span.text), false, true)
+          local retreat = math.min(available, width * rate)
+          if not (retreat > 0.0001) then
+            _continue_1 = true
+            break
+          end
+          span.xOffset = (span.xOffset or 0) - retreat
+          span.verseSignRetreat = retreat
+          _continue_1 = true
+        until true
+        if not _continue_1 then
+          break
+        end
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
     end
   end
 end

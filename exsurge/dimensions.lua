@@ -108,6 +108,12 @@ local defs = {
     kind = "ratio",
     description = "part compressible d'un espace de justification"
   },
+  versesignretreat = {
+    gregorio = nil,
+    default = 0.75,
+    kind = "ratio",
+    description = "recul du signe de verset (℣., ℟.) sous la barre précédente, en fraction de sa largeur"
+  },
   ["bar@virgula"] = {
     gregorio = "bar@virgula",
     default = tex.texLengthToStaffIntervals("0.1823cm"),
