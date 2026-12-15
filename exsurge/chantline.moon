@@ -141,6 +141,18 @@ isExplicitBreak = (source, allowBreak) ->
   before = #source - #space
   not (before > 0 and source\sub(before, before) == "!")
 
+-- Frontière implicite (sans espace écrit) entre deux notes de même hauteur :
+-- c'est la réserve d'unisson de la distropha. Étant à l'intérieur d'un neume,
+-- celle-ci échappe à la justification ; à une frontière de notations, elle
+-- doit donc survivre à la compression de ligne.
+isImplicitUnisonBetween = (prev, next) ->
+  return false unless prev and next
+  lastNote = prev.notes and prev.notes[#prev.notes]
+  firstNote = next.notes and next.notes[1]
+  return false unless lastNote and firstNote
+  return false unless lastNote.staffPosition == firstNote.staffPosition
+  not isExplicitBreak(lastNote.sourceGabc or "", prev.allowLineBreakBeforeNext != false)
+
 -- Comptes de notes par syllabe (les groupes entre parenthèses du GABC) :
 -- notesInSyllable[k] = total de la syllabe de la notation k,
 -- notesBeforeInSyllable[k] = notes avant k dans cette syllabe,
@@ -2228,7 +2240,12 @@ ChantLine.justifyElements = (self, ctxt, doJustify, condensableSpaces) ->
       continue
     if multiplier != 0
       if nextToJustify and nextToJustify.notation == curr
-        offset += multiplier * nextToJustify.condensable
+        reduce = -multiplier * nextToJustify.condensable
+        -- Ne jamais manger la réserve d'unisson (frontière implicite de notes
+        -- de même hauteur) : c'est le minimum de la distropha.
+        if nextToJustify.minimum
+          reduce = math.min reduce, math.max(0, nextToJustify.total - nextToJustify.minimum)
+        offset -= reduce
         nextToJustify = toJustify[toJustifyIndex]
         toJustifyIndex += 1
     elseif nextToJustify == curr
@@ -2610,6 +2627,10 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
       curr.bounds.x += shift
       space.total += shift
   space.condensable = 0 if startsWithClefChange
+  -- La réserve d'unisson n'est pas compressible : même métrique que la
+  -- distropha, qui est à l'intérieur d'un neume donc hors justification.
+  if isImplicitUnisonBetween prev, curr
+    space.minimum = ctxt.intraNeumeSpacing
   currRight = -> self\notationRight curr
   clearShift = ->
     shift = 0

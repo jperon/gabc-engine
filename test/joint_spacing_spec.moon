@@ -17,13 +17,15 @@
 E = require "exsurge.init"
 D = require "exsurge.drawing"
 
-layout = (content, width = 400) ->
+layout = (content, width = 400, opts = {}) ->
   ctxt = D.ChantContext.new!
   ctxt\setFont "Fake", 16, {}, { Regular: E.fakeFont }
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   ctxt.unbreakableSyllableNotes = 0
   ctxt.unbreakableInitialNotes = 0
   ctxt.unbreakableFinalNotes = 0
+  for key, value in pairs opts
+    ctxt[key] = value
   source = "name: T;\n%%\n(c4) #{content} (::)\n"
   mappings = E.createMappingsFromSource ctxt, source
   score = E.ChantScore.new ctxt, mappings, false
@@ -161,20 +163,40 @@ assert #quilisma.gaps == 1 and approx(quilisma.gaps[1], intra),
 
 -- 7. Cas du livre : toute suite de notes consécutives de même hauteur reçoit
 -- la réserve, sans doubler un espace déjà posé (advanceBy, séparateur).
-unisonGapsOf = (syllable) ->
-  m = gapsOf syllable
+-- Les notes sont prises ligne par ligne (les coordonnées absolues de deux
+-- lignes différentes ne se comparent pas).
+notesPerLine = (score) ->
   out = {}
-  for i = 1, #m.gaps
-    if m.ns[i].staffPosition == m.ns[i + 1].staffPosition
-      out[#out + 1] = m.gaps[i]
+  for line in *score.lines
+    ns = {}
+    for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1
+      notation = score.notations[idx + 1]
+      continue unless notation and notation.isNeume
+      for note in *notation.notes
+        ns[#ns + 1] = {
+          staffPosition: note.staffPosition
+          x: notation.bounds.x + note.bounds.x
+          right: notation.bounds.x + note.bounds\right!
+        }
+    out[#out + 1] = ns
   out
 
-checkUnisons = (label, syllable, count) ->
-  gaps = unisonGapsOf syllable
+unisonGapsIn = (score) ->
+  out = {}
+  for ns in *notesPerLine score
+    for i = 1, #ns - 1
+      if ns[i].staffPosition == ns[i + 1].staffPosition
+        out[#out + 1] = ns[i + 1].x - ns[i].right
+  out
+
+checkUnisons = (label, syllable, count, width = 400, opts = {}) ->
+  ctxt, score = layout "a(#{syllable})", width, opts
+  gaps = unisonGapsIn score
   assert #gaps == count, "#{label} : #{#gaps} unissons, #{count} attendus"
   for gap in *gaps
-    assert approx(gap, intra),
-      "#{label} : unisson #{gap} au lieu de #{intra} (espace doublé ou manquant)"
+    assert gap > 0, "#{label} : unisson #{gap} non strictement positif"
+    assert approx(gap, ctxt.intraNeumeSpacing),
+      "#{label} : unisson #{gap} au lieu de #{ctxt.intraNeumeSpacing} (espace doublé ou manquant)"
 
 -- 224-29, « li » de noli : j puis jv (virga) à l'unisson.
 checkUnisons "ixjjvIG'", "ixjjvIG'", 1
@@ -209,5 +231,50 @@ builder\noteAt second, D.GlyphCode.PunctumQuadratum
 chainGap = second.bounds.x - (first.bounds.x + first.bounds.width)
 assert approx(chainGap, ctxt.intraNeumeSpacing),
   "chaîne noteAt d'unisson : #{chainGap} au lieu de #{ctxt.intraNeumeSpacing}"
+
+-- 9. Compression de ligne : à tolérance de condensation 1 (celle de la
+-- compression de veuve), un espace peut être réduit à néant. C'est le défaut
+-- réel du « li » de noli (224-29) : deux j exactement adjacents. La réserve
+-- d'unisson doit survivre à la compression, sans doubler les advanceBy.
+compressed = (syllable, width = 116) ->
+  layout "a(#{syllable})", width, { condensingTolerance: 1 }
+
+checkCompressed = (label, syllable, count) ->
+  ctxt, score = compressed syllable
+  gaps = unisonGapsIn score
+  assert #gaps == count, "#{label} : #{#gaps} unissons, #{count} attendus"
+  for gap in *gaps
+    assert gap > 0, "#{label} : unisson #{gap} non strictement positif"
+    assert approx(gap, ctxt.intraNeumeSpacing),
+      "#{label} : unisson #{gap} au lieu de #{ctxt.intraNeumeSpacing}"
+
+-- 224-29, « li » de noli : clef, accidental x, j puis jv (virga) : 0 avant
+-- correctif.
+checkCompressed "ixjjvIG' compressé", "ixjjvIG'", 1
+-- 1157-25, « min, » de Béniamin : jjj (deux joints) puis hh de ijhhg.
+checkCompressed "Béniamin compressé", "jjjkvJ'IGh_g/h!iw!jvIHijhhg.", 3
+-- 1268-7, « gá » de Congregáte : hh répétés.
+checkCompressed "Congregáte compressé", "hf/hhf//hhf//hhjvIH.!f!hhjvIH'/!ihh'hf", 6
+-- 292-8, « Dó » de Dómini : hv puis h.
+checkCompressed "Dómini compressé", "f_[oh:h]g_[oh:h]d_[oh:h]fv.efd.!fg!hvhg", 1
+-- hhg et ghhg : Apostropha/Clivis et Podatus/Clivis.
+checkCompressed "hhg compressé", "hhg", 1
+checkCompressed "ghhg compressé", "ghhg", 1
+-- Distropha et tristropha : 6, jamais 12.
+checkCompressed "hh compressé", "hh", 1
+checkCompressed "hhh compressé", "hhh", 2
+
+-- À la même largeur, les cas déjà corrects ne bougent pas.
+jointCtxt, jointScore = compressed "h!h"
+jointNs = notesOf jointScore
+assert approx(jointNs[2].x - jointNs[1].right, 0),
+  "h!h compressé : joint #{jointNs[2].x - jointNs[1].right} au lieu de 0"
+clivisCtxt, clivisScore = compressed "hg"
+clivisNs = notesOf clivisScore
+assert approx(clivisNs[2].x - clivisNs[1].right, 0),
+  "hg compressé : clivis #{clivisNs[2].x - clivisNs[1].right} au lieu de 0"
+_, pesScore = compressed "gh"
+pesNs = notesOf pesScore
+assert pesNs[2].x < pesNs[1].right, "gh compressé : recouvrement du PodatusUpper perdu"
 
 print "joint_spacing_spec: ok"
