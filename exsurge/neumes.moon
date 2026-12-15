@@ -187,8 +187,16 @@ NeumeBuilder = oop.extend nil, {
     self.lastNote = nil
     self.lineIsHanging = false
     self.minX = 0
+    -- Vrai quand lastNote a été posé par noteAt dans ce neume : seules ces
+    -- chaînes reçoivent la réserve d'unisson (pas les advanceBy explicites ni
+    -- la note empruntée à la notation précédente par lineFrom).
+    self.chainedFromNoteAt = false
+    -- Les neumes fusionnés soudent volontairement leurs glyphes : la réserve
+    -- d'unisson y est désactivée (FusedNeume.performLayout).
+    self.unisonSpacing = true
   lineFrom: (self, note) ->
     previousNotation = self.ctxt.notations[self.ctxt.currNotationIndex]
+    self.chainedFromNoteAt = false
     if self.x == 0 and previousNotation and previousNotation.notes and
         previousNotation.trailingSpace == 0 and not self.neume.notes[1].fused
       self.lastNote = previousNotation.notes[#previousNotation.notes]
@@ -219,6 +227,15 @@ NeumeBuilder = oop.extend nil, {
     error "NeumeBuilder.noteAt: glyph must be a valid glyph code" unless glyph
     note\setGlyph self.ctxt, glyph
     noteAlignsRight = note.glyphVisualizer.align == "right"
+    -- Réserve d'unisson : deux notes consécutives de même hauteur chaînées
+    -- par noteAt gardent la métrique de la distropha (intraNeumeSpacing),
+    -- sinon leurs boîtes d'encre se soudent. advanceBy remet lastNote à nil,
+    -- donc un espace explicite (distropha, tristropha, bivirga…) n'est jamais
+    -- doublé ; un glyphe aligné à droite (PodatusUpper) recouvre
+    -- volontairement la note précédente.
+    if self.unisonSpacing and self.chainedFromNoteAt and self.lastNote and
+        not noteAlignsRight and self.lastNote.staffPosition == note.staffPosition
+      self.x += self.ctxt.intraNeumeSpacing
     if withLineTo and self\needsLineTo(note, withStem)
       line = self\addLineTo note
       self.x = line.bounds.x unless noteAlignsRight
@@ -236,6 +253,7 @@ NeumeBuilder = oop.extend nil, {
     self.neume\addVisualizer note
     self.lastNote = note
     self.lineIsHanging = false
+    self.chainedFromNoteAt = true
     self
   virgaAt: (self, note, withLineTo) ->
     withLineTo = true if withLineTo == nil
@@ -282,6 +300,7 @@ NeumeBuilder = oop.extend nil, {
   advanceBy: (self, x) ->
     self.lastNote = nil
     self.lineIsHanging = false
+    self.chainedFromNoteAt = false
     self.x += x
     self
   withLineEndingAt: (self, note) ->
@@ -291,6 +310,7 @@ NeumeBuilder = oop.extend nil, {
     line.bounds.x = self.x
     self.neume\addVisualizer line
     self.lastNote = note
+    self.chainedFromNoteAt = false
     self
   withPodatus: (self, lowerNote, upperNote) ->
     upperGlyph = nil
@@ -316,6 +336,7 @@ NeumeBuilder = oop.extend nil, {
       upperGlyph = auctusHead upperNote, GlyphCode.PunctumQuadratum
     self\noteAt(lowerNote, lowerGlyph)\noteAt upperNote, upperGlyph
     self.lastNote = nil
+    self.chainedFromNoteAt = false
     self
   withPesQuassus: (self, lower, upper) ->
     self\noteAt lower, (if lower.shape == NoteShape.Oriscus then orisGetGlyphCode(lower, true) else GlyphCode.PunctumQuadratum), true, false
@@ -420,6 +441,7 @@ NeumeBuilder = oop.extend nil, {
     self.neume\addVisualizer end_
     self.lastNote = end_
     self.lineIsHanging = false
+    self.chainedFromNoteAt = false
     self
 }
 
@@ -760,6 +782,7 @@ FusedNeume = oop.extend Neume, {
   performLayout: (self, ctxt) ->
     Neume.performLayout self, ctxt
     builder = self\build ctxt
+    builder.unisonSpacing = false
     glyphs = self.glyphs
     for i = 1, #glyphs
       gi = i - 1
