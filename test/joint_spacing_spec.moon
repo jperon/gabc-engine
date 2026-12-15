@@ -341,6 +341,10 @@ withX = liTarGap wordScore
 assert withX != nil, "224-29 : frontière li/tar introuvable"
 assert withX >= interwordMinimum - 1e-6,
   "li->tar #{withX} sous l'espace inter-verbal #{interwordMinimum}"
+-- Pas au plancher quand d'autres frontières de mot de la ligne gardent une
+-- large marge : la correction se répartit au prorata des écarts retirables.
+assert withX > interwordMinimum + 1e-6,
+  "li->tar #{withX} collé au plancher #{interwordMinimum} alors que d'autres mots gardent leur marge"
 _, noXScore = layoutSource wordSource\gsub("li%(ixjjvIG'%)", "li(ijjvIG')"), 500, 16, wordOpts
 withoutX = liTarGap noXScore
 assert withoutX != nil, "224-29 sans x : frontière li/tar introuvable"
