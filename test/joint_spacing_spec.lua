@@ -1,15 +1,18 @@
 local E = require("exsurge.init")
 local D = require("exsurge.drawing")
-local layout
-layout = function(content, width, opts)
+local layoutSource
+layoutSource = function(source, width, textSize, opts)
   if width == nil then
     width = 400
+  end
+  if textSize == nil then
+    textSize = 16
   end
   if opts == nil then
     opts = { }
   end
   local ctxt = D.ChantContext.new()
-  ctxt:setFont("Fake", 16, { }, {
+  ctxt:setFont("Fake", textSize, { }, {
     Regular = E.fakeFont
   })
   ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
@@ -19,12 +22,28 @@ layout = function(content, width, opts)
   for key, value in pairs(opts) do
     ctxt[key] = value
   end
-  local source = "name: T;\n%%\n(c4) " .. tostring(content) .. " (::)\n"
   local mappings = E.createMappingsFromSource(ctxt, source)
   local score = E.ChantScore.new(ctxt, mappings, false)
   score:performLayout(ctxt)
   score:layoutChantLines(ctxt, width)
   return ctxt, score
+end
+local layout
+layout = function(content, width, opts)
+  if width == nil then
+    width = 400
+  end
+  if opts == nil then
+    opts = { }
+  end
+  return layoutSource("name: T;\n%%\n(c4) " .. tostring(content) .. " (::)\n", width, 16, opts)
+end
+local readFile
+readFile = function(path)
+  local f = io.open(path, "rb")
+  local data = f:read("*a")
+  f:close()
+  return data
 end
 local notesOf
 notesOf = function(score)
@@ -335,4 +354,36 @@ assert(approx(clivisNs[2].x - clivisNs[1].right, 0), "hg compressé : clivis " .
 local _, pesScore = compressed("gh")
 local pesNs = notesOf(pesScore)
 assert(pesNs[2].x < pesNs[1].right, "gh compressé : recouvrement du PodatusUpper perdu")
+local bookCtxt, bookScore = layoutSource(readFile("test/fixtures/224-29.gabc"), 800, 30, {
+  keepLyricsWithinStaffRight = true,
+  condensingTolerance = 0.5
+})
+local bookPairGap = nil
+local _list_3 = bookScore.lines
+for _index_0 = 1, #_list_3 do
+  local line = _list_3[_index_0]
+  local prev = nil
+  for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
+    local _continue_0 = false
+    repeat
+      local notation = bookScore.notations[idx + 1]
+      if not (notation and notation.isNeume) then
+        _continue_0 = true
+        break
+      end
+      if prev and prev.notes[1] and prev.notes[1].sourceGabc == "j" and notation.notes[1] and notation.notes[1].sourceGabc == "jv" then
+        bookPairGap = notation.bounds.x - prev.bounds:right()
+        break
+      end
+      prev = notation
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+end
+assert(bookPairGap ~= nil, "224-29 : paire j/jv introuvable dans la ligne")
+assert(bookPairGap > 0, "224-29 : écart j/jv " .. tostring(bookPairGap) .. " non strictement positif")
+assert(approx(bookPairGap, bookCtxt.intraNeumeSpacing), "224-29 : écart j/jv " .. tostring(bookPairGap) .. " au lieu de " .. tostring(bookCtxt.intraNeumeSpacing))
 return print("joint_spacing_spec: ok")

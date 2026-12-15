@@ -17,21 +17,29 @@
 E = require "exsurge.init"
 D = require "exsurge.drawing"
 
-layout = (content, width = 400, opts = {}) ->
+layoutSource = (source, width = 400, textSize = 16, opts = {}) ->
   ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: E.fakeFont }
+  ctxt\setFont "Fake", textSize, {}, { Regular: E.fakeFont }
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   ctxt.unbreakableSyllableNotes = 0
   ctxt.unbreakableInitialNotes = 0
   ctxt.unbreakableFinalNotes = 0
   for key, value in pairs opts
     ctxt[key] = value
-  source = "name: T;\n%%\n(c4) #{content} (::)\n"
   mappings = E.createMappingsFromSource ctxt, source
   score = E.ChantScore.new ctxt, mappings, false
   score\performLayout ctxt
   score\layoutChantLines ctxt, width
   ctxt, score
+
+layout = (content, width = 400, opts = {}) ->
+  layoutSource "name: T;\n%%\n(c4) #{content} (::)\n", width, 16, opts
+
+readFile = (path) ->
+  f = io.open path, "rb"
+  data = f\read "*a"
+  f\close!
+  data
 
 -- Toutes les notes d'une syllabe, dans l'ordre, avec leur bbox d'encre
 -- absolue dans la ligne et le neume qui les porte.
@@ -276,5 +284,29 @@ assert approx(clivisNs[2].x - clivisNs[1].right, 0),
 _, pesScore = compressed "gh"
 pesNs = notesOf pesScore
 assert pesNs[2].x < pesNs[1].right, "gh compressé : recouvrement du PodatusUpper perdu"
+
+-- 10. Ligne entière de la pièce 224-29 (Veni Domine, copie du GABC du livre
+-- dans test/fixtures), aux proportions du livre : paroles larges, texte à 30
+-- pour un staff à 12, largeur de staff de 800 unités, keepWithinStaffRight
+-- actif. C'est le chemin réel du PDF : keepWithinStaffRight rabat les
+-- notations de droite vers la gauche et annulait l'espace j/jv du « li » de
+-- noli (6 -> 0), sans passer par la condensation.
+bookCtxt, bookScore = layoutSource readFile("test/fixtures/224-29.gabc"), 800, 30,
+  { keepLyricsWithinStaffRight: true, condensingTolerance: 0.5 }
+bookPairGap = nil
+for line in *bookScore.lines
+  prev = nil
+  for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1
+    notation = bookScore.notations[idx + 1]
+    continue unless notation and notation.isNeume
+    if prev and prev.notes[1] and prev.notes[1].sourceGabc == "j" and
+        notation.notes[1] and notation.notes[1].sourceGabc == "jv"
+      bookPairGap = notation.bounds.x - prev.bounds\right!
+      break
+    prev = notation
+assert bookPairGap != nil, "224-29 : paire j/jv introuvable dans la ligne"
+assert bookPairGap > 0, "224-29 : écart j/jv #{bookPairGap} non strictement positif"
+assert approx(bookPairGap, bookCtxt.intraNeumeSpacing),
+  "224-29 : écart j/jv #{bookPairGap} au lieu de #{bookCtxt.intraNeumeSpacing}"
 
 print "joint_spacing_spec: ok"
