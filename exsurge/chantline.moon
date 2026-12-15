@@ -1648,10 +1648,15 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
   guard = nil
   while k > firstIndex and wanted > 0.0001
     gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
-    -- La réserve d'unisson (frontière implicite entre deux notes de même
-    -- hauteur) n'est pas retirable : même métrique que la distropha.
+    -- Ne pas retirer les minima typographiques : réserve d'unisson
+    -- (frontière implicite entre deux notes de même hauteur, même métrique
+    -- que la distropha) et espace inter-verbal au début d'un mot.
+    minimum = 0
     if isImplicitUnisonBetween notations[k - 1], notations[k]
-      gap = math.max 0, gap - ctxt.intraNeumeSpacing
+      minimum = math.max minimum, ctxt.intraNeumeSpacing
+    if startsWordWithLyrics notations[k]
+      minimum = math.max minimum, ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
+    gap = math.max 0, gap - minimum if minimum > 0
     guard = nil if guard and k <= guard.prevIndex
     -- Ne jamais manger l'espace minimal entre une parole et la précédente :
     -- retirer ce gap décale la parole d'autant vers la gauche.
@@ -2603,7 +2608,9 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
   if curr.isDivider
     curr.bounds.x += S.barSpace ctxt, curr
     curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
-  if not prev.isDivider and not prev.isAccidental and self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
+  startsWord = not prev.isDivider and not prev.isAccidental and
+    self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
+  if startsWord
     curr.bounds.x += ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
   startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex != nil and
     self.score.notations[curr.notationIndex + 1] == curr and self\startsWithClefChangeAt(curr.notationIndex)
@@ -2634,7 +2641,12 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
   -- La réserve d'unisson n'est pas compressible : même métrique que la
   -- distropha, qui est à l'intérieur d'un neume donc hors justification.
   if isImplicitUnisonBetween prev, curr
-    space.minimum = ctxt.intraNeumeSpacing
+    space.minimum = math.max space.minimum or 0, ctxt.intraNeumeSpacing
+  -- L'espace inter-verbal ajouté au début d'un mot est lui aussi un minimum :
+  -- la condensation ne doit pas souder les notes de deux mots.
+  if startsWord
+    space.minimum = math.max space.minimum or 0,
+      ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
   currRight = -> self\notationRight curr
   clearShift = ->
     shift = 0

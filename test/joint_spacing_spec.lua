@@ -386,4 +386,71 @@ end
 assert(bookPairGap ~= nil, "224-29 : paire j/jv introuvable dans la ligne")
 assert(bookPairGap > 0, "224-29 : écart j/jv " .. tostring(bookPairGap) .. " non strictement positif")
 assert(approx(bookPairGap, bookCtxt.intraNeumeSpacing), "224-29 : écart j/jv " .. tostring(bookPairGap) .. " au lieu de " .. tostring(bookCtxt.intraNeumeSpacing))
+local M = require("exsurge.chantline")
+local wordSource = readFile("test/fixtures/224-29.gabc")
+local wordOpts = {
+  keepLyricsWithinStaffRight = true,
+  condensingTolerance = 1
+}
+local wordCtxt, wordScore = layoutSource(wordSource, 500, 16, wordOpts)
+local interwordMinimum = wordCtxt.staffInterval * wordCtxt.dimensions.interwordspacenotes
+assert(interwordMinimum > 0)
+local liTarGap
+liTarGap = function(score)
+  local _list_4 = score.lines
+  for _index_0 = 1, #_list_4 do
+    local line = _list_4[_index_0]
+    local prev = nil
+    local lastLyric = nil
+    for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
+      local _continue_0 = false
+      repeat
+        local notation = score.notations[idx + 1]
+        if not (notation and notation.isNeume) then
+          _continue_0 = true
+          break
+        end
+        local text
+        if notation.lyrics and notation.lyrics[1] and notation.lyrics[1].originalText then
+          text = notation.lyrics[1].originalText
+        else
+          text = ""
+        end
+        if prev and text == "tar" and lastLyric == "li" then
+          return notation.bounds.x - prev.bounds:right()
+        end
+        if text ~= "" then
+          lastLyric = text
+        end
+        prev = notation
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+  end
+  return nil
+end
+local withX = liTarGap(wordScore)
+assert(withX ~= nil, "224-29 : frontière li/tar introuvable")
+assert(withX >= interwordMinimum - 1e-6, "li->tar " .. tostring(withX) .. " sous l'espace inter-verbal " .. tostring(interwordMinimum))
+local noXScore
+_, noXScore = layoutSource(wordSource:gsub("li%(ixjjvIG'%)", "li(ijjvIG')"), 500, 16, wordOpts)
+local withoutX = liTarGap(noXScore)
+assert(withoutX ~= nil, "224-29 sans x : frontière li/tar introuvable")
+assert(withoutX > withX + 1e-6, "sans x, li->tar " .. tostring(withoutX) .. " devrait dépasser " .. tostring(withX) .. " (le x déclenche la compression)")
+local _list_4 = wordScore.lines
+for _index_0 = 1, #_list_4 do
+  local line = _list_4[_index_0]
+  local prev = nil
+  for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
+    local notation = wordScore.notations[idx + 1]
+    if notation and notation.isNeume and prev and prev.isNeume and M.startsWordWithLyrics(notation) then
+      local gap = notation.bounds.x - prev.bounds:right()
+      assert(gap >= interwordMinimum - 1e-6, "frontière de mot " .. tostring(gap) .. " sous l'espace inter-verbal " .. tostring(interwordMinimum))
+    end
+    prev = notation
+  end
+end
 return print("joint_spacing_spec: ok")
