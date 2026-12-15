@@ -309,4 +309,53 @@ assert bookPairGap > 0, "224-29 : écart j/jv #{bookPairGap} non strictement pos
 assert approx(bookPairGap, bookCtxt.intraNeumeSpacing),
   "224-29 : écart j/jv #{bookPairGap} au lieu de #{bookCtxt.intraNeumeSpacing}"
 
+-- 11. Espace de mot : la frontière li -> tar de 224-29 vaut au moins l'espace
+-- inter-verbal, et le bémol x ne change pas cette valeur propre : il ajoute
+-- une notation d'accidental en tête de syllabe, ce qui allonge la ligne et
+-- déclenche keepWithinStaffRight. Sans x, l'écart est plus large.
+M = require "exsurge.chantline"
+wordSource = readFile "test/fixtures/224-29.gabc"
+wordOpts = { keepLyricsWithinStaffRight: true, condensingTolerance: 1 }
+wordCtxt, wordScore = layoutSource wordSource, 500, 16, wordOpts
+interwordMinimum = wordCtxt.staffInterval * wordCtxt.dimensions.interwordspacenotes
+assert interwordMinimum > 0
+
+liTarGap = (score) ->
+  for line in *score.lines
+    prev = nil
+    lastLyric = nil
+    for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1
+      notation = score.notations[idx + 1]
+      continue unless notation and notation.isNeume
+      text = if notation.lyrics and notation.lyrics[1] and notation.lyrics[1].originalText
+        notation.lyrics[1].originalText
+      else
+        ""
+      if prev and text == "tar" and lastLyric == "li"
+        return notation.bounds.x - prev.bounds\right!
+      lastLyric = text if text != ""
+      prev = notation
+  nil
+
+withX = liTarGap wordScore
+assert withX != nil, "224-29 : frontière li/tar introuvable"
+assert withX >= interwordMinimum - 1e-6,
+  "li->tar #{withX} sous l'espace inter-verbal #{interwordMinimum}"
+_, noXScore = layoutSource wordSource\gsub("li%(ixjjvIG'%)", "li(ijjvIG')"), 500, 16, wordOpts
+withoutX = liTarGap noXScore
+assert withoutX != nil, "224-29 sans x : frontière li/tar introuvable"
+assert withoutX > withX + 1e-6,
+  "sans x, li->tar #{withoutX} devrait dépasser #{withX} (le x déclenche la compression)"
+
+-- Toutes les frontières de mot de la ligne gardent au moins l'inter-verbal.
+for line in *wordScore.lines
+  prev = nil
+  for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1
+    notation = wordScore.notations[idx + 1]
+    if notation and notation.isNeume and prev and prev.isNeume and M.startsWordWithLyrics(notation)
+      gap = notation.bounds.x - prev.bounds\right!
+      assert gap >= interwordMinimum - 1e-6,
+        "frontière de mot #{gap} sous l'espace inter-verbal #{interwordMinimum}"
+    prev = notation
+
 print "joint_spacing_spec: ok"
