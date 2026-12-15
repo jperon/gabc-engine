@@ -1807,8 +1807,16 @@ NeumeBuilder = oop.extend nil, {
       self.currNoteIndex -= 1
       self.currNoteIndex -= 1 unless includePrevNote
       neume.keepWithNext = true
-      if self.notes[self.currNoteIndex + 2].shape == NoteShape.Quilisma
-        neume.trailingSpace = 0
+      nextNote = self.notes[self.currNoteIndex + 2]
+      lastNote = neume.notes[#neume.notes]
+      if nextNote.shape == NoteShape.Quilisma
+        -- Un quilisma se colle à la note précédente, sauf à l'unisson : deux
+        -- notes de même hauteur gardent la réserve de la distropha
+        -- (intraNeumeSpacing), sinon leurs encres se soudent.
+        if lastNote and nextNote.staffPosition == lastNote.staffPosition
+          neume.trailingSpace = TrailingSpaceMultiple 1
+        else
+          neume.trailingSpace = 0
       else
         neume.trailingSpace = TrailingSpaceMultiple 1
         neume.allowLineBreakBeforeNext = true
@@ -2210,8 +2218,15 @@ createFusedNeumes = (ctxt, notes, finalTrailingSpace, autoFused) ->
       current.allowLineBreakBeforeNext = false
     elseif js.is_callable(current.trailingSpace) and type(current.trailingSpace) == "table" and current.trailingSpace.isDefault
       current.keepWithNext = true
-      if neumes[n + 1].notes[1].shape == NoteShape.Quilisma
-        current.trailingSpace = 0
+      nextNote = neumes[n + 1].notes[1]
+      lastNote = current.notes[#current.notes]
+      if nextNote.shape == NoteShape.Quilisma
+        -- Même règle qu'à createNeume : le quilisma se colle, sauf à
+        -- l'unisson où la réserve de la distropha reste due.
+        if lastNote and nextNote.staffPosition == lastNote.staffPosition
+          current.trailingSpace = TrailingSpaceMultiple 1
+        else
+          current.trailingSpace = 0
       else
         current.trailingSpace = TrailingSpaceMultiple 1
         current.allowLineBreakBeforeNext = true
