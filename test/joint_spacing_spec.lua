@@ -198,4 +198,51 @@ local joint = gapsOf("h!h")
 assert(#joint.gaps == 1 and approx(joint.gaps[1], 0), "h!h : joint " .. tostring(joint.gaps[1]) .. " au lieu de 0")
 local quilisma = gapsOf("hhw")
 assert(#quilisma.gaps == 1 and approx(quilisma.gaps[1], intra), "hhw : unisson " .. tostring(quilisma.gaps[1]) .. " au lieu de " .. tostring(intra))
+local unisonGapsOf
+unisonGapsOf = function(syllable)
+  m = gapsOf(syllable)
+  local out = { }
+  for i = 1, #m.gaps do
+    if m.ns[i].staffPosition == m.ns[i + 1].staffPosition then
+      out[#out + 1] = m.gaps[i]
+    end
+  end
+  return out
+end
+local checkUnisons
+checkUnisons = function(label, syllable, count)
+  gaps = unisonGapsOf(syllable)
+  assert(#gaps == count, tostring(label) .. " : " .. tostring(#gaps) .. " unissons, " .. tostring(count) .. " attendus")
+  for _index_0 = 1, #gaps do
+    local gap = gaps[_index_0]
+    assert(approx(gap, intra), tostring(label) .. " : unisson " .. tostring(gap) .. " au lieu de " .. tostring(intra) .. " (espace doublé ou manquant)")
+  end
+end
+checkUnisons("ixjjvIG'", "ixjjvIG'", 1)
+checkUnisons("Dómini", "f_[oh:h]g_[oh:h]d_[oh:h]fv.efd.!fg!hvhg", 1)
+checkUnisons("Béniamin", "jjjkvJ'IGh_g/h!iw!jvIHijhhg.", 3)
+checkUnisons("Congregáte", "hf/hhf//hhf//hhjvIH.!f!hhjvIH'/!ihh'hf", 6)
+local witness = gapsOf("hvhg")
+assert(approx(witness.gaps[2], 0), "hvhg : clivis h-g " .. tostring(witness.gaps[2]) .. " au lieu de 0")
+local N = require("exsurge.neumes")
+local C = require("exsurge.chant")
+ctxt = D.ChantContext.new()
+ctxt:setFont("Fake", 16, { }, {
+  Regular = E.fakeFont
+})
+ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
+ctxt.activeClef = C.Clef.default()
+local first = C.Note.new()
+local second = C.Note.new()
+first.staffPosition = 5
+second.staffPosition = 5
+local chain = N.Neume.new({
+  first,
+  second
+})
+local builder = N.NeumeBuilder.new(ctxt, chain)
+builder:noteAt(first, D.GlyphCode.PunctumQuadratum)
+builder:noteAt(second, D.GlyphCode.PunctumQuadratum)
+local chainGap = second.bounds.x - (first.bounds.x + first.bounds.width)
+assert(approx(chainGap, ctxt.intraNeumeSpacing), "chaîne noteAt d'unisson : " .. tostring(chainGap) .. " au lieu de " .. tostring(ctxt.intraNeumeSpacing))
 return print("joint_spacing_spec: ok")

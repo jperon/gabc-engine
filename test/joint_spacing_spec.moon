@@ -159,4 +159,55 @@ quilisma = gapsOf "hhw"
 assert #quilisma.gaps == 1 and approx(quilisma.gaps[1], intra),
   "hhw : unisson #{quilisma.gaps[1]} au lieu de #{intra}"
 
+-- 7. Cas du livre : toute suite de notes consécutives de même hauteur reçoit
+-- la réserve, sans doubler un espace déjà posé (advanceBy, séparateur).
+unisonGapsOf = (syllable) ->
+  m = gapsOf syllable
+  out = {}
+  for i = 1, #m.gaps
+    if m.ns[i].staffPosition == m.ns[i + 1].staffPosition
+      out[#out + 1] = m.gaps[i]
+  out
+
+checkUnisons = (label, syllable, count) ->
+  gaps = unisonGapsOf syllable
+  assert #gaps == count, "#{label} : #{#gaps} unissons, #{count} attendus"
+  for gap in *gaps
+    assert approx(gap, intra),
+      "#{label} : unisson #{gap} au lieu de #{intra} (espace doublé ou manquant)"
+
+-- 224-29, « li » de noli : j puis jv (virga) à l'unisson.
+checkUnisons "ixjjvIG'", "ixjjvIG'", 1
+-- 292-8, « Dó » de Dómini : hv puis h à l'unisson, juste après un « ! ».
+checkUnisons "Dómini", "f_[oh:h]g_[oh:h]d_[oh:h]fv.efd.!fg!hvhg", 1
+-- 1157-25, « min, » de Béniamin : jjj (deux joints) et hh de ijhhg.
+checkUnisons "Béniamin", "jjjkvJ'IGh_g/h!iw!jvIHijhhg.", 3
+-- 1268-7, « gá » de Congregáte : hh répétés.
+checkUnisons "Congregáte", "hf/hhf//hhf//hhjvIH.!f!hhjvIH'/!ihh'hf", 6
+-- Témoin non-unisson : dans hvhg, la clivis h-g garde son joint 0.
+witness = gapsOf "hvhg"
+assert approx(witness.gaps[2], 0),
+  "hvhg : clivis h-g #{witness.gaps[2]} au lieu de 0"
+
+-- 8. Mécanisme général : une chaîne noteAt de deux notes de même hauteur reçoit
+-- la réserve (aucun GABC courant ne produit une telle chaîne hors fusion, où
+-- la réserve est désactivée : le cas est vérifié directement sur le builder).
+N = require "exsurge.neumes"
+C = require "exsurge.chant"
+ctxt = D.ChantContext.new!
+ctxt\setFont "Fake", 16, {}, { Regular: E.fakeFont }
+ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
+ctxt.activeClef = C.Clef.default!
+first = C.Note.new!
+second = C.Note.new!
+first.staffPosition = 5
+second.staffPosition = 5
+chain = N.Neume.new { first, second }
+builder = N.NeumeBuilder.new ctxt, chain
+builder\noteAt first, D.GlyphCode.PunctumQuadratum
+builder\noteAt second, D.GlyphCode.PunctumQuadratum
+chainGap = second.bounds.x - (first.bounds.x + first.bounds.width)
+assert approx(chainGap, ctxt.intraNeumeSpacing),
+  "chaîne noteAt d'unisson : #{chainGap} au lieu de #{ctxt.intraNeumeSpacing}"
+
 print "joint_spacing_spec: ok"
