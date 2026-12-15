@@ -2267,11 +2267,11 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
   if excess <= 0.0001 then
     return 
   end
-  local takes = { }
-  local wanted = excess
+  local limits = { }
+  local sumLimits = 0
   local k = overIndex
   local guard = nil
-  while k > firstIndex and wanted > 0.0001 do
+  while k > firstIndex do
     local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
     local minimum = 0
     if isImplicitUnisonBetween(notations[k - 1], notations[k]) then
@@ -2318,21 +2318,21 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
     if guard then
       gap = math.min(gap, guard.remaining)
     end
-    local take = math.min(wanted, gap)
-    takes[k] = take
+    limits[k] = gap
+    sumLimits = sumLimits + gap
     if guard then
-      guard.remaining = guard.remaining - take
+      guard.remaining = guard.remaining - gap
     end
-    wanted = wanted - take
     k = k - 1
   end
-  local total = excess - wanted
-  if total <= 0.0001 then
+  if sumLimits <= 0.0001 then
     return 
   end
+  local total = math.min(excess, sumLimits)
+  local factor = total / sumLimits
   local shift = 0
   for i = firstIndex + 1, overIndex do
-    shift = shift + (takes[i] or 0)
+    shift = shift + ((limits[i] or 0) * factor)
     local _update_0 = i
     notations[_update_0].bounds.x = notations[_update_0].bounds.x - shift
   end

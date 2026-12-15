@@ -435,6 +435,7 @@ end
 local withX = liTarGap(wordScore)
 assert(withX ~= nil, "224-29 : frontière li/tar introuvable")
 assert(withX >= interwordMinimum - 1e-6, "li->tar " .. tostring(withX) .. " sous l'espace inter-verbal " .. tostring(interwordMinimum))
+assert(withX > interwordMinimum + 1e-6, "li->tar " .. tostring(withX) .. " collé au plancher " .. tostring(interwordMinimum) .. " alors que d'autres mots gardent leur marge")
 local noXScore
 _, noXScore = layoutSource(wordSource:gsub("li%(ixjjvIG'%)", "li(ijjvIG')"), 500, 16, wordOpts)
 local withoutX = liTarGap(noXScore)
