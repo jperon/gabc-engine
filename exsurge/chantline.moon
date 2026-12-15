@@ -1522,7 +1522,19 @@ ChantLine.centerDividers = (self, ctxt) ->
                 k = prevIndex - 1
                 while need > 0.0001 and k >= self.notationsStartIndex
                   notation = self.score.notations[k + 1]
-                  if k > self.notationsStartIndex
+                  limit = 0
+                  if k == self.notationsStartIndex
+                    -- Au début de la ligne, l'espace à reprendre est celui qui
+                    -- sépare la première notation du bord gauche : la ligne peut
+                    -- reculer jusque sous la clé (bord gauche = 0), plutôt que de
+                    -- laisser l'astérisque déborder sur le custos. La parole la
+                    -- plus à gauche ne sort pas du système pour autant.
+                    limit = math.max 0, notation.bounds.x
+                    for m = k + 1, prevIndex
+                      moved = self.score.notations[m]
+                      if moved\hasLyrics!
+                        limit = math.min limit, math.max(0, LyricArray.getLeft moved.lyrics)
+                  else
                     limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
                     -- Ne jamais pousser une parole sur la précédente.
                     for m = k + 1, prevIndex
@@ -1539,11 +1551,11 @@ ChantLine.centerDividers = (self, ctxt) ->
                           required = if prevLyric\allowsConnector! then ctxt.hyphenWidth else ctxt.minLyricWordSpacing
                           limit = math.min limit,
                             math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
-                    take = math.min need, limit
-                    if take > 0.0001
-                      for m = k + 1, prevIndex
-                        self.score.notations[m].bounds.x -= take
-                      need -= take
+                  take = math.min need, limit
+                  if take > 0.0001
+                    for m = k + 1, prevIndex
+                      self.score.notations[m].bounds.x -= take
+                    need -= take
                   k -= 1
                 -- Dernier recours : l'espace n'existe nulle part, décaler
                 -- l'astérisque à droite de la barre, sans quitter la portée.

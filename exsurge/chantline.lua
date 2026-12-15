@@ -2091,8 +2091,17 @@ ChantLine.centerDividers = function(self, ctxt)
                 k = prevIndex - 1
                 while need > 0.0001 and k >= self.notationsStartIndex do
                   local notation = self.score.notations[k + 1]
-                  if k > self.notationsStartIndex then
-                    local limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
+                  local limit = 0
+                  if k == self.notationsStartIndex then
+                    limit = math.max(0, notation.bounds.x)
+                    for m = k + 1, prevIndex do
+                      local moved = self.score.notations[m]
+                      if moved:hasLyrics() then
+                        limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics)))
+                      end
+                    end
+                  else
+                    limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
                     for m = k + 1, prevIndex do
                       local moved = self.score.notations[m]
                       if moved:hasLyrics() then
@@ -2116,14 +2125,14 @@ ChantLine.centerDividers = function(self, ctxt)
                         end
                       end
                     end
-                    local take = math.min(need, limit)
-                    if take > 0.0001 then
-                      for m = k + 1, prevIndex do
-                        local _update_0 = m
-                        self.score.notations[_update_0].bounds.x = self.score.notations[_update_0].bounds.x - take
-                      end
-                      need = need - take
+                  end
+                  local take = math.min(need, limit)
+                  if take > 0.0001 then
+                    for m = k + 1, prevIndex do
+                      local _update_0 = m
+                      self.score.notations[_update_0].bounds.x = self.score.notations[_update_0].bounds.x - take
                     end
+                    need = need - take
                   end
                   k = k - 1
                 end
