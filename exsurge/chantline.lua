@@ -2093,11 +2093,12 @@ ChantLine.centerDividers = function(self, ctxt)
                   local notation = self.score.notations[k + 1]
                   local limit = 0
                   if k == self.notationsStartIndex then
-                    limit = math.max(0, notation.bounds.x)
+                    local afterClef = self.startingClef.bounds:right() + self.startingClef.calculatedTrailingSpace
+                    limit = math.max(0, notation.bounds.x - afterClef)
                     for m = k + 1, prevIndex do
                       local moved = self.score.notations[m]
                       if moved:hasLyrics() then
-                        limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics)))
+                        limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft))
                       end
                     end
                   else
