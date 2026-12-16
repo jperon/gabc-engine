@@ -1,4 +1,4 @@
-local AE, OE, DIA, OPAQUE, BASE, add_bases, ACUTE_FORMS, ACUTE_IN, ACUTE_OUT, ACUTE_UP, UPPER_FORMS, ACUTE_MARK, COMPOSE, CANON_UPPER, display_char, is_upper, is_letter, canon_char, shape, insert_raw, lcs_align, plain_of, span_of, all_upper, align_replace, replace_span, first_letter, last_letter, replace_any, replace_start, replace_whole, replace_cond, trema_target, replace_trema, replace_start_trema, ligature_rule, COMPOUND_PREFIXES, replace_compound, expand, START_RULES, ANY_RULES, TREMA_RULES, START_TREMA_RULES, start_rule, start_trema_rule, trema_rule, any_rule, RULES, char_length, parse_units, convert_units, convert_word, convert_parts, split_verses, convert_syllables, split_body, close_group, convert_body, apply, M
+local AE, OE, DIA, OPAQUE, BASE, add_bases, ACUTE_FORMS, ACUTE_IN, ACUTE_OUT, ACUTE_UP, UPPER_FORMS, ACUTE_MARK, COMPOSE, CANON_UPPER, display_char, is_upper, is_letter, canon_char, shape, insert_raw, lcs_align, plain_of, span_of, all_upper, align_replace, replace_span, first_letter, last_letter, replace_any, replace_start, replace_whole, replace_cond, trema_target, replace_trema, replace_start_trema, is_hiatus, ligature_rule, COMPOUND_PREFIXES, replace_compound, expand, START_RULES, ANY_RULES, TREMA_RULES, START_TREMA_RULES, start_rule, start_trema_rule, trema_rule, any_rule, RULES, char_length, parse_units, convert_units, convert_word, convert_parts, split_verses, convert_syllables, split_body, close_group, convert_body, apply, M
 AE = "\1"
 OE = "\2"
 DIA = "\3"
@@ -545,11 +545,29 @@ replace_start_trema = function(tokens, pattern, replacement)
   end
   return replace_span(tokens, first, first + #pattern - 1, replacement)
 end
+is_hiatus = function(plain)
+  local _list_2 = {
+    TREMA_RULES,
+    START_TREMA_RULES
+  }
+  for _index_0 = 1, #_list_2 do
+    local list = _list_2[_index_0]
+    for _index_1 = 1, #list do
+      local pair = list[_index_1]
+      if plain:sub(1, #pair[1]) == pair[1] then
+        return true
+      end
+    end
+  end
+  return false
+end
 ligature_rule = function(tokens)
+  local plain = plain_of(tokens)
   local i = 1
   while i < #tokens do
     local first, second = tokens[i], tokens[i + 1]
-    if (first.canon == "a" or first.canon == "o") and second.canon == "e" and second.raw:lower() == "e" and (not first.syllable or not second.syllable or first.syllable == second.syllable) then
+    local accented_e = second.raw == "é" or second.raw == "É"
+    if (first.canon == "a" or first.canon == "o") and second.canon == "e" and (second.raw:lower() == "e" or (accented_e and not is_hiatus(plain))) and (not first.syllable or not second.syllable or first.syllable == second.syllable) then
       local replacement
       if first.canon == "a" then
         replacement = AE
@@ -557,6 +575,15 @@ ligature_rule = function(tokens)
         replacement = OE
       end
       tokens = replace_span(tokens, i, i + 1, replacement)
+      if accented_e then
+        local ligature = tokens[i]
+        tokens[i] = {
+          unit = ligature.unit,
+          anchor = ligature.anchor,
+          raw = shape(replacement, second.raw),
+          canon = replacement
+        }
+      end
     end
     i = i + 1
   end
