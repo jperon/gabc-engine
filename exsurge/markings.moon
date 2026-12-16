@@ -294,7 +294,10 @@ Mora = oop.extend GlyphVisualizer, {
             nextNotation = notations[notationIndex + 2]
             if nextNotation and nextNotation.notes
               nextNote = nextNotation.notes[1]
-        elseif self.note.shape != D.NoteShape.Inclinatum
+        -- Le point se kerne dans un espace de queue ordinaire, jamais dans un
+        -- espace neumatique étiqueté : la coupure se mesure après son encre.
+        elseif self.note.shape != D.NoteShape.Inclinatum and
+            not (type(self.note.neume.trailingSpace) == "table" and self.note.neume.trailingSpace.isNeumeSpace)
           self.note.neume.calculatedTrailingSpace += self.origin.x
     if self.positionHint == MarkingPositionHint.Above
       if js.jsmod(staffPosition, 2) == 0

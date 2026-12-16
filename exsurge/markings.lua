@@ -442,7 +442,7 @@ local Mora = oop.extend(GlyphVisualizer, {
               nextNote = nextNotation.notes[1]
             end
           end
-        elseif self.note.shape ~= D.NoteShape.Inclinatum then
+        elseif self.note.shape ~= D.NoteShape.Inclinatum and not (type(self.note.neume.trailingSpace) == "table" and self.note.neume.trailingSpace.isNeumeSpace) then
           self.note.neume.calculatedTrailingSpace = self.note.neume.calculatedTrailingSpace + self.origin.x
         end
       end
