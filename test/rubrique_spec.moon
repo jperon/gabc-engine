@@ -110,4 +110,27 @@ assert shared, "à 400 la rubrique est gravée"
 assert count(shared, 'class="staffLine"') == 4, "une ligne notée garde sa portée"
 assert count(shared, 'class=" note"') > 0, "une ligne notée garde ses notes"
 
+-- 4. Custos explicites seuls : une ligne qui ne porte que des custos
+-- explicites à paroles (a(k+) … e(a+), comme la fin du corpus
+-- line-breaks-and-custodes) n'est pas « sans notes » au sens rubrique :
+-- le glyphe de custos porte une position de portée, et sa parole est
+-- gravée dans le même fragment. Le chemin texte seul supprimerait les
+-- deux. La ligne garde donc portée, clé, glyphes et paroles.
+CUSTOS_SOURCE = [[name: Custos seuls;
+%%
+(c4) Ky(f)ri(g)e(h) (z) a(k+) b(j+) c(l+) d(b+) e(a+) (::)
+]]
+custosChunks = systems init.render_svg CUSTOS_SOURCE, 400
+assert #custosChunks == 2, "le saut de ligne doit isoler la ligne de custos"
+custosLine = custosChunks[2]
+assert count(custosLine, 'class="staffLine"') == 4, "une ligne de custos garde sa portée"
+assert count(custosLine, "ChantNotationElement DoClef") == 1, "une ligne de custos garde sa clé"
+assert count(custosLine, "ChantNotationElement Custos") == 5, "les cinq custos explicites doivent être gravés"
+for letter in *{"a", "b", "c", "d", "e"}
+  assert custosLine\find ">" .. letter .. "<", 1, true,
+    "la parole #{letter} du custos doit être gravée"
+custosLayout = layout CUSTOS_SOURCE, 400
+assert custosLayout.score.lines[2].hasNotes,
+  "un custos explicite compte comme note pour rangeHasNotes"
+
 print "rubrique_spec: ok"

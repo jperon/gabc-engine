@@ -35,7 +35,7 @@ half = function(n)
 end
 local hasNote
 hasNote = function(notation)
-  return notation.isNeume and notation.notes and #notation.notes > 0
+  return (notation.isNeume and notation.notes and #notation.notes > 0) or isClass(notation, Custos)
 end
 local rangeHasNotes
 rangeHasNotes = function(notations, start, count)
@@ -1002,20 +1002,9 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     local notations = self.score.notations
     local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
     for i = self.notationsStartIndex, lastIndex - 1 do
-      local _continue_0 = false
-      repeat
-        local notation = notations[i + 1]
-        if not self.hasNotes and isClass(notation, Custos) then
-          _continue_0 = true
-          break
-        end
-        if notation ~= self.custos then
-          inner[#inner + 1] = notation:createSvgFragment(ctxt)
-        end
-        _continue_0 = true
-      until true
-      if not _continue_0 then
-        break
+      local notation = notations[i + 1]
+      if notation ~= self.custos then
+        inner[#inner + 1] = notation:createSvgFragment(ctxt)
       end
     end
     local _list_0 = self.hyphenPrefixes or { }

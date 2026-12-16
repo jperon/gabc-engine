@@ -26,8 +26,20 @@ isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
 half = (n) -> math.floor n / 2
 -- Une notation porte-t-elle une note ? Un système sans aucune note (rubrique,
 -- syllabes à notes vides, barres sans note) se grave en texte seul : pas de
--- portée, pas de clé, pas de custos. Voir docs/agents/linebreaking.md.
-hasNote = (notation) -> notation.isNeume and notation.notes and #notation.notes > 0
+-- portée, pas de clé, pas de custos automatique de fin de système. Voir
+-- docs/agents/linebreaking.md.
+-- Un custos compte comme une note : une notation explicite a(k+) est créée
+-- comme Custos par le parseur (gabc.moon, atome « pitch+ »), son glyphe est
+-- posé à une position de portée (signs.moon, Custos.performLayout) et sa
+-- parole est gravée dans le même fragment. Sans ce classement, une ligne
+-- de custos seuls tombait dans le chemin texte seul, qui ne dessine ni
+-- portée ni clé et sautait le custos avec sa parole. Le custos automatique
+-- de fin de système, lui, ne vit pas dans score.notations : il est tenu
+-- par la ligne et annulé sur une ligne sans notes (buildFromChantNotationIndex),
+-- donc ce classement ne le ressuscite pas sur une rubrique.
+hasNote = (notation) ->
+  (notation.isNeume and notation.notes and #notation.notes > 0) or
+    isClass(notation, Custos)
 rangeHasNotes = (notations, start, count) ->
   for i = start, start + count - 1
     return true if hasNote notations[i + 1]
@@ -709,8 +721,9 @@ ChantLine = oop.extend ChantLayoutElement, {
     lastIndex = self.notationsStartIndex + self.numNotationsOnLine
     for i = self.notationsStartIndex, lastIndex - 1
       notation = notations[i + 1]
-      -- Un système sans notes ne grave aucun custos, même explicite.
-      continue if not self.hasNotes and isClass(notation, Custos)
+      -- Aucun saut pour les custos : hasNote compte tout custos de la
+      -- plage, donc un système sans notes n'en contient pas ; le dernier
+      -- custos de la ligne, tenu par self.custos, est gravé après la boucle.
       if notation != self.custos
         inner[#inner + 1] = notation\createSvgFragment ctxt
     for prefix in *self.hyphenPrefixes or {}
