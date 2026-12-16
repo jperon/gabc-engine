@@ -2102,27 +2102,40 @@ ChantLine.centerDividers = function(self, ctxt)
                     end
                   else
                     limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
+                    if isImplicitUnisonBetween(self.score.notations[k], notation) then
+                      limit = math.min(limit, math.max(0, notation.bounds.x - self.score.notations[k].bounds:right() - ctxt.intraNeumeSpacing))
+                    end
+                    local moved = nil
                     for m = k + 1, prevIndex do
-                      local moved = self.score.notations[m]
-                      if moved:hasLyrics() then
-                        local prevLyric = nil
-                        j = m - 2
-                        while j >= self.notationsStartIndex do
-                          if self.score.notations[j + 1]:hasLyrics() then
-                            prevLyric = self.score.notations[j + 1].lyrics[1]
-                            break
-                          end
-                          j = j - 1
+                      if self.score.notations[m]:hasLyrics() then
+                        moved = self.score.notations[m]
+                        break
+                      end
+                    end
+                    if moved then
+                      local prevLyric = nil
+                      j = k - 1
+                      while j >= self.notationsStartIndex do
+                        if self.score.notations[j + 1]:hasLyrics() then
+                          prevLyric = self.score.notations[j + 1].lyrics[1]
+                          break
                         end
-                        if prevLyric then
-                          local required
-                          if prevLyric:allowsConnector() then
-                            required = ctxt.hyphenWidth
-                          else
-                            required = ctxt.minLyricWordSpacing
-                          end
-                          limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric:getRight() - required))
+                        j = j - 1
+                      end
+                      if prevLyric then
+                        local wordBoundary = not continuesWord(prevLyric, moved.lyrics[1])
+                        local required
+                        if wordBoundary or not prevLyric:allowsConnector() then
+                          required = ctxt.minLyricWordSpacing
+                        else
+                          required = ctxt.hyphenWidth
                         end
+                        local floor = required
+                        if wordBoundary then
+                          local interverbal = ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
+                          floor = math.max(interverbal, required / 2)
+                        end
+                        limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric:getRight() - floor))
                       end
                     end
                   end
