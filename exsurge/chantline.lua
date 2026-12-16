@@ -189,6 +189,17 @@ isImplicitUnisonBetween = function(prev, next)
   end
   return not isExplicitBreak(lastNote.sourceGabc or "", prev.allowLineBreakBeforeNext ~= false)
 end
+local minimumSpaceBetween
+minimumSpaceBetween = function(ctxt, prev, curr)
+  local minimum = 0
+  if prev and prev.trailingSpace and type(prev.trailingSpace) == "table" and prev.trailingSpace.isNeumeSpace then
+    minimum = math.max(minimum, math.min(prev.trailingSpace(ctxt), ctxt.intraNeumeSpacing))
+  end
+  if isImplicitUnisonBetween(prev, curr) then
+    minimum = math.max(minimum, ctxt.intraNeumeSpacing)
+  end
+  return minimum > 0 and minimum or nil
+end
 local noteCounts
 noteCounts = function(score)
   if not (score.noteCounts) then
@@ -2004,6 +2015,10 @@ ChantLine.centerDividers = function(self, ctxt)
               local notation = self.score.notations[k + 1]
               if k > self.notationsStartIndex then
                 local limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
+                local minimum = minimumSpaceBetween(ctxt, self.score.notations[k], notation)
+                if minimum then
+                  limit = math.min(limit, math.max(0, notation.bounds.x - self.score.notations[k].bounds:right() - minimum))
+                end
                 if notation:hasLyrics() then
                   local prevLyric = nil
                   local j = k - 1
@@ -2092,8 +2107,9 @@ ChantLine.centerDividers = function(self, ctxt)
                     end
                   else
                     limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
-                    if isImplicitUnisonBetween(self.score.notations[k], notation) then
-                      limit = math.min(limit, math.max(0, notation.bounds.x - self.score.notations[k].bounds:right() - ctxt.intraNeumeSpacing))
+                    local minimum = minimumSpaceBetween(ctxt, self.score.notations[k], notation)
+                    if minimum then
+                      limit = math.min(limit, math.max(0, notation.bounds.x - self.score.notations[k].bounds:right() - minimum))
                     end
                     local moved = nil
                     for m = k + 1, prevIndex do
@@ -2285,10 +2301,7 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
   local guard = nil
   while k > firstIndex do
     local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
-    local minimum = 0
-    if isImplicitUnisonBetween(notations[k - 1], notations[k]) then
-      minimum = math.max(minimum, ctxt.intraNeumeSpacing)
-    end
+    local minimum = minimumSpaceBetween(ctxt, notations[k - 1], notations[k]) or 0
     if startsWordWithLyrics(notations[k]) then
       minimum = math.max(minimum, ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
     end
@@ -3744,6 +3757,10 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     else
       space.condensable = space.total * ctxt.condensingTolerance
     end
+    local minimum = minimumSpaceBetween(ctxt, prev, curr)
+    if minimum then
+      space.condensable = math.min(space.condensable, math.max(0, space.total - minimum))
+    end
     if curr.isDivider then
       space.condensable = math.min(space.condensable, math.max(0, space.total - minimumDividerSpace(ctxt, curr)))
     end
@@ -3775,9 +3792,6 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
   end
   if startsWithClefChange then
     space.condensable = 0
-  end
-  if isImplicitUnisonBetween(prev, curr) then
-    space.minimum = math.max(space.minimum or 0, ctxt.intraNeumeSpacing)
   end
   if startsWord then
     space.minimum = math.max(space.minimum or 0, ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
@@ -3915,12 +3929,22 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
           if not ctxt.alwaysDrawConnector and prevLyricRight + 0.1 > currLyricLeft - condensableSpacesSincePrevLyric.sum - space.condensable then
             local shift = prevLyricRight - currLyricLeft
             if shift < -0.1 then
-              local multiplier = shift / (condensableSpacesSincePrevLyric.sum + space.condensable)
-              local offset = 0
+              local available = space.condensable
               for _index_0 = 1, #condensableSpacesSincePrevLyric do
                 local s = condensableSpacesSincePrevLyric[_index_0]
-                offset = offset + (multiplier * s.condensable)
-                s.notation.bounds.x = s.notation.bounds.x + offset
+                available = available + s.condensable
+              end
+              if -shift > available + 1e-9 then
+                shift = -available
+              end
+              if shift < -0.1 then
+                local multiplier = shift / (condensableSpacesSincePrevLyric.sum + space.condensable)
+                local offset = 0
+                for _index_0 = 1, #condensableSpacesSincePrevLyric do
+                  local s = condensableSpacesSincePrevLyric[_index_0]
+                  offset = offset + (multiplier * s.condensable)
+                  s.notation.bounds.x = s.notation.bounds.x + offset
+                end
               end
             end
             curr.bounds.x = curr.bounds.x + shift

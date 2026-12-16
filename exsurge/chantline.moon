@@ -165,6 +165,23 @@ isImplicitUnisonBetween = (prev, next) ->
   return false unless lastNote.staffPosition == firstNote.staffPosition
   not isExplicitBreak(lastNote.sourceGabc or "", prev.allowLineBreakBeforeNext != false)
 
+-- Minimum d'un écart entre deux notations. Toute frontière neumatique
+-- (espace explicite « / », « // », blanc de mélisme, ou frontière implicite
+-- entre deux éléments) garde au moins l'espace interneumatique ordinaire
+-- (intraNeumeSpacing) : une coupure ne se comprime jamais sous la séparation
+-- visuelle de deux neumes accolés de la même syllabe. Un « /0 » plus étroit
+-- que cela garde sa largeur propre (on ne l'élargit pas). La réserve d'unisson
+-- (frontière implicite entre deux notes de même hauteur, même métrique que la
+-- distropha) vaut aussi intraNeumeSpacing. nil quand l'écart peut se refermer
+-- entièrement.
+minimumSpaceBetween = (ctxt, prev, curr) ->
+  minimum = 0
+  if prev and prev.trailingSpace and type(prev.trailingSpace) == "table" and prev.trailingSpace.isNeumeSpace
+    minimum = math.max minimum, math.min(prev.trailingSpace(ctxt), ctxt.intraNeumeSpacing)
+  if isImplicitUnisonBetween prev, curr
+    minimum = math.max minimum, ctxt.intraNeumeSpacing
+  minimum > 0 and minimum or nil
+
 -- Comptes de notes par syllabe (les groupes entre parenthèses du GABC) :
 -- notesInSyllable[k] = total de la syllabe de la notation k,
 -- notesBeforeInSyllable[k] = notes avant k dans cette syllabe,
@@ -1469,6 +1486,10 @@ ChantLine.centerDividers = (self, ctxt) ->
               notation = self.score.notations[k + 1]
               if k > self.notationsStartIndex
                 limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
+                minimum = minimumSpaceBetween ctxt, self.score.notations[k], notation
+                if minimum
+                  limit = math.min limit,
+                    math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimum)
                 if notation\hasLyrics!
                   prevLyric = nil
                   j = k - 1
@@ -1555,12 +1576,10 @@ ChantLine.centerDividers = (self, ctxt) ->
                         limit = math.min limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft)
                   else
                     limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
-                    -- Réserve d'unisson : même minimum qu'à la justification,
-                    -- l'écart entre deux notes de même hauteur ne se referme
-                    -- pas sous l'espace de la distropha.
-                    if isImplicitUnisonBetween self.score.notations[k], notation
+                    minimum = minimumSpaceBetween ctxt, self.score.notations[k], notation
+                    if minimum
                       limit = math.min limit,
-                        math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - ctxt.intraNeumeSpacing)
+                        math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimum)
                     -- Ne jamais pousser une parole sur la précédente ; entre
                     -- deux mots, une très légère compression reste permise
                     -- quand l'astérisque ne tient pas autrement. Seul l'écart
@@ -1708,12 +1727,11 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
   guard = nil
   while k > firstIndex
     gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
-    -- Ne pas retirer les minima typographiques : réserve d'unisson
-    -- (frontière implicite entre deux notes de même hauteur, même métrique
-    -- que la distropha) et espace inter-verbal au début d'un mot.
-    minimum = 0
-    if isImplicitUnisonBetween notations[k - 1], notations[k]
-      minimum = math.max minimum, ctxt.intraNeumeSpacing
+    -- Ne pas retirer les minima typographiques : espace neumatique explicite,
+    -- réserve d'unisson (frontière implicite entre deux notes de même
+    -- hauteur, même métrique que la distropha) et espace inter-verbal au
+    -- début d'un mot.
+    minimum = minimumSpaceBetween(ctxt, notations[k - 1], notations[k]) or 0
     if startsWordWithLyrics notations[k]
       minimum = math.max minimum, ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
     gap = math.max 0, gap - minimum if minimum > 0
@@ -2688,6 +2706,14 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
   else
     space.total = curr.bounds.x - prev.bounds\right!
     space.condensable = if hasBackspace(ctxt, prev) then 0 else space.total * ctxt.condensingTolerance
+    -- Un espace neumatique explicite (« / », « // », blanc de mélisme) ne se
+    -- comprime pas sous l'espace interneumatique ordinaire, et la réserve
+    -- d'unisson n'est pas compressible : la compression de ligne ne doit
+    -- jamais rendre une coupure plus serrée qu'une séparation ordinaire.
+    -- Voir docs/agents/linebreaking.md.
+    minimum = minimumSpaceBetween ctxt, prev, curr
+    if minimum
+      space.condensable = math.min space.condensable, math.max(0, space.total - minimum)
     -- L'espace avant une barre ne se comprime pas sous « // ».
     if curr.isDivider
       space.condensable = math.min space.condensable,
@@ -2702,10 +2728,6 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
       curr.bounds.x += shift
       space.total += shift
   space.condensable = 0 if startsWithClefChange
-  -- La réserve d'unisson n'est pas compressible : même métrique que la
-  -- distropha, qui est à l'intérieur d'un neume donc hors justification.
-  if isImplicitUnisonBetween prev, curr
-    space.minimum = math.max space.minimum or 0, ctxt.intraNeumeSpacing
   -- L'espace inter-verbal ajouté au début d'un mot est lui aussi un minimum :
   -- la condensation ne doit pas souder les notes de deux mots.
   if startsWord
@@ -2794,11 +2816,20 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
             prevLyricRight + 0.1 > currLyricLeft - condensableSpacesSincePrevLyric.sum - space.condensable
           shift = prevLyricRight - currLyricLeft
           if shift < -0.1
-            multiplier = shift / (condensableSpacesSincePrevLyric.sum + space.condensable)
-            offset = 0
+            -- Ne jamais comprimer un écart sous son minimum (espace
+            -- neumatique, réserve d'unisson) : on ne rapproche que ce que les
+            -- espaces condensables peuvent céder.
+            available = space.condensable
             for s in *condensableSpacesSincePrevLyric
-              offset += multiplier * s.condensable
-              s.notation.bounds.x += offset
+              available += s.condensable
+            if -shift > available + 1e-9
+              shift = -available
+            if shift < -0.1
+              multiplier = shift / (condensableSpacesSincePrevLyric.sum + space.condensable)
+              offset = 0
+              for s in *condensableSpacesSincePrevLyric
+                offset += multiplier * s.condensable
+                s.notation.bounds.x += offset
           curr.bounds.x += shift
           condensableSpaceSincePrevLyric = 0
           atLeastOneWithoutConnector = true
