@@ -1536,21 +1536,48 @@ ChantLine.centerDividers = (self, ctxt) ->
                         limit = math.min limit, math.max(0, LyricArray.getLeft moved.lyrics)
                   else
                     limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
-                    -- Ne jamais pousser une parole sur la précédente.
+                    -- Réserve d'unisson : même minimum qu'à la justification,
+                    -- l'écart entre deux notes de même hauteur ne se referme
+                    -- pas sous l'espace de la distropha.
+                    if isImplicitUnisonBetween self.score.notations[k], notation
+                      limit = math.min limit,
+                        math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - ctxt.intraNeumeSpacing)
+                    -- Ne jamais pousser une parole sur la précédente ; entre
+                    -- deux mots, une très légère compression reste permise
+                    -- quand l'astérisque ne tient pas autrement. Seul l'écart
+                    -- k -> k+1 se resserre : le reste de la plage recule en
+                    -- bloc et garde ses écarts internes, donc seule la
+                    -- première parole déplacée peut se rapprocher de la
+                    -- précédente.
+                    moved = nil
                     for m = k + 1, prevIndex
-                      moved = self.score.notations[m]
-                      if moved\hasLyrics!
-                        prevLyric = nil
-                        j = m - 2
-                        while j >= self.notationsStartIndex
-                          if self.score.notations[j + 1]\hasLyrics!
-                            prevLyric = self.score.notations[j + 1].lyrics[1]
-                            break
-                          j -= 1
-                        if prevLyric
-                          required = if prevLyric\allowsConnector! then ctxt.hyphenWidth else ctxt.minLyricWordSpacing
-                          limit = math.min limit,
-                            math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
+                      if self.score.notations[m]\hasLyrics!
+                        moved = self.score.notations[m]
+                        break
+                    if moved
+                      prevLyric = nil
+                      j = k - 1
+                      while j >= self.notationsStartIndex
+                        if self.score.notations[j + 1]\hasLyrics!
+                          prevLyric = self.score.notations[j + 1].lyrics[1]
+                          break
+                        j -= 1
+                      if prevLyric
+                        wordBoundary = not continuesWord prevLyric, moved.lyrics[1]
+                        required = if wordBoundary or not prevLyric\allowsConnector!
+                          ctxt.minLyricWordSpacing
+                        else
+                          ctxt.hyphenWidth
+                        floor = required
+                        if wordBoundary
+                          -- Compression des espaces entre mots, bornée :
+                          -- l'écart final garde au moins la moitié de
+                          -- l'espace de mot et jamais moins que l'espace
+                          -- inter-verbal du moteur.
+                          interverbal = ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
+                          floor = math.max interverbal, required / 2
+                        limit = math.min limit,
+                          math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - floor)
                   take = math.min need, limit
                   if take > 0.0001
                     for m = k + 1, prevIndex
