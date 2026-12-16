@@ -137,4 +137,27 @@ end
 assert(shared, "à 400 la rubrique est gravée")
 assert(count(shared, 'class="staffLine"') == 4, "une ligne notée garde sa portée")
 assert(count(shared, 'class=" note"') > 0, "une ligne notée garde ses notes")
+local CUSTOS_SOURCE = [[name: Custos seuls;
+%%
+(c4) Ky(f)ri(g)e(h) (z) a(k+) b(j+) c(l+) d(b+) e(a+) (::)
+]]
+local custosChunks = systems(init.render_svg(CUSTOS_SOURCE, 400))
+assert(#custosChunks == 2, "le saut de ligne doit isoler la ligne de custos")
+local custosLine = custosChunks[2]
+assert(count(custosLine, 'class="staffLine"') == 4, "une ligne de custos garde sa portée")
+assert(count(custosLine, "ChantNotationElement DoClef") == 1, "une ligne de custos garde sa clé")
+assert(count(custosLine, "ChantNotationElement Custos") == 5, "les cinq custos explicites doivent être gravés")
+local _list_1 = {
+  "a",
+  "b",
+  "c",
+  "d",
+  "e"
+}
+for _index_0 = 1, #_list_1 do
+  local letter = _list_1[_index_0]
+  assert(custosLine:find(">" .. letter .. "<", 1, true, "la parole " .. tostring(letter) .. " du custos doit être gravée"))
+end
+local custosLayout = layout(CUSTOS_SOURCE, 400)
+assert(custosLayout.score.lines[2].hasNotes, "un custos explicite compte comme note pour rangeHasNotes")
 return print("rubrique_spec: ok")
