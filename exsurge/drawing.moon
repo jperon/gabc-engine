@@ -475,6 +475,9 @@ ChantContext = oop.extend nil, {
     -- changent pas. Voir docs/agents/lyric-width.md.
     self.lyricWidthScale = 1
     self.lyricLetterSpacing = 0
+    -- Annotation au-dessus de la lettrine : facteur de taille de police
+    -- (défaut 1). Le centrage et le placement ne changent pas.
+    self.annotationScale = 1
     self.italicMeansElision = true
     self.lyricTie = "space"
     self.repeatVerseNumbers = true
@@ -600,6 +603,9 @@ ChantContext = oop.extend nil, {
         textStyle.size = textType.size self
       textStyle.font = font
       textStyle.color = self.textColor or "#000"
+    if self.textStyles.annotation
+      self.annotationBaseSize = self.textStyles.annotation.size
+      self.textStyles.annotation.size = self.annotationBaseSize * (self.annotationScale or 1)
     self.dropCapSizeAtFont = self.textStyles.dropCap and self.textStyles.dropCap.size
     self.setFontDropCapStyle = self.textStyles.dropCap
     self.dropCapSizeManuallySet = false
@@ -728,6 +734,17 @@ ChantContext = oop.extend nil, {
     spacing = tonumber spacing
     return if spacing == nil or spacing != spacing
     self.lyricLetterSpacing = math.max -0.02, math.min 0.02, spacing
+
+  -- Annotation : facteur du corps (défaut 1), une valeur positive. Multiplie
+  -- la taille des deux lignes ; le placement au-dessus de la lettrine et le
+  -- centrage restent ceux de la lettrine. À poser avant la mise en page.
+  setAnnotationScale: (self, scale) ->
+    scale = tonumber scale
+    return if scale == nil or scale != scale or scale <= 0 or scale == math.huge
+    self.annotationScale = scale
+    if self.annotationBaseSize and self.textStyles.annotation
+      self.textStyles.annotation.size = self.annotationBaseSize * scale
+    self\clearTextCache!
 
   -- Exsurge.Drawing.ts:2001
   updateHyphenWidth: (self) ->

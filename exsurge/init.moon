@@ -32,6 +32,8 @@ applyOptions = (ctxt, opts) ->
   -- de largeur (la largeur du tiret de syllabe en dépend).
   ctxt\setLyricWidthScale opts.lyricWidthScale if opts.lyricWidthScale != nil
   ctxt\setLyricLetterSpacing opts.lyricLetterSpacing if opts.lyricLetterSpacing != nil
+  -- Annotation au-dessus de la lettrine : facteur de taille (défaut 1).
+  ctxt\setAnnotationScale opts.annotationScale if opts.annotationScale != nil
   if opts.nabcFont
     ctxt.nabcFonts = { require "exsurge.nabc.#{opts.nabcFont}" }
   ctxt.nabcFonts = opts.nabcFonts if opts.nabcFonts

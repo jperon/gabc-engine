@@ -36,6 +36,9 @@ applyOptions = function(ctxt, opts)
   if opts.lyricLetterSpacing ~= nil then
     ctxt:setLyricLetterSpacing(opts.lyricLetterSpacing)
   end
+  if opts.annotationScale ~= nil then
+    ctxt:setAnnotationScale(opts.annotationScale)
+  end
   if opts.nabcFont then
     ctxt.nabcFonts = {
       require("exsurge.nabc." .. tostring(opts.nabcFont))
