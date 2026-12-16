@@ -79,3 +79,17 @@ for k = line.notationsStartIndex + 1, line.notationsStartIndex + line.numNotatio
   overlap = math.min(right, n.bounds\right!) - math.max(left, n.bounds.x)
   assert overlap <= 0.0001,
     "#{n.className} recouvert par l'astérisque de #{overlap} : étoile #{left}..#{right}, note #{n.bounds.x}..#{n.bounds\right!}"
+
+-- Même texte, largeur 300 : quand l'astérisque manque de place, la récupération
+-- d'espace ne doit pas faire reculer la première notation sous la clé de début
+-- de ligne (la clé occupe [startingClef.bounds.x, startingClef.bounds\right!]).
+ctxtNarrow, scoreNarrow = layout source, 300, TEXT
+checked = 0
+for l in *scoreNarrow.lines
+  continue unless l.hasNotes
+  first = scoreNarrow.notations[l.notationsStartIndex + 1]
+  assert first, "ligne avec notes sans première notation"
+  assert first.bounds.x >= l.startingClef.bounds\right! - 0.0001,
+    "première notation sous la clé : x=#{first.bounds.x} < fin de clé #{l.startingClef.bounds\right!}"
+  checked += 1
+assert checked > 0, "aucune ligne avec notes à la largeur 300"

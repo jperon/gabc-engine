@@ -80,3 +80,25 @@ for k = line.notationsStartIndex + 1, line.notationsStartIndex + line.numNotatio
     break
   end
 end
+local ctxtNarrow, scoreNarrow = layout(source, 300, TEXT)
+local checked = 0
+local _list_1 = scoreNarrow.lines
+for _index_0 = 1, #_list_1 do
+  local _continue_0 = false
+  repeat
+    local l = _list_1[_index_0]
+    if not (l.hasNotes) then
+      _continue_0 = true
+      break
+    end
+    local first = scoreNarrow.notations[l.notationsStartIndex + 1]
+    assert(first, "ligne avec notes sans première notation")
+    assert(first.bounds.x >= l.startingClef.bounds:right() - 0.0001, "première notation sous la clé : x=" .. tostring(first.bounds.x) .. " < fin de clé " .. tostring(l.startingClef.bounds:right()))
+    checked = checked + 1
+    _continue_0 = true
+  until true
+  if not _continue_0 then
+    break
+  end
+end
+return assert(checked > 0, "aucune ligne avec notes à la largeur 300")
