@@ -836,7 +836,7 @@ local ChantScore = oop.extend(nil, {
         left = self.dropCap:indentForLine(lineIndex)
       end
       if self.annotation and (not ctxt.mergeAnnotationWithTextLeft or self.dropCap) then
-        left = math.max(left, self.annotation.bounds.width * 2 + self.annotation.padding * 2)
+        left = math.max(left, self.annotation.bounds.width * 1.1 + self.annotation.padding * 2)
       end
       if self.dropCap and (self.dropCap.textBesideDropCap or not self:dropCapOnFirstLine(ctxt)) then
         textLeft = left
