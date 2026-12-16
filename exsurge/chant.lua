@@ -418,6 +418,7 @@ local ChantScore = oop.extend(nil, {
     self.dropCap = nil
     self.dropCapRelayouts = 0
     self.annotation = nil
+    self.annotationScale = (ctxt and ctxt.annotationScale) or 1
     self.compiled = false
     self.autoColoring = true
     self.needsLayout = true
@@ -1417,6 +1418,7 @@ local ChantScore = oop.extend(nil, {
         parts[#parts + 1] = ""
       end
     end
+    parts[#parts + 1] = js.numstr(self.annotationScale or 1)
     return table.concat(parts, ";")
   end,
   paginate = function(self, height, firstPageHeight)

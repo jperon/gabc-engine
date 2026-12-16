@@ -720,6 +720,9 @@ render = function(source, w, render_opts)
   if render_opts.lyricLetterSpacing ~= nil then
     opts.lyricLetterSpacing = render_opts.lyricLetterSpacing
   end
+  if render_opts.annotationScale ~= nil then
+    opts.annotationScale = render_opts.annotationScale
+  end
   if render_opts.avoid_final_widow ~= nil then
     opts.avoidFinalWidow = render_opts.avoid_final_widow
   end

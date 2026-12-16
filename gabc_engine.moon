@@ -575,6 +575,8 @@ render = (source, w, render_opts) ->
   -- de la portée inchangées. Voir docs/agents/lyric-width.md.
   opts.lyricWidthScale = render_opts.lyricWidthScale if render_opts.lyricWidthScale != nil
   opts.lyricLetterSpacing = render_opts.lyricLetterSpacing if render_opts.lyricLetterSpacing != nil
+  -- Annotation au-dessus de la lettrine : facteur de taille (défaut 1).
+  opts.annotationScale = render_opts.annotationScale if render_opts.annotationScale != nil
   -- Veuve finale : seuils de reliquat et compression maximale (exsurge).
   opts.avoidFinalWidow = render_opts.avoid_final_widow if render_opts.avoid_final_widow != nil
   opts.widowNeumes = render_opts.widow_neumes if render_opts.widow_neumes != nil

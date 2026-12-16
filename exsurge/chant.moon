@@ -319,6 +319,7 @@ ChantScore = oop.extend nil, {
     self.dropCap = nil
     self.dropCapRelayouts = 0
     self.annotation = nil
+    self.annotationScale = (ctxt and ctxt.annotationScale) or 1
     self.compiled = false
     self.autoColoring = true
     self.needsLayout = true
@@ -999,6 +1000,9 @@ ChantScore = oop.extend nil, {
         }, ","
       else
         parts[#parts + 1] = ""
+    -- L'échelle de l'annotation entre dans la clé de disposition/SVG même
+    -- quand ses métriques coïncident.
+    parts[#parts + 1] = js.numstr(self.annotationScale or 1)
     table.concat parts, ";"
 
   -- Chant.ts:1949
