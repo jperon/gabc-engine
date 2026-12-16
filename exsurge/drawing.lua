@@ -688,6 +688,8 @@ local ChantContext = oop.extend(nil, {
     self.dropCapAnchor = "baseline"
     self.defaultLanguage = D.defaultLanguage
     self.lyricCentering = "vowel"
+    self.lyricWidthScale = 1
+    self.lyricLetterSpacing = 0
     self.italicMeansElision = true
     self.lyricTie = "space"
     self.repeatVerseNumbers = true
@@ -948,6 +950,20 @@ local ChantContext = oop.extend(nil, {
   end,
   createStyle = function(self)
     return "<style>" .. self:createStyleCss() .. "</style>"
+  end,
+  setLyricWidthScale = function(self, scale)
+    scale = tonumber(scale)
+    if scale == nil or scale ~= scale then
+      return 
+    end
+    self.lyricWidthScale = math.max(0.95, math.min(1.05, scale))
+  end,
+  setLyricLetterSpacing = function(self, spacing)
+    spacing = tonumber(spacing)
+    if spacing == nil or spacing ~= spacing then
+      return 
+    end
+    self.lyricLetterSpacing = math.max(-0.02, math.min(0.02, spacing))
   end,
   updateHyphenWidth = function(self)
     local hyphen = D.Lyric.new(self, self.syllableConnector, D.LyricType.SingleSyllable)
@@ -2306,6 +2322,54 @@ local TextElement = oop.extend(ChantLayoutElement, {
   measureSubstringBBox = function(self, ctxt, length)
     return self:measureSubstring(ctxt, length, true)
   end,
+  isLyricText = function(self)
+    return self.textType == TextTypes.lyric
+  end,
+  lyricScale = function(self, ctxt)
+    if self:isLyricText() then
+      return (ctxt.lyricWidthScale or 1)
+    else
+      return 1
+    end
+  end,
+  lyricSpacing = function(self, ctxt)
+    if not (self:isLyricText()) then
+      return 0
+    end
+    return (ctxt.lyricLetterSpacing or 0) * self.fontSize(ctxt) * (self.resize or 1)
+  end,
+  measureSpanText = function(self, ctxt, span, text)
+    local properties = span:mergedProperties()
+    local font = ctxt:getFontForProperties(properties, (ordered_get(properties, "font-family") or self.fontFamily(ctxt)))
+    local smallCaps = ordered_get(properties, "font-variant") == "small-caps"
+    local spanFontSize = self:fontSizeForProperties(ctxt, properties)
+    local metrics = nil
+    if not (font.getPath) then
+      local run = ctxt:layoutFontkitText(font, text, smallCaps)
+      local multiplier = spanFontSize / font.unitsPerEm
+      metrics = {
+        width = run.advanceWidth * multiplier,
+        minX = run.bbox.minX * multiplier,
+        y = -run.bbox.maxY * multiplier,
+        height = run.bbox.height * multiplier
+      }
+    else
+      local measured = ctxt:measureOpenTypeText(font, text, spanFontSize, smallCaps)
+      metrics = {
+        width = measured.advanceWidth,
+        minX = measured.bbox.x1,
+        y = measured.bbox.y1,
+        height = measured.bbox.y2 - measured.bbox.y1
+      }
+    end
+    local scale = self:lyricScale(ctxt)
+    local spacing = self:lyricSpacing(ctxt)
+    if scale ~= 1 or spacing ~= 0 then
+      metrics.width = metrics.width * scale + #js.chars(text) * spacing
+      metrics.minX = metrics.minX * scale
+    end
+    return metrics
+  end,
   measureSubstring = function(self, ctxt, length, returnBBox, lastLineOnly, strategy)
     if returnBBox == nil then
       returnBBox = false
@@ -2358,29 +2422,11 @@ local TextElement = oop.extend(ChantLayoutElement, {
       if strategy == TextMeasuringStrategy.Canvas then
         error("canvas non porté")
       elseif strategy == TextMeasuringStrategy.OpenTypeJS and ctxt.fontDictionary then
-        local properties = span:mergedProperties()
-        local font = ctxt:getFontForProperties(properties, (ordered_get(properties, "font-family") or self.fontFamily(ctxt)))
-        local smallCaps = ordered_get(properties, "font-variant") == "small-caps"
-        local spanFontSize = self:fontSizeForProperties(ctxt, properties)
-        if not (font.getPath) then
-          local run = ctxt:layoutFontkitText(font, myText, smallCaps)
-          local multiplier = spanFontSize / font.unitsPerEm
-          local subBbox = run.bbox
-          local subWidth = run.advanceWidth * multiplier
-          bbox:unionWith(width + subBbox.minX * multiplier, baseline - subBbox.maxY * multiplier, subWidth - subBbox.minX * multiplier, subBbox.height * multiplier)
-          width = width + subWidth
-          if js.isa(self, D.DropCap) then
-            width = width - (subBbox.minX * multiplier)
-          end
-        else
-          local measured = ctxt:measureOpenTypeText(font, myText, spanFontSize, smallCaps)
-          local subBbox = measured.bbox
-          local subWidth = measured.advanceWidth
-          bbox:unionWith(width + subBbox.x1, baseline + subBbox.y1, subWidth - subBbox.x1, subBbox.y2 - subBbox.y1)
-          width = width + subWidth
-          if js.isa(self, D.DropCap) then
-            width = width - subBbox.x1
-          end
+        local metrics = self:measureSpanText(ctxt, span, myText)
+        bbox:unionWith(width + metrics.minX, baseline + metrics.y, metrics.width - metrics.minX, metrics.height)
+        width = width + metrics.width
+        if js.isa(self, D.DropCap) then
+          width = width - metrics.minX
         end
       elseif strategy == TextMeasuringStrategy.Svg then
         error("DOM non porté")
@@ -2675,8 +2721,13 @@ local TextElement = oop.extend(ChantLayoutElement, {
   getExtraStyleProperties = function(self, ctxt)
     return ctxt.baseTextStyle or { }
   end,
-  getSvgProps = function(self)
-    return A("source-index", self.sourceIndex, "x", self.bounds.x, "y", self.bounds.y, "class", js.trim16(self:getCssClasses()), "text-anchor", self.textAnchor)
+  getSvgProps = function(self, ctxt)
+    local options = A("source-index", self.sourceIndex, "x", self.bounds.x, "y", self.bounds.y, "class", js.trim16(self:getCssClasses()), "text-anchor", self.textAnchor)
+    local spacing = ctxt and self:lyricSpacing(ctxt)
+    if spacing and spacing ~= 0 then
+      put(options, "letter-spacing", js.numstr(spacing))
+    end
+    return options
   end,
   getSpanOptions = function(self, span, ctxt, useStyleObject)
     if useStyleObject == nil then
@@ -2758,13 +2809,18 @@ local TextElement = oop.extend(ChantLayoutElement, {
           text = text:sub(#leading + 1)
         end
       end
+      if self:isLyricText() and text ~= "" and not js.truthy(span.textLength) and ((ctxt.lyricWidthScale or 1) ~= 1 or (ctxt.lyricLetterSpacing or 0) ~= 0) then
+        local spanWidth = self:measureSpanText(ctxt, span, text).width
+        put(options, "textLength", js.numstr(spanWidth))
+        put(options, "lengthAdjust", "spacingAndGlyphs")
+      end
       spans[#spans + 1] = QuickSvg.createFragment("tspan", options, escapeForTspan(text))
       position = position + js.length16(span.text)
       if js.truthy(span.newLine) then
         firstLine = false
       end
     end
-    local options = self:getSvgProps()
+    local options = self:getSvgProps(ctxt)
     local extraStyleProperties = self:getExtraStyleProperties(ctxt)
     put(options, "style", getCssForProperties(extraStyleProperties))
     if #extraStyleProperties > 0 then

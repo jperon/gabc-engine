@@ -714,6 +714,12 @@ render = function(source, w, render_opts)
   if render_opts.rubric_italics ~= nil then
     opts.rubric_italics = render_opts.rubric_italics
   end
+  if render_opts.lyricWidthScale ~= nil then
+    opts.lyricWidthScale = render_opts.lyricWidthScale
+  end
+  if render_opts.lyricLetterSpacing ~= nil then
+    opts.lyricLetterSpacing = render_opts.lyricLetterSpacing
+  end
   if render_opts.avoid_final_widow ~= nil then
     opts.avoidFinalWidow = render_opts.avoid_final_widow
   end

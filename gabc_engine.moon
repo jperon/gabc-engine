@@ -570,6 +570,11 @@ render = (source, w, render_opts) ->
   -- reste avec la dernière partie du mot, le préfixe finit la ligne précédente.
   opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables if render_opts.hyphenate_within_syllables != nil
   opts.rubric_italics = render_opts.rubric_italics if render_opts.rubric_italics != nil
+  -- Paroles seulement : condensation horizontale des glyphes (0,95–1,05) et
+  -- interlettrage en fraction du corps (±0,02) ; notes et rubriques au-dessus
+  -- de la portée inchangées. Voir docs/agents/lyric-width.md.
+  opts.lyricWidthScale = render_opts.lyricWidthScale if render_opts.lyricWidthScale != nil
+  opts.lyricLetterSpacing = render_opts.lyricLetterSpacing if render_opts.lyricLetterSpacing != nil
   -- Veuve finale : seuils de reliquat et compression maximale (exsurge).
   opts.avoidFinalWidow = render_opts.avoid_final_widow if render_opts.avoid_final_widow != nil
   opts.widowNeumes = render_opts.widow_neumes if render_opts.widow_neumes != nil

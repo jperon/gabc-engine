@@ -30,6 +30,12 @@ applyOptions = function(ctxt, opts)
   if opts.dimensions then
     ctxt:setDimensions(opts.dimensions)
   end
+  if opts.lyricWidthScale ~= nil then
+    ctxt:setLyricWidthScale(opts.lyricWidthScale)
+  end
+  if opts.lyricLetterSpacing ~= nil then
+    ctxt:setLyricLetterSpacing(opts.lyricLetterSpacing)
+  end
   if opts.nabcFont then
     ctxt.nabcFonts = {
       require("exsurge.nabc." .. tostring(opts.nabcFont))

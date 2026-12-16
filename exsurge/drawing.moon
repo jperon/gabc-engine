@@ -470,6 +470,11 @@ ChantContext = oop.extend nil, {
 
     self.defaultLanguage = D.defaultLanguage
     self.lyricCentering = "vowel"
+    -- Paroles : condensation horizontale des glyphes (0,95–1,05) et
+    -- interlettrage en fraction du corps (±0,02). La hauteur et le corps ne
+    -- changent pas. Voir docs/agents/lyric-width.md.
+    self.lyricWidthScale = 1
+    self.lyricLetterSpacing = 0
     self.italicMeansElision = true
     self.lyricTie = "space"
     self.repeatVerseNumbers = true
@@ -710,6 +715,19 @@ ChantContext = oop.extend nil, {
 
   -- Exsurge.Drawing.ts:1997
   createStyle: (self) -> "<style>" .. self\createStyleCss! .. "</style>"
+
+  -- Paroles : facteur de largeur et interlettrage. Les valeurs hors de la
+  -- plage sûre sont ramenées aux bornes (une échelle négative inverserait le
+  -- texte). À poser avant la mise en page : la largeur du tiret en dépend.
+  setLyricWidthScale: (self, scale) ->
+    scale = tonumber scale
+    return if scale == nil or scale != scale
+    self.lyricWidthScale = math.max 0.95, math.min 1.05, scale
+
+  setLyricLetterSpacing: (self, spacing) ->
+    spacing = tonumber spacing
+    return if spacing == nil or spacing != spacing
+    self.lyricLetterSpacing = math.max -0.02, math.min 0.02, spacing
 
   -- Exsurge.Drawing.ts:2001
   updateHyphenWidth: (self) ->
@@ -1758,6 +1776,57 @@ TextElement = oop.extend ChantLayoutElement, {
   -- Drawing.ts:3796
   measureSubstringBBox: (self, ctxt, length) -> self\measureSubstring ctxt, length, true
 
+  -- Paroles : seuls les éléments de texte lyrique portent la condensation et
+  -- l'interlettrage ; notes, rubriques et annotations au-dessus de la portée
+  -- ne sont jamais touchées.
+  isLyricText: (self) -> self.textType == TextTypes.lyric
+
+  lyricScale: (self, ctxt) ->
+    if self\isLyricText! then (ctxt.lyricWidthScale or 1) else 1
+
+  -- Interlettrage en unités utilisateur : fraction du corps des paroles,
+  -- réduite comme le texte quand la ligne est comprimée (resize).
+  lyricSpacing: (self, ctxt) ->
+    unless self\isLyricText!
+      return 0
+    (ctxt.lyricLetterSpacing or 0) * self.fontSize(ctxt) * (self.resize or 1)
+
+  -- Mesure d'un fragment de span, sans gestion de ligne ni de coupure :
+  -- métriques du dessin choisi, puis condensation et interlettrage des
+  -- paroles. La même fonction sert à la mesure et à la largeur forcée du SVG.
+  measureSpanText: (self, ctxt, span, text) ->
+    properties = span\mergedProperties!
+    font = ctxt\getFontForProperties properties, (ordered_get(properties, "font-family") or self.fontFamily(ctxt))
+    smallCaps = ordered_get(properties, "font-variant") == "small-caps"
+    spanFontSize = self\fontSizeForProperties ctxt, properties
+    metrics = nil
+    unless font.getPath
+      run = ctxt\layoutFontkitText font, text, smallCaps
+      multiplier = spanFontSize / font.unitsPerEm
+      metrics = {
+        width: run.advanceWidth * multiplier
+        minX: run.bbox.minX * multiplier
+        y: -run.bbox.maxY * multiplier
+        height: run.bbox.height * multiplier
+      }
+    else
+      measured = ctxt\measureOpenTypeText font, text, spanFontSize, smallCaps
+      metrics = {
+        width: measured.advanceWidth
+        minX: measured.bbox.x1
+        y: measured.bbox.y1
+        height: measured.bbox.y2 - measured.bbox.y1
+      }
+    scale = self\lyricScale ctxt
+    spacing = self\lyricSpacing ctxt
+    if scale != 1 or spacing != 0
+      -- La condensation porte sur la largeur ; la hauteur et la ligne de
+      -- base restent celles de la police. L'interlettrage s'ajoute après
+      -- chaque caractère, une fois la condensation appliquée.
+      metrics.width = metrics.width * scale + #js.chars(text) * spacing
+      metrics.minX = metrics.minX * scale
+    metrics
+
   -- Drawing.ts:3811
   measureSubstring: (self, ctxt, length, returnBBox, lastLineOnly, strategy) ->
     returnBBox = false if returnBBox == nil
@@ -1793,28 +1862,12 @@ TextElement = oop.extend ChantLayoutElement, {
       if strategy == TextMeasuringStrategy.Canvas
         error "canvas non porté"
       elseif strategy == TextMeasuringStrategy.OpenTypeJS and ctxt.fontDictionary
-        properties = span\mergedProperties!
-        font = ctxt\getFontForProperties properties, (ordered_get(properties, "font-family") or self.fontFamily(ctxt))
-        smallCaps = ordered_get(properties, "font-variant") == "small-caps"
-        spanFontSize = self\fontSizeForProperties ctxt, properties
-        unless font.getPath
-          run = ctxt\layoutFontkitText font, myText, smallCaps
-          multiplier = spanFontSize / font.unitsPerEm
-          subBbox = run.bbox
-          subWidth = run.advanceWidth * multiplier
-          bbox\unionWith width + subBbox.minX * multiplier, baseline - subBbox.maxY * multiplier,
-            subWidth - subBbox.minX * multiplier, subBbox.height * multiplier
-          width += subWidth
-          if js.isa self, D.DropCap
-            width -= subBbox.minX * multiplier
-        else
-          measured = ctxt\measureOpenTypeText font, myText, spanFontSize, smallCaps
-          subBbox = measured.bbox
-          subWidth = measured.advanceWidth
-          bbox\unionWith width + subBbox.x1, baseline + subBbox.y1, subWidth - subBbox.x1, subBbox.y2 - subBbox.y1
-          width += subWidth
-          if js.isa self, D.DropCap
-            width -= subBbox.x1
+        metrics = self\measureSpanText ctxt, span, myText
+        bbox\unionWith width + metrics.minX, baseline + metrics.y,
+          metrics.width - metrics.minX, metrics.height
+        width += metrics.width
+        if js.isa self, D.DropCap
+          width -= metrics.minX
       elseif strategy == TextMeasuringStrategy.Svg
         error "DOM non porté"
       subStringLength += js.length16 myText
@@ -2009,9 +2062,13 @@ TextElement = oop.extend ChantLayoutElement, {
   getExtraStyleProperties: (self, ctxt) -> ctxt.baseTextStyle or {}
 
   -- Drawing.ts:4306
-  getSvgProps: (self) ->
-    A "source-index", self.sourceIndex, "x", self.bounds.x, "y", self.bounds.y,
+  getSvgProps: (self, ctxt) ->
+    options = A "source-index", self.sourceIndex, "x", self.bounds.x, "y", self.bounds.y,
       "class", js.trim16(self\getCssClasses!), "text-anchor", self.textAnchor
+    spacing = ctxt and self\lyricSpacing(ctxt)
+    if spacing and spacing != 0
+      put options, "letter-spacing", js.numstr(spacing)
+    options
 
   -- Drawing.ts:4317
   getSpanOptions: (self, span, ctxt, useStyleObject) ->
@@ -2078,10 +2135,19 @@ TextElement = oop.extend ChantLayoutElement, {
         if leading and text\match "[^ ]"
           put options, "x", self.bounds.x + self\measureSubstring(ctxt, position + #leading)
           text = text\sub #leading + 1
+      -- Condensation des paroles : la largeur du tspan est forcée à sa mesure
+      -- condensée, ce qui condense les glyphes (spacingAndGlyphs) sans toucher
+      -- à leur hauteur ni à la ligne de base. Un textLength déjà posé (tiret
+      -- de syllabe) est déjà à l'échelle et garde la priorité.
+      if self\isLyricText! and text != "" and not js.truthy(span.textLength) and
+          ((ctxt.lyricWidthScale or 1) != 1 or (ctxt.lyricLetterSpacing or 0) != 0)
+        spanWidth = self\measureSpanText(ctxt, span, text).width
+        put options, "textLength", js.numstr(spanWidth)
+        put options, "lengthAdjust", "spacingAndGlyphs"
       spans[#spans + 1] = QuickSvg.createFragment "tspan", options, escapeForTspan(text)
       position += js.length16 span.text
       firstLine = false if js.truthy span.newLine
-    options = self\getSvgProps!
+    options = self\getSvgProps(ctxt)
     extraStyleProperties = self\getExtraStyleProperties ctxt
     put options, "style", getCssForProperties(extraStyleProperties)
     if #extraStyleProperties > 0
