@@ -37,13 +37,15 @@ annotation_width = function(svg)
 end
 local svg = render({
   dimensions = {
-    dropcapscale = 2
+    dropcapscale = 2,
+    annotationpadding = 0
   }
 })
 local x = annotation_x(svg)
 local width = annotation_width(svg)
 local left = staff_left(svg)
 assert(width > 0, "annotation vide")
-assert(x - width / 2 >= -0.01, "annotation hors page à gauche : x=" .. tostring(x) .. ", largeur=" .. tostring(width))
-assert(x + width <= left + 0.01, "annotation sur la portée : x=" .. tostring(x) .. ", largeur=" .. tostring(width) .. ", portée=" .. tostring(left))
+local reserve = 0.04
+assert(x - width / 2 >= reserve * width, "annotation collée au bord gauche : x=" .. tostring(x) .. ", largeur=" .. tostring(width) .. ", portée=" .. tostring(left))
+assert(x + width / 2 <= left - reserve * width, "annotation collée à la portée : x=" .. tostring(x) .. ", largeur=" .. tostring(width) .. ", portée=" .. tostring(left))
 return print("annotation_margin_spec: ok")
