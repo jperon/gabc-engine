@@ -16,8 +16,12 @@ Deux réglages de rendu, transmis par `render_opts` de `gabc_engine.render`
 
 Les valeurs hors bornes sont ramenées aux bornes par
 `ChantContext\setLyricWidthScale` / `setLyricLetterSpacing` (une échelle
-négative inverserait le texte). À poser avant la mise en page : la largeur du
-tiret de syllabe (`hyphenWidth`) est mesurée avec les mêmes réglages.
+négative inverserait le texte). `setLyricWidthScale` accepte un second
+argument facultatif `{ min, max }` qui élargit la plage admise (la recherche
+`targetlines` s'en sert, voir `docs/agents/targetlines.md`) ; sans lui, la
+plage historique 0,95–1,05 reste appliquée. À poser avant la mise en page : la
+largeur du tiret de syllabe (`hyphenWidth`) est mesurée avec les mêmes
+réglages.
 
 ## Portée
 

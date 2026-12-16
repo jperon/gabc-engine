@@ -29,8 +29,10 @@ applyOptions = (ctxt, opts) ->
   -- les options suivantes (lettrine, NABC…) lisent les valeurs recalculées.
   ctxt\setDimensions opts.dimensions if opts.dimensions
   -- Paroles : condensation horizontale et interlettrage, avant tout calcul
-  -- de largeur (la largeur du tiret de syllabe en dépend).
-  ctxt\setLyricWidthScale opts.lyricWidthScale if opts.lyricWidthScale != nil
+  -- de largeur (la largeur du tiret de syllabe en dépend). `lyricWidthScaleBounds`
+  -- (facultatif) élargit la plage admise pour la recherche targetlines.
+  if opts.lyricWidthScale != nil
+    ctxt\setLyricWidthScale opts.lyricWidthScale, opts.lyricWidthScaleBounds
   ctxt\setLyricLetterSpacing opts.lyricLetterSpacing if opts.lyricLetterSpacing != nil
   -- Annotation au-dessus de la lettrine : facteur de taille (défaut 1).
   ctxt\setAnnotationScale opts.annotationScale if opts.annotationScale != nil

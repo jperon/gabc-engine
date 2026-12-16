@@ -953,12 +953,22 @@ local ChantContext = oop.extend(nil, {
   createStyle = function(self)
     return "<style>" .. self:createStyleCss() .. "</style>"
   end,
-  setLyricWidthScale = function(self, scale)
+  setLyricWidthScale = function(self, scale, bounds)
     scale = tonumber(scale)
     if scale == nil or scale ~= scale then
       return 
     end
-    self.lyricWidthScale = math.max(0.95, math.min(1.05, scale))
+    local lo, hi = 0.95, 1.05
+    if bounds then
+      local b_lo = tonumber(bounds[1])
+      local b_hi = tonumber(bounds[2])
+      if b_lo and b_lo == b_lo and b_hi and b_hi == b_hi then
+        lo, hi = math.min(b_lo, b_hi), math.max(b_lo, b_hi)
+        lo = math.max(0.01, lo)
+        hi = math.max(lo, hi)
+      end
+    end
+    self.lyricWidthScale = math.max(lo, math.min(hi, scale))
   end,
   setLyricLetterSpacing = function(self, spacing)
     spacing = tonumber(spacing)
