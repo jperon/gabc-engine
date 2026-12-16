@@ -137,6 +137,24 @@ ordinaire). `test/neume_cut_spacing_spec` vérifie les largeurs nominales, le
 plancher à 200 et 220 unités de large (2,08 et 3,75 avant correctif), le cas
 « // » et le passage du livre « lo » de « a sǽculo » (670-56).
 
+### Point de mora à une coupure
+
+Le point de mora fait partie de l'encre de la notation : à une coupure
+étiquetée, l'espace se mesure après le point et garde sa largeur nominale.
+`exsurge/markings.moon` (`Mora`) ne kerna donc l'origine du point que dans un
+espace de queue ordinaire, jamais dans un `NeumeSpace`. La règle ne dépend ni
+de la forme de la note pointée (punctum ou inclinatum) ni de la position
+explicite du point : « . », « .0 » (dessous) et « .1 » (dessus) ne changent que
+le décalage vertical.
+
+`test/mora_cut_spacing_spec` fixe les deux motifs du défaut, Béniamin
+`(f.0hvGF'g)` et « Qui regis » `(hF.hvF'Ef)`, plus « . » et « .1 » : l'écart
+point→virga doit valoir `intraNeumeSpacing` à ±0,5 pt. Avant correctif, le
+punctum pointé laissait 3,12 pt quand l'inclinatum gardait 6 (intra = 6).
+Deux références `svg_spec` changent
+(`christus-factus-est-optimal`, `fixture-dextera-domini-verse-1`) : même
+motif, la position du point n'écrase plus l'espace de coupure.
+
 Référence GR 1961 (`graduale1961.pdf`, page 78 du PDF, 300 dpi) : interligne
 ≈ 32,7 px, écart ordinaire entre neumes ≈ 7 px (0,22 interligne), « // »
 ≈ 12 px (0,37). Le moteur est donc déjà plus large nominalement (/ = 0,5
