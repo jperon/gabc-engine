@@ -400,6 +400,104 @@ readable_error = (err, source) ->
   else
     "GABC invalide : " .. msg
 
+-- targetlines : nombre de systèmes idéal, ou liste ordonnée du préféré au
+-- moins préféré. On ne garde que les entiers positifs, sans doublon ; une
+-- valeur vide ou invalide désactive la recherche.
+normalize_targetlines = (value) ->
+  return nil if value == nil
+  list = if type(value) == "table" then value else { value }
+  targets = {}
+  seen = {}
+  for item in *list
+    n = tonumber item
+    if n and n > 0 and n == math.floor(n) and not seen[n]
+      seen[n] = true
+      targets[#targets + 1] = n
+  if #targets > 0 then targets else nil
+
+-- Bornes de l'échelle des paroles pour targetlines : par défaut 0,94–1,03
+-- (condensation légère, notes et neumes intacts). Une borne inversée est
+-- remise dans l'ordre et la plage est ramenée à des valeurs positives.
+targetlines_bounds = (render_opts) ->
+  lo = tonumber render_opts.targetlines_min_scale
+  hi = tonumber render_opts.targetlines_max_scale
+  lo = 0.94 if lo == nil or lo != lo
+  hi = 1.03 if hi == nil or hi != hi
+  lo, hi = hi, lo if lo > hi
+  lo = math.max 0.01, math.min 4, lo
+  hi = math.max 0.01, math.min 4, hi
+  lo, hi
+
+-- Recherche dichotomique bornée de l'échelle des paroles pour atteindre un des
+-- nombres de systèmes de `targets` (du plus préféré au moins préféré).
+-- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
+-- Renvoie le meilleur rendu (le plus préféré, puis l'échelle la plus proche de
+-- l'échelle de base), l'échelle retenue, si une cible est atteinte et le nombre
+-- de passes. Déterministe : mêmes entrées, mêmes évaluations, même résultat.
+search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes) ->
+  rank = {}
+  for i, target in ipairs targets
+    rank[target] = i
+  cache = {}
+  passes = 0
+  best = nil
+  consider = (scale, svg, lines) ->
+    count = #lines
+    r = rank[count]
+    return nil unless r
+    if not best or r < best.rank or
+        (r == best.rank and math.abs(scale - base_scale) < math.abs(best.scale - base_scale))
+      best = { :scale, :svg, :lines, :count, rank: r }
+  evaluate = (scale, limit) ->
+    key = string.format "%.9f", scale
+    return cache[key] if cache[key]
+    return nil if passes >= limit
+    passes += 1
+    svg, lines, err = render_at scale
+    return nil, err unless svg
+    entry = { :scale, :svg, :lines, count: #lines }
+    cache[key] = entry
+    consider scale, svg, lines
+    entry
+  base, err = evaluate base_scale, max_passes
+  return nil, err unless base
+  for index, target in ipairs targets
+    -- Une cible plus préférée déjà atteinte rend les suivantes inutiles ; une
+    -- cible moins préférée trouvée par hasard est encore affinée à son tour.
+    break if best and best.rank < index
+    -- Réserve au moins deux passes pour chaque cible suivante.
+    remaining = max_passes - passes
+    reserve = 2 * (#targets - index)
+    budget = math.max 2, remaining - reserve
+    limit = math.min max_passes, passes + budget
+    if target < base.count
+      far = evaluate lo, limit
+      if far and far.count <= target
+        left, right = lo, base_scale
+        while passes < limit and right - left > 0.0001
+          mid = (left + right) / 2
+          entry = evaluate mid, limit
+          break unless entry
+          if entry.count > target
+            right = mid
+          else
+            left = mid
+    elseif target > base.count
+      far = evaluate hi, limit
+      if far and far.count >= target
+        left, right = base_scale, hi
+        while passes < limit and right - left > 0.0001
+          mid = (left + right) / 2
+          entry = evaluate mid, limit
+          break unless entry
+          if entry.count < target
+            left = mid
+          else
+            right = mid
+  if best
+    return best.svg, best.lines, best.scale, true, passes
+  base.svg, base.lines, base.scale, false, passes
+
 M = {
   :parse_size
   :initial_style
@@ -413,6 +511,9 @@ M = {
   :svg_for_page
   :readable_error
   :inline_text_styles
+  :normalize_targetlines
+  :targetlines_bounds
+  :search_targetlines
 
   path: nil
   svg: nil
@@ -438,6 +539,12 @@ M = {
   cached_index: -1
   cached_bb: nil
   cached_h: 0
+  -- Résultat du dernier rendu : nombre de systèmes, échelle des paroles
+  -- effectivement retenue (targetlines ou lyricWidthScale) et cible atteinte.
+  line_count: 0
+  lyric_width_scale: 1
+  targetlines_achieved: false
+  targetlines_passes: 0
   last_error: nil
   font_time: 0
   render_time: 0
@@ -629,9 +736,41 @@ render = (source, w, render_opts) ->
   -- on vient de l'ajouter au vu des notes.
   if nabc_added or (source\match "nabc%-lines%s*:%s*[1-9]")
     opts.nabcFont = nabc_font_for source
-  ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
-  unless ok
-    return nil, nil, readable_error tostring(svg), original_source
+  svg, lines = nil, nil
+  targets = normalize_targetlines render_opts.targetlines
+  if targets
+    lo, hi = targetlines_bounds render_opts
+    base_scale = tonumber render_opts.lyricWidthScale
+    base_scale = 1 if base_scale == nil or base_scale != base_scale
+    base_scale = math.max lo, math.min hi, base_scale
+    max_passes = tonumber render_opts.targetlines_max_passes
+    max_passes = 12 if max_passes == nil or max_passes != max_passes
+    max_passes = math.max 1, math.min 64, math.floor max_passes
+    render_at = (scale) ->
+      opts.lyricWidthScale = scale
+      opts.lyricWidthScaleBounds = { lo, hi }
+      render_ok, rendered, rendered_lines = pcall Exsurge.render_svg, source, w, opts
+      unless render_ok
+        return nil, nil, readable_error tostring(rendered), original_source
+      rendered, rendered_lines
+    svg, lines, scale, achieved, passes = search_targetlines render_at, targets, base_scale, lo, hi, max_passes
+    unless svg
+      return nil, nil, lines
+    opts.lyricWidthScale = scale
+    M.line_count = #(lines or {})
+    M.lyric_width_scale = scale
+    M.targetlines_achieved = achieved
+    M.targetlines_passes = passes
+  else
+    render_ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
+    unless render_ok
+      return nil, nil, readable_error tostring(svg), original_source
+    M.line_count = #(lines or {})
+    requested_scale = tonumber render_opts.lyricWidthScale
+    requested_scale = 1 if requested_scale == nil or requested_scale != requested_scale
+    M.lyric_width_scale = math.max 0.95, math.min 1.05, requested_scale
+    M.targetlines_achieved = false
+    M.targetlines_passes = 0
   svg = inline_text_styles svg, opts.font_family
   -- MuPDF ne sait dessiner que les polices génériques (Times, Helvetica,
   -- Courier) d'un SVG : quand une autre police est demandée, le texte est

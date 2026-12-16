@@ -735,11 +735,21 @@ ChantContext = oop.extend nil, {
 
   -- Paroles : facteur de largeur et interlettrage. Les valeurs hors de la
   -- plage sûre sont ramenées aux bornes (une échelle négative inverserait le
-  -- texte). À poser avant la mise en page : la largeur du tiret en dépend.
-  setLyricWidthScale: (self, scale) ->
+  -- texte). `bounds` (facultatif, {min, max}) élargit la plage pour la
+  -- recherche targetlines ; sans lui, 0,95–1,05 comme avant. À poser avant la
+  -- mise en page : la largeur du tiret en dépend.
+  setLyricWidthScale: (self, scale, bounds) ->
     scale = tonumber scale
     return if scale == nil or scale != scale
-    self.lyricWidthScale = math.max 0.95, math.min 1.05, scale
+    lo, hi = 0.95, 1.05
+    if bounds
+      b_lo = tonumber bounds[1]
+      b_hi = tonumber bounds[2]
+      if b_lo and b_lo == b_lo and b_hi and b_hi == b_hi
+        lo, hi = math.min(b_lo, b_hi), math.max(b_lo, b_hi)
+        lo = math.max 0.01, lo
+        hi = math.max lo, hi
+    self.lyricWidthScale = math.max lo, math.min hi, scale
 
   setLyricLetterSpacing: (self, spacing) ->
     spacing = tonumber spacing

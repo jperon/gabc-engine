@@ -555,6 +555,155 @@ readable_error = function(err, source)
     return "GABC invalide : " .. msg
   end
 end
+local normalize_targetlines
+normalize_targetlines = function(value)
+  if value == nil then
+    return nil
+  end
+  local list
+  if type(value) == "table" then
+    list = value
+  else
+    list = {
+      value
+    }
+  end
+  local targets = { }
+  local seen = { }
+  for _index_0 = 1, #list do
+    local item = list[_index_0]
+    local n = tonumber(item)
+    if n and n > 0 and n == math.floor(n) and not seen[n] then
+      seen[n] = true
+      targets[#targets + 1] = n
+    end
+  end
+  if #targets > 0 then
+    return targets
+  else
+    return nil
+  end
+end
+local targetlines_bounds
+targetlines_bounds = function(render_opts)
+  local lo = tonumber(render_opts.targetlines_min_scale)
+  local hi = tonumber(render_opts.targetlines_max_scale)
+  if lo == nil or lo ~= lo then
+    lo = 0.94
+  end
+  if hi == nil or hi ~= hi then
+    hi = 1.03
+  end
+  if lo > hi then
+    lo, hi = hi, lo
+  end
+  lo = math.max(0.01, math.min(4, lo))
+  hi = math.max(0.01, math.min(4, hi))
+  return lo, hi
+end
+local search_targetlines
+search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes)
+  local rank = { }
+  for i, target in ipairs(targets) do
+    rank[target] = i
+  end
+  local cache = { }
+  local passes = 0
+  local best = nil
+  local consider
+  consider = function(scale, svg, lines)
+    local count = #lines
+    local r = rank[count]
+    if not (r) then
+      return nil
+    end
+    if not best or r < best.rank or (r == best.rank and math.abs(scale - base_scale) < math.abs(best.scale - base_scale)) then
+      best = {
+        scale = scale,
+        svg = svg,
+        lines = lines,
+        count = count,
+        rank = r
+      }
+    end
+  end
+  local evaluate
+  evaluate = function(scale, limit)
+    local key = string.format("%.9f", scale)
+    if cache[key] then
+      return cache[key]
+    end
+    if passes >= limit then
+      return nil
+    end
+    passes = passes + 1
+    local svg, lines, err = render_at(scale)
+    if not (svg) then
+      return nil, err
+    end
+    local entry = {
+      scale = scale,
+      svg = svg,
+      lines = lines,
+      count = #lines
+    }
+    cache[key] = entry
+    consider(scale, svg, lines)
+    return entry
+  end
+  local base, err = evaluate(base_scale, max_passes)
+  if not (base) then
+    return nil, err
+  end
+  for index, target in ipairs(targets) do
+    if best and best.rank < index then
+      break
+    end
+    local remaining = max_passes - passes
+    local reserve = 2 * (#targets - index)
+    local budget = math.max(2, remaining - reserve)
+    local limit = math.min(max_passes, passes + budget)
+    if target < base.count then
+      local far = evaluate(lo, limit)
+      if far and far.count <= target then
+        local left, right = lo, base_scale
+        while passes < limit and right - left > 0.0001 do
+          local mid = (left + right) / 2
+          local entry = evaluate(mid, limit)
+          if not (entry) then
+            break
+          end
+          if entry.count > target then
+            right = mid
+          else
+            left = mid
+          end
+        end
+      end
+    elseif target > base.count then
+      local far = evaluate(hi, limit)
+      if far and far.count >= target then
+        local left, right = base_scale, hi
+        while passes < limit and right - left > 0.0001 do
+          local mid = (left + right) / 2
+          local entry = evaluate(mid, limit)
+          if not (entry) then
+            break
+          end
+          if entry.count < target then
+            left = mid
+          else
+            right = mid
+          end
+        end
+      end
+    end
+  end
+  if best then
+    return best.svg, best.lines, best.scale, true, passes
+  end
+  return base.svg, base.lines, base.scale, false, passes
+end
 local M = {
   parse_size = parse_size,
   initial_style = initial_style,
@@ -568,6 +717,9 @@ local M = {
   svg_for_page = svg_for_page,
   readable_error = readable_error,
   inline_text_styles = inline_text_styles,
+  normalize_targetlines = normalize_targetlines,
+  targetlines_bounds = targetlines_bounds,
+  search_targetlines = search_targetlines,
   path = nil,
   svg = nil,
   svg_w = 400,
@@ -592,6 +744,10 @@ local M = {
   cached_index = -1,
   cached_bb = nil,
   cached_h = 0,
+  line_count = 0,
+  lyric_width_scale = 1,
+  targetlines_achieved = false,
+  targetlines_passes = 0,
   last_error = nil,
   font_time = 0,
   render_time = 0
@@ -788,14 +944,61 @@ render = function(source, w, render_opts)
   if nabc_added or (source:match("nabc%-lines%s*:%s*[1-9]")) then
     opts.nabcFont = nabc_font_for(source)
   end
-  local ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
-  if not (ok) then
-    return nil, nil, readable_error(tostring(svg), original_source)
+  local svg, lines = nil, nil
+  local targets = normalize_targetlines(render_opts.targetlines)
+  if targets then
+    local lo, hi = targetlines_bounds(render_opts)
+    local base_scale = tonumber(render_opts.lyricWidthScale)
+    if base_scale == nil or base_scale ~= base_scale then
+      base_scale = 1
+    end
+    base_scale = math.max(lo, math.min(hi, base_scale))
+    local max_passes = tonumber(render_opts.targetlines_max_passes)
+    if max_passes == nil or max_passes ~= max_passes then
+      max_passes = 12
+    end
+    max_passes = math.max(1, math.min(64, math.floor(max_passes)))
+    local render_at
+    render_at = function(scale)
+      opts.lyricWidthScale = scale
+      opts.lyricWidthScaleBounds = {
+        lo,
+        hi
+      }
+      local render_ok, rendered, rendered_lines = pcall(Exsurge.render_svg, source, w, opts)
+      if not (render_ok) then
+        return nil, nil, readable_error(tostring(rendered), original_source)
+      end
+      return rendered, rendered_lines
+    end
+    local scale, achieved, passes
+    svg, lines, scale, achieved, passes = search_targetlines(render_at, targets, base_scale, lo, hi, max_passes)
+    if not (svg) then
+      return nil, nil, lines
+    end
+    opts.lyricWidthScale = scale
+    M.line_count = #(lines or { })
+    M.lyric_width_scale = scale
+    M.targetlines_achieved = achieved
+    M.targetlines_passes = passes
+  else
+    local render_ok
+    render_ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
+    if not (render_ok) then
+      return nil, nil, readable_error(tostring(svg), original_source)
+    end
+    M.line_count = #(lines or { })
+    local requested_scale = tonumber(render_opts.lyricWidthScale)
+    if requested_scale == nil or requested_scale ~= requested_scale then
+      requested_scale = 1
+    end
+    M.lyric_width_scale = math.max(0.95, math.min(1.05, requested_scale))
+    M.targetlines_achieved = false
+    M.targetlines_passes = 0
   end
   svg = inline_text_styles(svg, opts.font_family)
   if render_opts.text_font and font.outline then
-    local outlined
-    ok, outlined = pcall(font.outline, svg)
+    local ok, outlined = pcall(font.outline, svg)
     if ok and type(outlined) == "string" then
       svg = outlined
     else

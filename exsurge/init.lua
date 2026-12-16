@@ -31,7 +31,7 @@ applyOptions = function(ctxt, opts)
     ctxt:setDimensions(opts.dimensions)
   end
   if opts.lyricWidthScale ~= nil then
-    ctxt:setLyricWidthScale(opts.lyricWidthScale)
+    ctxt:setLyricWidthScale(opts.lyricWidthScale, opts.lyricWidthScaleBounds)
   end
   if opts.lyricLetterSpacing ~= nil then
     ctxt:setLyricLetterSpacing(opts.lyricLetterSpacing)
