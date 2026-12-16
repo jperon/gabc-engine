@@ -362,4 +362,34 @@ for line in *wordScore.lines
         "frontière de mot #{gap} sous l'espace inter-verbal #{interwordMinimum}"
     prev = notation
 
+-- 12. Frontière implicite avant hv (motif fhvGFg des graduels de mode 2) :
+-- le zéro de raccord d'une note montante ne doit pas souder deux éléments
+-- distincts ; l'écart vaut celui de « / », pas 0.
+-- Écart absolu entre la note de source `before` et la suivante dont la source
+-- commence par `after`.
+gapBetweenSources = (syllable, before, after) ->
+  ctxt, score = layout "a(#{syllable})", 100000
+  ns = notesOf score
+  for i = 1, #ns - 1
+    srcA = ns[i].note.sourceGabc or ""
+    srcB = ns[i + 1].note.sourceGabc or ""
+    if srcA\sub(1, #before) == before and srcB\sub(1, #after) == after
+      return ns[i + 1].x - ns[i].right
+  nil
+
+-- Même contexte avec « / » explicite : référence de l'espace attendu.
+expected = gapBetweenSources "f/hvGFg", "f/", "hv"
+assert expected != nil, "f/hvGFg : paire f/hv introuvable"
+assert approx(expected, intra), "f/hvGFg : espace explicite #{expected} au lieu de #{intra}"
+for syllable in *{ "fhvGFg", "d!efhvGFg", "g_[oh:h]fhvGFgvFE", "de'fhvGFgef", "g_[oh:h]fhvGFgf" }
+  gap = gapBetweenSources syllable, "f", "hv"
+  assert gap != nil, "#{syllable} : paire f/hv introuvable"
+  assert approx(gap, expected),
+    "#{syllable} : écart implicite f->hv #{gap} au lieu de #{expected} (espace de /)"
+
+-- Le joint « ! » volontaire reste collé : d!e dans d!efhvGFg.
+jointGap = gapBetweenSources "d!efhvGFg", "d!", "e"
+assert jointGap != nil and approx(jointGap, 0),
+  "d!efhvGFg : joint d!e #{tostring jointGap} au lieu de 0"
+
 print "joint_spacing_spec: ok"
