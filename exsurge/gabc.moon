@@ -1573,10 +1573,13 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       addSpace atom, NeumeSpace("/", factor), factor > 0
     elseif js.charat16(atom, 0) == "/"
       slashes = js.length16 atom
+      -- « // » vaut deux « / », chaque barre de plus un « / » : un seul
+      -- NeumeSpace étiqueté (facteur slashes / 2), pour que la mise en page
+      -- reconnaisse aussi « /// » et suivants.
       spaceFn = if slashes == 1
         NeumeSpace "/"
       else
-        (c) -> NeumeSpace("//")(c) + NeumeSpace("/", slashes - 2)(c)
+        NeumeSpace "//", slashes / 2
       addSpace atom, spaceFn, true
     elseif js.charat16(atom, 0) == "["
       instruction = js.slice16 atom, 1, js.length16(atom) - 1
@@ -1686,9 +1689,18 @@ TrailingSpaceForAccidental = (ctxt) -> ctxt.staffInterval * ctxt.dimensions.alte
 -- Gabc.ts:527
 TrailingSpaceMultiple = (multiplier) -> (ctxt) -> ctxt.intraNeumeSpacing * multiplier
 -- Gabc.ts:530
+-- Espace neumatique explicite (« / », « // », blanc, « /0 », « /! ») : fonction
+-- appelable étiquetée, pour que la mise en page reconnaisse ces écarts (largeur
+-- minimale non compressible) sans dépendre de leur valeur.
 NeumeSpace = (code, factor) ->
   factor = 1 if factor == nil
-  (ctxt) -> ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers[code] * factor
+  space = {
+    isNeumeSpace: true
+    code: code
+    factor: factor
+    __call: (_, ctxt) -> ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers[code] * factor
+  }
+  setmetatable space, space
 
 -- Gabc.ts:3526
 createClef = (type, line, flat) ->
@@ -1784,7 +1796,7 @@ joinElements = (neumes, joinsPreviousElement) ->
     -- Un « ! » ou un espace explicite n'est pas une frontière coupée : son
     -- zéro (ou sa largeur) est conservé tel quel.
     if cut and i > 1 and neumes[i - 1].trailingSpace == 0
-      neumes[i - 1].trailingSpace = TrailingSpaceMultiple 1
+      neumes[i - 1].trailingSpace = NeumeSpace "/"
     for k = 1, #neume.notes
       neume.notes[k].startsElement = true if k > 1 and starts[neume.notes[k]]
   doNotCut and not forceCut
@@ -1823,11 +1835,11 @@ NeumeBuilder = oop.extend nil, {
         -- notes de même hauteur gardent la réserve de la distropha
         -- (intraNeumeSpacing), sinon leurs encres se soudent.
         if lastNote and nextNote.staffPosition == lastNote.staffPosition
-          neume.trailingSpace = TrailingSpaceMultiple 1
+          neume.trailingSpace = NeumeSpace "/"
         else
           neume.trailingSpace = 0
       else
-        neume.trailingSpace = TrailingSpaceMultiple 1
+        neume.trailingSpace = NeumeSpace "/"
         neume.allowLineBreakBeforeNext = true
     states.unknown
 }
@@ -2233,11 +2245,11 @@ createFusedNeumes = (ctxt, notes, finalTrailingSpace, autoFused) ->
         -- Même règle qu'à createNeume : le quilisma se colle, sauf à
         -- l'unisson où la réserve de la distropha reste due.
         if lastNote and nextNote.staffPosition == lastNote.staffPosition
-          current.trailingSpace = TrailingSpaceMultiple 1
+          current.trailingSpace = NeumeSpace "/"
         else
           current.trailingSpace = 0
       else
-        current.trailingSpace = TrailingSpaceMultiple 1
+        current.trailingSpace = NeumeSpace "/"
         current.allowLineBreakBeforeNext = true
   setFinalTrailingSpace ctxt, neumes, finalTrailingSpace
   neumes

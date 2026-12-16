@@ -2528,9 +2528,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
       if slashes == 1 then
         spaceFn = NeumeSpace("/")
       else
-        spaceFn = function(c)
-          return NeumeSpace("//")(c) + NeumeSpace("/", slashes - 2)(c)
-        end
+        spaceFn = NeumeSpace("//", slashes / 2)
       end
       addSpace(atom, spaceFn, true)
     elseif js.charat16(atom, 0) == "[" then
@@ -2690,9 +2688,15 @@ NeumeSpace = function(code, factor)
   if factor == nil then
     factor = 1
   end
-  return function(ctxt)
-    return ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers[code] * factor
-  end
+  local space = {
+    isNeumeSpace = true,
+    code = code,
+    factor = factor,
+    __call = function(_, ctxt)
+      return ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers[code] * factor
+    end
+  }
+  return setmetatable(space, space)
 end
 createClef = function(type, line, flat)
   local staffPosition = 2 * line - 1
@@ -2857,7 +2861,7 @@ joinElements = function(neumes, joinsPreviousElement)
     local cut = js.truthy(starts[neume.notes[1]])
     neume.continuesElement = not cut
     if cut and i > 1 and neumes[i - 1].trailingSpace == 0 then
-      neumes[i - 1].trailingSpace = TrailingSpaceMultiple(1)
+      neumes[i - 1].trailingSpace = NeumeSpace("/")
     end
     for k = 1, #neume.notes do
       if k > 1 and starts[neume.notes[k]] then
@@ -2910,12 +2914,12 @@ NeumeBuilder = oop.extend(nil, {
       local lastNote = neume.notes[#neume.notes]
       if nextNote.shape == NoteShape.Quilisma then
         if lastNote and nextNote.staffPosition == lastNote.staffPosition then
-          neume.trailingSpace = TrailingSpaceMultiple(1)
+          neume.trailingSpace = NeumeSpace("/")
         else
           neume.trailingSpace = 0
         end
       else
-        neume.trailingSpace = TrailingSpaceMultiple(1)
+        neume.trailingSpace = NeumeSpace("/")
         neume.allowLineBreakBeforeNext = true
       end
     end
@@ -3508,12 +3512,12 @@ createFusedNeumes = function(ctxt, notes, finalTrailingSpace, autoFused)
       local lastNote = current.notes[#current.notes]
       if nextNote.shape == NoteShape.Quilisma then
         if lastNote and nextNote.staffPosition == lastNote.staffPosition then
-          current.trailingSpace = TrailingSpaceMultiple(1)
+          current.trailingSpace = NeumeSpace("/")
         else
           current.trailingSpace = 0
         end
       else
-        current.trailingSpace = TrailingSpaceMultiple(1)
+        current.trailingSpace = NeumeSpace("/")
         current.allowLineBreakBeforeNext = true
       end
     end

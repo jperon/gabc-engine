@@ -497,9 +497,13 @@ ChantContext = oop.extend nil, {
     self.interSyllabicMultiplier = 2.5
     self.accidentalSpaceMultiplier = 2
     self.interVerbalMultiplier = 1
-    -- Espaces neumatiques explicites : le blanc et « / » ont la même largeur
-    -- (intraNeumeSpacing), « // » la double. « ! » devant un espace ne change
-    -- pas sa largeur, il le rend seulement insécable (chantline.moon).
+    -- Espaces neumatiques explicites, en multiples d'intraNeumeSpacing (demi-
+    -- interligne à interglyphspace 0,5) : le blanc et « / » valent une unité,
+    -- « // » le double, « /0 » la moitié. « ! » devant un espace ne change pas
+    -- sa largeur, il le rend seulement insécable (chantline.moon). Ces largeurs
+    -- restent celles d'exsurge amont : la mise en page les protège de la
+    -- compression (chantline.moon, minimumSpaceBetween) sans les élargir. Voir
+    -- docs/agents/linebreaking.md.
     self.neumeSpaceMultipliers = { ["/0"]: 0.5, ["/!"]: 1, ["/"]: 1, ["//"]: 2, [" "]: 1 }
 
     self.drawGuides = false
