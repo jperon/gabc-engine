@@ -106,6 +106,43 @@ Côté façade (`gabc_engine.moon`), l'option se règle par
 `render_opts.justify_between_syllables` ; l'ancien nom
 `render_opts.justify_within_words` reste accepté et a le même effet.
 
+## Coupures neumatiques sous compression
+
+Largeurs nominales (exsurge, `neumeSpaceMultipliers` dans
+`exsurge/drawing.moon`) : « / » et le blanc de mélisme valent
+`intraNeumeSpacing` (demi-interligne à `interglyphspace` 0,5), « // » le
+double, « /0 » la moitié, « /[n] » n fois « / ». « ! » ne change pas la
+largeur, il rend l'espace insécable. Une frontière de neumes sans séparateur
+écrit vaut « / » : c'est l'espace interneumatique ordinaire.
+
+`exsurge/gabc.moon` étiquette chaque espace neumatique (`NeumeSpace`) et
+`exsurge/chantline.moon` (`minimumSpaceBetween`) le protège de la compression :
+l'écart d'une coupure ne descend jamais sous l'espace interneumatique
+ordinaire (`intraNeumeSpacing`), ni sous la réserve d'unisson d'une frontière
+implicite entre deux notes de même hauteur. « /0 », plus étroit, n'est pas
+élargi. Le minimum s'applique aux trois chemins qui peuvent resserrer une
+coupure :
+
+- la condensation des paroles (`positionNotationElement`) : le budget
+  compressible d'un espace neumatique est plafonné à sa largeur moins le
+  minimum, et le rapprochement des paroles ne consomme que ce budget ;
+- `keepWithinStaffRight` : le rabattement du bord droit ne retire jamais un
+  espace neumatique sous son minimum ;
+- `centerDividers` : même limite quand une barre est centrée.
+
+Conséquence assumée : quand une ligne ne tient plus qu'en écrasant ses
+coupures, le moteur coupe une notation plus tôt plutôt que de les souder (les
+références `svg_spec` concernées changent de système, pas d'espacement
+ordinaire). `test/neume_cut_spacing_spec` vérifie les largeurs nominales, le
+plancher à 200 et 220 unités de large (2,08 et 3,75 avant correctif), le cas
+« // » et le passage du livre « lo » de « a sǽculo » (670-56).
+
+Référence GR 1961 (`graduale1961.pdf`, page 78 du PDF, 300 dpi) : interligne
+≈ 32,7 px, écart ordinaire entre neumes ≈ 7 px (0,22 interligne), « // »
+≈ 12 px (0,37). Le moteur est donc déjà plus large nominalement (/ = 0,5
+interligne) : le défaut signalé venait de la compression, pas d'une largeur
+fixe trop faible, et il n'y a pas lieu d'élargir les largeurs d'exsurge.
+
 ## Veuve finale
 
 Quand le dernier système d'une pièce ne porte qu'un reliquat avant la barre
