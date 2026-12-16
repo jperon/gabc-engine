@@ -454,4 +454,36 @@ for _index_0 = 1, #_list_4 do
     prev = notation
   end
 end
+local gapBetweenSources
+gapBetweenSources = function(syllable, before, after)
+  local score
+  ctxt, score = layout("a(" .. tostring(syllable) .. ")", 100000)
+  local ns = notesOf(score)
+  for i = 1, #ns - 1 do
+    local srcA = ns[i].note.sourceGabc or ""
+    local srcB = ns[i + 1].note.sourceGabc or ""
+    if srcA:sub(1, #before) == before and srcB:sub(1, #after) == after then
+      return ns[i + 1].x - ns[i].right
+    end
+  end
+  return nil
+end
+local expected = gapBetweenSources("f/hvGFg", "f/", "hv")
+assert(expected ~= nil, "f/hvGFg : paire f/hv introuvable")
+assert(approx(expected, intra), "f/hvGFg : espace explicite " .. tostring(expected) .. " au lieu de " .. tostring(intra))
+local _list_5 = {
+  "fhvGFg",
+  "d!efhvGFg",
+  "g_[oh:h]fhvGFgvFE",
+  "de'fhvGFgef",
+  "g_[oh:h]fhvGFgf"
+}
+for _index_0 = 1, #_list_5 do
+  local syllable = _list_5[_index_0]
+  local gap = gapBetweenSources(syllable, "f", "hv")
+  assert(gap ~= nil, tostring(syllable) .. " : paire f/hv introuvable")
+  assert(approx(gap, expected), tostring(syllable) .. " : écart implicite f->hv " .. tostring(gap) .. " au lieu de " .. tostring(expected) .. " (espace de /)")
+end
+local jointGap = gapBetweenSources("d!efhvGFg", "d!", "e")
+assert(jointGap ~= nil and approx(jointGap, 0), "d!efhvGFg : joint d!e " .. tostring(tostring(jointGap)) .. " au lieu de 0")
 return print("joint_spacing_spec: ok")
