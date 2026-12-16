@@ -582,7 +582,11 @@ ChantScore = oop.extend nil, {
       if self.dropCap
         left = self.dropCap\indentForLine lineIndex
       if self.annotation and (not ctxt.mergeAnnotationWithTextLeft or self.dropCap)
-        left = math.max left, self.annotation.bounds.width + self.annotation.padding * 2
+        -- L'annotation est centrée sur staffLeft / 2 (chantline.moon) : un
+        -- rendu qui applique text-anchor la garde centrée, mais un rendu qui
+        -- l'ignore la dessine à partir de cette abscisse. Réserver deux fois
+        -- sa largeur (au lieu d'une) la contient dans les deux cas.
+        left = math.max left, self.annotation.bounds.width * 2 + self.annotation.padding * 2
       textLeft = left if self.dropCap and
         (self.dropCap.textBesideDropCap or not self\dropCapOnFirstLine(ctxt))
     { left: left, right: (if width > 0 then width else math.huge), textLeft: textLeft }
