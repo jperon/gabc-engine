@@ -219,6 +219,12 @@ local reference = read("test/reference/" .. name .. ".svg")
 local opts = {}
 for key, value in pairs(options[name] or {}) do opts[key] = value end
 opts.unisonBreakBehavior = "breakable"
+-- Mêmes épingles d'oracle que test/svg_spec.moon : l'évitement de la veuve
+-- finale, le plafond d'étirement en glouton et l'astérisque agrandi sont des
+-- extensions du port, absentes de l'oracle JS d'origine.
+opts.avoidFinalWidow = false
+opts.greedyStretchLimit = false
+opts.asteriskProperties = {}
 if opts.lineBreaking ~= "optimal" then
     opts.unbreakableSyllableNotes = 0
     opts.unbreakableInitialNotes = 0
