@@ -1524,16 +1524,22 @@ ChantLine.centerDividers = (self, ctxt) ->
                   notation = self.score.notations[k + 1]
                   limit = 0
                   if k == self.notationsStartIndex
-                    -- Au début de la ligne, l'espace à reprendre est celui qui
-                    -- sépare la première notation du bord gauche : la ligne peut
-                    -- reculer jusque sous la clé (bord gauche = 0), plutôt que de
-                    -- laisser l'astérisque déborder sur le custos. La parole la
-                    -- plus à gauche ne sort pas du système pour autant.
-                    limit = math.max 0, notation.bounds.x
+                    -- Au début de la ligne, la première notation ne recule pas
+                    -- sous la clé : elle garde la position que la mise en page
+                    -- lui donne après startingClef, soit la fin de la clé
+                    -- (startingClef.bounds.x = staffLeft, ligne 783) plus son
+                    -- espace de fin spaceafterlineclef (startingClef.trailingSpace,
+                    -- ligne 780), appliqué comme tout espace de fin par
+                    -- positionNotationElement (curr.bounds.x += prev.calculatedTrailingSpace,
+                    -- ligne 2650).
+                    afterClef = self.startingClef.bounds\right! + self.startingClef.calculatedTrailingSpace
+                    limit = math.max 0, notation.bounds.x - afterClef
                     for m = k + 1, prevIndex
                       moved = self.score.notations[m]
                       if moved\hasLyrics!
-                        limit = math.min limit, math.max(0, LyricArray.getLeft moved.lyrics)
+                        -- Les paroles restent dans la zone de texte de la ligne
+                        -- (self.textLeft, ligne 755 ; chant.moon 578-593).
+                        limit = math.min limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft)
                   else
                     limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
                     -- Réserve d'unisson : même minimum qu'à la justification,
