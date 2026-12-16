@@ -28,6 +28,10 @@ applyOptions = (ctxt, opts) ->
   -- Dimensions nommées (voir exsurge/dimensions.moon) : appliquées en premier,
   -- les options suivantes (lettrine, NABC…) lisent les valeurs recalculées.
   ctxt\setDimensions opts.dimensions if opts.dimensions
+  -- Paroles : condensation horizontale et interlettrage, avant tout calcul
+  -- de largeur (la largeur du tiret de syllabe en dépend).
+  ctxt\setLyricWidthScale opts.lyricWidthScale if opts.lyricWidthScale != nil
+  ctxt\setLyricLetterSpacing opts.lyricLetterSpacing if opts.lyricLetterSpacing != nil
   if opts.nabcFont
     ctxt.nabcFonts = { require "exsurge.nabc.#{opts.nabcFont}" }
   ctxt.nabcFonts = opts.nabcFonts if opts.nabcFonts
