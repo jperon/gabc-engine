@@ -1774,10 +1774,19 @@ joinElements = (neumes, joinsPreviousElement) ->
     previous = glyph
     cut = not joinsPreviousElement if i == 1
     starts[glyph.notes[1]] = true if cut
-  for neume in *neumes
-    neume.continuesElement = not starts[neume.notes[1]]
-    for i = 1, #neume.notes
-      neume.notes[i].startsElement = true if i > 1 and starts[neume.notes[i]]
+  for i = 1, #neumes
+    neume = neumes[i]
+    cut = js.truthy starts[neume.notes[1]]
+    neume.continuesElement = not cut
+    -- Une frontière implicite entre deux éléments vaut l'espace de « / » :
+    -- le zéro de raccord d'une note montante ne tient que si les notes sont
+    -- effectivement chaînées (même élément). Sinon leurs encres se soudent.
+    -- Un « ! » ou un espace explicite n'est pas une frontière coupée : son
+    -- zéro (ou sa largeur) est conservé tel quel.
+    if cut and i > 1 and neumes[i - 1].trailingSpace == 0
+      neumes[i - 1].trailingSpace = TrailingSpaceMultiple 1
+    for k = 1, #neume.notes
+      neume.notes[k].startsElement = true if k > 1 and starts[neume.notes[k]]
   doNotCut and not forceCut
 
 -- Gabc.ts:1152

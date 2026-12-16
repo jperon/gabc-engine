@@ -2852,12 +2852,16 @@ joinElements = function(neumes, joinsPreviousElement)
       starts[glyph.notes[1]] = true
     end
   end
-  for _index_0 = 1, #neumes do
-    local neume = neumes[_index_0]
-    neume.continuesElement = not starts[neume.notes[1]]
-    for i = 1, #neume.notes do
-      if i > 1 and starts[neume.notes[i]] then
-        neume.notes[i].startsElement = true
+  for i = 1, #neumes do
+    local neume = neumes[i]
+    local cut = js.truthy(starts[neume.notes[1]])
+    neume.continuesElement = not cut
+    if cut and i > 1 and neumes[i - 1].trailingSpace == 0 then
+      neumes[i - 1].trailingSpace = TrailingSpaceMultiple(1)
+    end
+    for k = 1, #neume.notes do
+      if k > 1 and starts[neume.notes[k]] then
+        neume.notes[k].startsElement = true
       end
     end
   end
