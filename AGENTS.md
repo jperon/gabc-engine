@@ -40,3 +40,5 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
   `rubric_italics`, coloration à la gravure : `docs/agents/rubrics.md`.
 - Signes de verset (`℣.`, `℟.`) : recul sous la barre, dimension
   `versesignretreat` : `docs/agents/verse-sign.md`.
+- Paroles : condensation horizontale (`lyricWidthScale`) et interlettrage
+  (`lyricLetterSpacing`) : `docs/agents/lyric-width.md`.
