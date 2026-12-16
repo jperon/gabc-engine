@@ -143,10 +143,17 @@ de barres ou ponctuations sans note) peut former à elle seule un système. Un
 seul : ni lignes de portée, ni clé, ni custos (ni dans le système, ni à la fin
 du système précédent), et sa hauteur réservée est celle du texte, sans espace
 de portée au-dessus. Une ligne qui contient au moins une note garde sa portée,
-même si des syllabes sans notes y côtoient des notes. Le calcul est fait par
-`hasNote`/`rangeHasNotes` dans `exsurge/chantline.moon` (`performLayout`,
-`createInnerSvgFragment`, `buildFromChantNotationIndex`) ; `test/rubrique_spec`
-couvre la rubrique seule, sa hauteur et le cas témoin.
+même si des syllabes sans notes y côtoient des notes. Un custos explicite
+compte comme une note pour ce classement (`hasNote` dans
+`exsurge/chantline.moon`) : son glyphe est posé à une position de portée et
+sa parole est gravée dans le même fragment, donc une ligne de custos seuls
+(`a(k+) … e(a+)`) garde portée, clé, glyphes et paroles au lieu de tomber
+dans le chemin texte seul. Le custos automatique de fin de système ne vit
+pas dans les notations du score et reste supprimé sur une ligne sans notes.
+Le calcul est fait par `hasNote`/`rangeHasNotes` dans
+`exsurge/chantline.moon` (`performLayout`, `createInnerSvgFragment`,
+`buildFromChantNotationIndex`) ; `test/rubrique_spec` couvre la rubrique
+seule, sa hauteur, le cas témoin et la ligne de custos explicites.
 
 ## Plafond d'étirement en glouton
 
