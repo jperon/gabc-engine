@@ -490,6 +490,9 @@ ChantLine = oop.extend ChantLayoutElement, {
         (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval
     else
       self.notationBounds = Rect.new self.staffLeft, 0, self.staffRight - self.staffLeft, 0
+    -- Bas de la portée seule : plancher de la ligne de paroles quand rien
+    -- ne descend plus bas.
+    staffBottom = self.notationBounds\bottom!
     lastNeumeIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
     lastIndex = self.notationsStartIndex + self.numNotationsOnLine
     self.notationBounds\union self.startingClef.bounds if self.hasNotes
@@ -504,6 +507,7 @@ ChantLine = oop.extend ChantLayoutElement, {
     self.numTranslationLines = 0
     aboveLinesLineHeight = ctxt.textStyles.al.size * (ctxt.textStyles.al.lineHeight or 1.1)
     usedLyricLines = {}
+    maxLyricOrigin = 0
     for i = self.notationsStartIndex, lastNeumeIndex - 1
       notation = notations[i + 1]
       if notation.bounds.height != 0 or notation.bounds.width != 0
@@ -513,7 +517,7 @@ ChantLine = oop.extend ChantLayoutElement, {
         if not lyric.text and not lyric.verseNumber and not lyric.verseNumberInEffect
           continue
         usedLyricLines[j] = true
-        self.lyricLineBaseline = math.max self.lyricLineBaseline, lyric.origin.y
+        maxLyricOrigin = math.max maxLyricOrigin, lyric.origin.y
       if notation.alText and self.numAltLines < #notation.alText
         if notation.alText[1].bounds.height > self.altLineHeight
           self.altLineHeight = notation.alText[1].bounds.height
@@ -535,8 +539,94 @@ ChantLine = oop.extend ChantLayoutElement, {
     for i = self.notationsStartIndex, lastNeumeIndex - 1
       nabcNotations[#nabcNotations + 1] = notations[i + 1]
     layoutNabcLines ctxt, self, nabcNotations
-    notationBoundsOffset = self.notationBounds\bottom! + ctxt.minSpaceBelowStaff * ctxt.staffInterval
-    self.lyricLineBaseline += notationBoundsOffset
+    -- Encre de notation susceptible de heurter un texte de paroles : une
+    -- note de mélisme que ne surplombe aucune syllabe ne descend pas la
+    -- ligne, seules comptent les encres qui tombent sous la largeur d'un
+    -- texte.
+    inkSpans = {}
+    addInkSpan = (x0, x1, bottom) ->
+      return if x1 - x0 <= 0
+      inkSpans[#inkSpans + 1] = { x0: x0, x1: x1, bottom: bottom }
+    if self.hasNotes
+      clefBounds = self.startingClef.bounds
+      addInkSpan clefBounds.x, clefBounds.x + clefBounds.width,
+        clefBounds.y + clefBounds.height
+    for i = self.notationsStartIndex, lastNeumeIndex - 1
+      notation = notations[i + 1]
+      bounds = notation.bounds
+      addInkSpan bounds.x, bounds.x + bounds.width, bounds.y + bounds.height
+      for nabc in *(notation.nabcNeumes or {})
+        nabcBounds = nabc and nabc.bounds
+        if nabcBounds
+          addInkSpan notation.bounds.x + nabcBounds.x,
+            notation.bounds.x + nabcBounds.x + nabcBounds.width,
+            nabcBounds.y + nabcBounds.height
+    if self.custos
+      addInkSpan self.custos.bounds.x, self.custos.bounds.x + self.custos.bounds.width,
+        self.custos.bounds.y + self.custos.bounds.height
+    for brace in *self.braces
+      addInkSpan brace.bounds.x, brace.bounds.x + brace.bounds.width,
+        brace.bounds.y + brace.bounds.height
+    for slur in *self.slurs
+      addInkSpan slur.bounds.x, slur.bounds.x + slur.bounds.width,
+        slur.bounds.y + slur.bounds.height
+    lowestInkUnder = (x0, x1) ->
+      lowest = staffBottom
+      for span in *inkSpans
+        if span.x0 < x1 and x0 < span.x1 and span.bottom > lowest
+          lowest = span.bottom
+      lowest
+    -- Ligne de base minimale : chaque texte ne dégage que l'encre qui le
+    -- surplombe, avec la marge habituelle sous la portée. La ligne de base
+    -- reste commune à tout le système.
+    margin = ctxt.minSpaceBelowStaff * ctxt.staffInterval
+    optimized = maxLyricOrigin + (staffBottom + margin)
+    for i = self.notationsStartIndex, lastNeumeIndex - 1
+      notation = notations[i + 1]
+      for j = 1, #notation.lyrics
+        lyric = notation.lyrics[j]
+        continue unless lyric.text or lyric.verseNumber or lyric.verseNumberInEffect
+        x0 = notation.bounds.x + lyric\leftOffset!
+        x1 = notation.bounds.x + lyric.bounds.x + lyric.bounds.width
+        rowOffset = self\lyricRow(j - 1) * self.lyricLineHeight
+        optimized = math.max optimized,
+          lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset)
+    if self.startingClef\hasLyrics!
+      for j = 1, #self.startingClef.lyrics
+        lyric = self.startingClef.lyrics[j]
+        continue unless lyric.text or lyric.verseNumber or lyric.verseNumberInEffect
+        x0 = self.startingClef.bounds.x + lyric\leftOffset!
+        x1 = self.startingClef.bounds.x + lyric.bounds.x + lyric.bounds.width
+        rowOffset = self\lyricRow(j - 1) * self.lyricLineHeight
+        optimized = math.max optimized,
+          lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset)
+    for prefix in *self.hyphenPrefixes
+      optimized = math.max optimized,
+        prefix.origin.y + (lowestInkUnder(prefix.bounds.x,
+          prefix.bounds.x + prefix.bounds.width) + margin)
+    if self.numTranslationLines > 0
+      maxTranslationOrigin = self.translationLineBaseline
+      for i = self.notationsStartIndex, lastNeumeIndex - 1
+        notation = notations[i + 1]
+        continue unless notation.translationText
+        rowOffset = self\lyricRow(#notation.lyrics) * self.lyricLineHeight
+        for text in *notation.translationText
+          continue unless text and text.bounds and text.origin
+          x0 = notation.bounds.x + text.bounds.x
+          optimized = math.max optimized,
+            (maxLyricOrigin - maxTranslationOrigin + text.origin.y) +
+              (lowestInkUnder(x0, x0 + text.bounds.width) + margin - rowOffset)
+          rowOffset += self.translationLineHeight
+    oldBaseline = maxLyricOrigin + (self.notationBounds\bottom! + margin)
+    -- Le calcul par texte retrouve l'ancienne valeur à un arrondi près :
+    -- garder alors l'ancienne, pour que les systèmes sans note grave restent
+    -- identiques à l'octet.
+    notationBoundsOffset = self.notationBounds\bottom! + margin
+    if optimized < oldBaseline - 1e-7
+      self.lyricLineBaseline = optimized
+      notationBoundsOffset = optimized - maxLyricOrigin
+    else
+      self.lyricLineBaseline = oldBaseline
     self.translationLineBaseline += notationBoundsOffset
     self.altLineBaseline += self.notationBounds.y - self.altLineHeight - ctxt.staffInterval * 0.5
     for i = self.notationsStartIndex, lastNeumeIndex - 1
