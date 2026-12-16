@@ -70,6 +70,14 @@ MarkingPositionHint = { Default: 0, Above: 1, Below: 2 }
 -- Exsurge.Drawing.ts:260: TextTypes, in their definition order.
 textTypeOrder = { "supertitle", "title", "subtitle", "leftRight", "annotation", "dropCap", "al", "choralSign", "lyric", "translation" }
 
+-- Annotation au-dessus de la lettrine : corps proportionnel à la portée,
+-- indépendant de la taille du texte (textscale). Dans le Graduale Romanum
+-- 1961, la hauteur de x de l'annotation vaut 0,69 fois l'espacement entre
+-- deux lignes de portée (voir docs/agents/annotation.md) ; staffInterval est
+-- le demi-espacement, d'où 2,93 = 0,69 × 2 / 0,47 (hauteur de x 0,47 em de la
+-- police de texte par défaut). annotationScale (défaut 1) multiplie.
+annotationStaffRatio = 2.93
+
 -- Exsurge.Drawing.ts:260
 textTypeDefinitions = {
   supertitle: {
@@ -100,7 +108,9 @@ textTypeDefinitions = {
   }
   annotation: {
     display: "Annotation"
-    defaultSize: (size) -> (size * 2) / 3
+    -- Proportionnelle à la portée (staffsize), pas au corps des paroles :
+    -- voir annotationStaffRatio.
+    size: (ctxt) -> (ctxt.staffInterval or 0/0) * annotationStaffRatio * (ctxt.annotationScale or 1)
     containedInScore: (score) -> js.truthy score.annotation
     getFromScore: (score, elem) ->
       elementIndex = if elem and elem.elementIndex != nil then elem.elementIndex else 0
@@ -603,9 +613,6 @@ ChantContext = oop.extend nil, {
         textStyle.size = textType.size self
       textStyle.font = font
       textStyle.color = self.textColor or "#000"
-    if self.textStyles.annotation
-      self.annotationBaseSize = self.textStyles.annotation.size
-      self.textStyles.annotation.size = self.annotationBaseSize * (self.annotationScale or 1)
     self.dropCapSizeAtFont = self.textStyles.dropCap and self.textStyles.dropCap.size
     self.setFontDropCapStyle = self.textStyles.dropCap
     self.dropCapSizeManuallySet = false
@@ -742,8 +749,8 @@ ChantContext = oop.extend nil, {
     scale = tonumber scale
     return if scale == nil or scale != scale or scale <= 0 or scale == math.huge
     self.annotationScale = scale
-    if self.annotationBaseSize and self.textStyles.annotation
-      self.textStyles.annotation.size = self.annotationBaseSize * scale
+    if self.textStyles.annotation
+      self.textStyles.annotation.size = TextTypes.annotation.size self
     self\clearTextCache!
 
   -- Exsurge.Drawing.ts:2001

@@ -42,3 +42,5 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
   `versesignretreat` : `docs/agents/verse-sign.md`.
 - Paroles : condensation horizontale (`lyricWidthScale`) et interlettrage
   (`lyricLetterSpacing`) : `docs/agents/lyric-width.md`.
+- Annotation au-dessus de la lettrine (taille proportionnelle à la portée,
+  `annotationScale`) : `docs/agents/annotation.md`.
