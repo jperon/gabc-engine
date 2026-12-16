@@ -281,7 +281,8 @@ local Pitch = oop.extend(nil, {
   end
 })
 Pitch.stepToStaffOffset = function(step)
-  return __StepToStaffPosition[step + 1]
+  local octave = math.floor(step / 12)
+  return __StepToStaffPosition[(step % 12) + 1] + octave * 7
 end
 Pitch.staffOffsetToStep = function(offset)
   local n = #__StaffOffsetToStep

@@ -201,7 +201,12 @@ Pitch = oop.extend nil, {
 }
 
 -- Exsurge.Core.ts:348
-Pitch.stepToStaffOffset = (step) -> __StepToStaffPosition[step + 1]
+-- La suite des degrés est périodique : 12 demi-tons valent une octave, soit
+-- 7 postes sur la portée. Un bémol sur Do donne step -1 (Do♭ = Si de
+-- l'octave précédente) : sans cette extension, la table rendrait nil.
+Pitch.stepToStaffOffset = (step) ->
+  octave = math.floor step / 12
+  __StepToStaffPosition[(step % 12) + 1] + octave * 7
 
 -- Exsurge.Core.ts:352
 Pitch.staffOffsetToStep = (offset) ->
