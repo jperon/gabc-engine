@@ -137,6 +137,17 @@ local cases = {
     {"aetérnae", "ætérnæ"},
     {"áes", "ǽs"},
     {"fóedus", "fœ́dus"},
+    -- f. accent porté par le e de la diphtongue : il passe sur la ligature
+    -- (saéculum est la graphie GregoBase de sǽculum)
+    {"saéculum", "sǽculum"},
+    {"saéculi", "sǽculi"},
+    {"saéculo", "sǽculo"},
+    {"SAÉCULI", "SǼCULI"},
+    {"praédica", "prǽdica"},
+    {"foédus", "fœ́dus"},
+    -- sans accent explicite, la ligature reste sans accent
+    {"saeculum", "sæculum"},
+    {"caelum", "cælum"},
     -- coeli passe par la règle existante c~l -> c^l
     {"coeli", "cæli"},
     -- cœ + U+0301 est une seule unité accentuée
@@ -168,6 +179,7 @@ local syllable_cases = {
     { {"Is", "ra", "ël"}, {"Is", "ra", "ël"} },
     { {"Is", "ra", "el"}, {"Is", "ra", "ël"} },
     { {"ae", "tér", "nae"}, {"æ", "tér", "næ"} },
+    { {"saé", "cu", "li"}, {"sǽ", "cu", "li"} },
     -- diphtongue coupée par la syllabation : hiatus de fait, pas de ligature
     { {"a", "e"}, {"a", "e"} },
     { {"re", "demp", "ti", "o"}, {"re", "demp", "ti", "o"} },

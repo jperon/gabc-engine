@@ -349,18 +349,39 @@ replace_start_trema = (tokens, pattern, replacement) ->
   return tokens unless epos and trema_target tokens[first + epos - 1]
   replace_span tokens, first, first + #pattern - 1, replacement
 
--- f. Diphtongues restantes : ae -> æ, oe -> œ. Le e ne doit pas porter
--- l'accent (poéta est un hiatus) et les deux lettres doivent être dans la
--- même syllabe : « a|e » coupé par la syllabation est un hiatus de fait.
+-- Mots où ae/oe est un hiatus (poéta, Michaélis, aër…) : le é de la source y
+-- marque le hiatus, pas l'accent de la diphtongue ; il reste sur le e. Ce sont
+-- les mots déjà traités par les règles de tréma (TREMA_RULES, plus bas).
+is_hiatus = (plain) ->
+  for list in *{ TREMA_RULES, START_TREMA_RULES }
+    for pair in *list
+      return true if plain\sub(1, #pair[1]) == pair[1]
+  false
+
+-- f. Diphtongues restantes : ae -> æ, oe -> œ. L'accent du a/o (áes -> ǽs) comme
+-- celui du e (saéculum -> sǽculum) est reporté sur la ligature, sauf dans un
+-- hiatus (poéta). Les deux lettres doivent être dans la même syllabe :
+-- « a|e » coupé par la syllabation est un hiatus de fait.
 ligature_rule = (tokens) ->
+  plain = plain_of tokens
   i = 1
   while i < #tokens
     first, second = tokens[i], tokens[i + 1]
+    -- string.lower ne traite pas le É hors ASCII.
+    accented_e = second.raw == "é" or second.raw == "É"
     if (first.canon == "a" or first.canon == "o") and second.canon == "e" and
-        second.raw\lower! == "e" and
+        (second.raw\lower! == "e" or (accented_e and not is_hiatus plain)) and
         (not first.syllable or not second.syllable or first.syllable == second.syllable)
       replacement = if first.canon == "a" then AE else OE
       tokens = replace_span tokens, i, i + 1, replacement
+      if accented_e
+        ligature = tokens[i]
+        tokens[i] = {
+          unit: ligature.unit
+          anchor: ligature.anchor
+          raw: shape(replacement, second.raw)
+          canon: replacement
+        }
     i += 1
   tokens
 
