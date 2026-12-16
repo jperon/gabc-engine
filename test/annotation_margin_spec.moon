@@ -1,9 +1,9 @@
 -- Annotation plus large que la lettrine : la marge gauche de la portée doit
--- réserver sa place. Le moteur centre l'annotation sur staffLeft / 2
--- (chantline.moon) ; un rendu qui honore text-anchor la centre, un rendu qui
--- l'ignore la dessine à partir de cette abscisse. Pour qu'elle ne franchisse
--- jamais le bord gauche prévu dans les deux cas, il faut staffLeft >= 2 x
--- largeur d'annotation.
+-- réserver sa place avec un peu d'air. Le moteur centre l'annotation sur
+-- staffLeft / 2 (chantline.moon) et le rendu du livre honore text-anchor
+-- (mesuré : la bbox d'encre du PDF rsvg est centrée sur l'abscisse du SVG) :
+-- une réservation égale à la largeur suffit à contenir l'annotation, mais
+-- elle touche alors la portée. On exige donc une marge de sécurité.
 package.path = "./?.lua;./?/init.lua;" .. package.path
 
 Engine = require "gabc_engine"
@@ -45,19 +45,19 @@ annotation_width = (svg) ->
   assert (text\match "^[%z\1-\127]*$"), "texte non ASCII : largeur UTF-16 à ajuster"
   0.5 * size * #text
 
--- Lettrine de deux lignes (largeur 16) : l'annotation « Comm. » (largeur 30)
--- est plus large qu'elle.
-svg = render { dimensions: { dropcapscale: 2 } }
+-- Lettrine de deux lignes (largeur 16), sans marge d'annotation : l'annotation
+-- « Comm. » (largeur 30) est plus large que la lettrine et rien d'autre que sa
+-- réservation ne détermine le retrait.
+svg = render { dimensions: { dropcapscale: 2, annotationpadding: 0 } }
 x = annotation_x svg
 width = annotation_width svg
 left = staff_left svg
 assert width > 0, "annotation vide"
--- Ancrage honoré : le bord gauche de l'annotation reste sur la page.
-assert x - width / 2 >= -0.01,
-  "annotation hors page à gauche : x=#{x}, largeur=#{width}"
--- Ancrage ignoré : le bord droit de l'annotation ne doit pas atteindre la
--- portée.
-assert x + width <= left + 0.01,
-  "annotation sur la portée : x=#{x}, largeur=#{width}, portée=#{left}"
+-- Marge de sécurité exigée de chaque côté, en fraction de la largeur.
+reserve = 0.04
+assert x - width / 2 >= reserve * width,
+  "annotation collée au bord gauche : x=#{x}, largeur=#{width}, portée=#{left}"
+assert x + width / 2 <= left - reserve * width,
+  "annotation collée à la portée : x=#{x}, largeur=#{width}, portée=#{left}"
 
 print "annotation_margin_spec: ok"
