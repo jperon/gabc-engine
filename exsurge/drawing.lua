@@ -90,6 +90,7 @@ local textTypeOrder = {
   "lyric",
   "translation"
 }
+local annotationStaffRatio = 2.93
 local textTypeDefinitions = {
   supertitle = {
     display = "Supertitle",
@@ -151,8 +152,8 @@ local textTypeDefinitions = {
   },
   annotation = {
     display = "Annotation",
-    defaultSize = function(size)
-      return (size * 2) / 3
+    size = function(ctxt)
+      return (ctxt.staffInterval or 0 / 0) * annotationStaffRatio * (ctxt.annotationScale or 1)
     end,
     containedInScore = function(score)
       return js.truthy(score.annotation)
@@ -798,10 +799,6 @@ local ChantContext = oop.extend(nil, {
       textStyle.font = font
       textStyle.color = self.textColor or "#000"
     end
-    if self.textStyles.annotation then
-      self.annotationBaseSize = self.textStyles.annotation.size
-      self.textStyles.annotation.size = self.annotationBaseSize * (self.annotationScale or 1)
-    end
     self.dropCapSizeAtFont = self.textStyles.dropCap and self.textStyles.dropCap.size
     self.setFontDropCapStyle = self.textStyles.dropCap
     self.dropCapSizeManuallySet = false
@@ -976,8 +973,8 @@ local ChantContext = oop.extend(nil, {
       return 
     end
     self.annotationScale = scale
-    if self.annotationBaseSize and self.textStyles.annotation then
-      self.textStyles.annotation.size = self.annotationBaseSize * scale
+    if self.textStyles.annotation then
+      self.textStyles.annotation.size = TextTypes.annotation.size(self)
     end
     return self:clearTextCache()
   end,

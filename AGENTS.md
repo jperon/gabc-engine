@@ -44,3 +44,5 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
   (`lyricLetterSpacing`) : `docs/agents/lyric-width.md`.
 - Descente de la ligne de paroles (par texte, marge) :
   `docs/agents/lyric-descent.md`.
+- Annotation au-dessus de la lettrine (taille proportionnelle à la portée,
+  `annotationScale`) : `docs/agents/annotation.md`.
