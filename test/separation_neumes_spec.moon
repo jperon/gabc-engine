@@ -29,7 +29,7 @@ neumes = (score) ->
 
 spaceOf = (notation, ctxt) ->
   value = notation.trailingSpace
-  value = value ctxt if type(value) == "function"
+  value = value ctxt if type(value) == "function" or (type(value) == "table" and value.__call)
   value
 
 -- 1. Largeur après le premier neume et écart réel entre deux neumes (2 ou 3

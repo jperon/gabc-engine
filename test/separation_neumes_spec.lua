@@ -41,7 +41,7 @@ end
 local spaceOf
 spaceOf = function(notation, ctxt)
   local value = notation.trailingSpace
-  if type(value) == "function" then
+  if type(value) == "function" or (type(value) == "table" and value.__call) then
     value = value(ctxt)
   end
   return value
