@@ -1354,10 +1354,10 @@ makeLyric = (ctxt, text, lyricType, notation, notations, sourceIndex, openStyles
     elseif lastChar == "—" or lastChar == "–"
       preventConnector = true
     elseif R.test((R.compile [==[<\/e>$]==], ""), text) or (ctxt.italicMeansElision and R.test((R.compile [==[<\/i>$]==], ""), text) and
-        not rubrics.headRange(rubrics.stripTags(text)))
-      -- L'italique du transcripteur marque une élision, sauf quand il ne porte
-      -- qu'une rubrique implicite (« <i>ij.</i> ») : l'abréviation ne se colle
-      -- pas à la syllabe chantée qui suit (voir docs/agents/rubrics.md).
+        not rubrics.isRubricText(text, not (notation and notation.isNeume)))
+      -- L'italique du transcripteur marque une élision, sauf quand il porte une
+      -- rubrique (« <i>ij.</i> », « <i>vel</i> ») : elle ne se colle pas à la
+      -- syllabe chantée qui suit (voir docs/agents/rubrics.md).
       elides = true
   lyricType = LyricType.Directive if R.test((R.compile [==[^(?:[*†]+|i+j|\d+)\.?$]==], ""), text)
   lyric = Lyric.new ctxt, text, lyricType, notation, notations, sourceIndex, openStyles, false

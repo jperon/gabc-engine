@@ -36,6 +36,8 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
   `docs/agents/webp.md`.
 - Coupures de ligne (glouton/optimal, `barBreakPreference`) :
   `docs/agents/linebreaking.md`.
+- Rubriques (`Ps.`, `ij.`, annotations `<alt>`, option `rubric_italics`) :
+  `docs/agents/rubrics.md`.
 - Rubriques implicites (`Ps.`, `T. P.`, `ij.`…) : détection fermée, option
   `rubric_italics`, coloration à la gravure : `docs/agents/rubrics.md`.
 - Signes de verset (`℣.`, `℟.`) : recul sous la barre, dimension

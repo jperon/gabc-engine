@@ -1,62 +1,78 @@
--- Rubriques implicites : abréviations latines que le transcripteur balise en
--- italique mais qui ne font pas partie du texte chanté (« Ps. », « T. P. »,
--- « ij. », « Ant. »…). Elles ne sont pas des `Directive` au sens d'exsurge
--- (texte entier `i+j`, `*`, `†` ou nombre), donc elles restaient noires.
+-- Rubriques : texte non chanté mêlé aux paroles (« Ps. », « T. P. », « ij. »,
+-- « Non repetitur. », « Hic genuflectitur. »…). Le GABC les balise en
+-- italique, mais l'italique sert aussi à des fragments chantés (« vir<i>tú</i>tis »,
+-- « o<i>ra</i> pro nobis ») : la détection ne peut donc pas être « tout <i> ».
 -- Voir docs/agents/rubrics.md.
 --
--- La détection est volontairement fermée : liste exhaustive, uniquement en
--- tête de parole (après les signes de chœur `*`, `†`, `+` et les espaces),
--- et le caractère suivant doit être une fin de mot. Une abréviation non
--- reconnue reste noire plutôt que de colorer du texte chanté.
+-- La règle est générique, sans liste d'abréviations : un passage italique isolé
+-- (mot entier) est une rubrique s'il a la forme d'une rubrique entière
+-- (ponctuation finale . : ; , éventuellement suivie de fermetures, comme dans
+-- « (Non repetitur.) ») ou s'il ne porte aucune note (texte attaché à une barre
+-- ou à un groupe vide, qui n'est pas chanté). Un fragment accroché à un mot
+-- chanté n'est jamais une rubrique.
 
 js = require "exsurge.js"
 R = require "exsurge.regex"
 
--- Du plus long au plus court : la première correspondance gagne
--- (« Extra T. P. » avant « T. P. »).
-abbreviations = {
-  "Extra T. P.", "T. P.", "In fine", "Resp.", "Ant.", "Ps.", "iij.", "ij.", "Or.", "℣.", "℟.", "vel"
-}
-
--- Normalisation des numéraux romains : en orthographe 1962 (option
--- `orthography`), GregoBase « ij. » / « iij. » s'écrit « ii. » / « iii. ».
--- La comparaison se fait sur la forme normalisée (j → i dans un numéral
--- romain), si bien que les deux orthographes sont détectées avec une seule
--- entrée dans la liste.
-romanRegex = R.compile [==[^[ij]+\.$]==], ""
-jRegex = R.compile [[j]], "g"
-normalizeAbbreviation = (text) ->
-  if R.test romanRegex, text then R.replace jRegex, text, "i" else text
-
--- Clés normalisées, dans l'ordre de `abbreviations`.
-abbreviationKeys = [normalizeAbbreviation abbr for abbr in *abbreviations]
-
-letterRegex = R.compile [==[^[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i"
 tagRegex = R.compile [==[<[^<>]*>]==], "g"
--- Signes de chœur et espaces qui peuvent précéder la rubrique dans la parole.
-headingRegex = R.compile [==[^[\s*†+]+]==], ""
+braceRegex = R.compile [==[[{}]]==], "g"
+leadingSpaceRegex = R.compile [==[^\s]+]==], ""
+trailingSpaceRegex = R.compile [==[\s+$]==], ""
+-- Fermetures et espaces qui suivent la ponctuation d'une rubrique :
+-- « (Non repetitur.) » finit par « . » avant la parenthèse fermante.
+closingRegex = R.compile [==[[\)\]\}\s]+$]==], ""
+rubricEndRegex = R.compile [==[[.:;,]$]==], ""
+letterRegex = R.compile [==[^[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i"
 
 -- Texte balises retirées (`<i>Ps.</i>` -> `Ps.`).
 stripTags = (text) -> R.replace tagRegex, text, ""
 
--- Intervalle { start, end } (0-based, fin exclue, en unités UTF-16 comme les
--- spans) de la rubrique implicite en tête de `text`, ou nil. `text` doit être
--- donné balises retirées.
-headRange = (text) ->
-  return nil if text == nil
-  return nil unless type(text) == "string"
-  heading = R.exec_at headingRegex, text, 0
-  start = if heading then js.length16(heading.text) else 0
-  n = js.length16 text
-  -- Du plus long au plus court. La clé normalisée est comparée à la forme
-  -- normalisée de l'abréviation : « ii. » est reconnu comme « ij. ».
-  for k = 1, #abbreviations
-    abbr = abbreviationKeys[k]
-    len = js.length16 abbr
-    if n - start >= len and normalizeAbbreviation(js.slice16(text, start, start + len)) == abbr
-      rest = js.slice16 text, start + len
-      if js.length16(rest) == 0 or not R.test(letterRegex, js.charat16(rest, 0))
-        return { start: start, end: start + len }
-  nil
+-- Texte nu d'une rubrique : balises retirées, accolades de centrage retirées
+-- (elles disparaissent aussi à la gravure), espaces de bord retirés.
+plainRubric = (text) ->
+  t = stripTags text
+  t = R.replace braceRegex, t, ""
+  t = R.replace leadingSpaceRegex, t, ""
+  R.replace trailingSpaceRegex, t, ""
 
-return { :abbreviations, :normalizeAbbreviation, :stripTags, :headRange }
+-- Vrai si un passage déjà en italique a la forme d'une rubrique entière.
+-- `textOnly` : le passage ne porte aucune note (texte attaché à une barre ou à
+-- un groupe vide), donc il n'est pas chanté, quelle que soit sa forme.
+isRubricText = (text, textOnly) ->
+  t = plainRubric text
+  return false if t == ""
+  return true if textOnly
+  t = R.replace closingRegex, t, ""
+  R.test rubricEndRegex, t
+
+-- Plages { start, end } (0-based, fin exclue, unités UTF-16 comme les spans) à
+-- colorer comme rubrique dans une parole. `items` : spans ordonnés
+-- { text, italic, filled } ; `textOnly` : la notation de la parole n'a pas de
+-- notes (voir isRubricText).
+ranges = (items, textOnly) ->
+  full = table.concat [item.text for item in *items]
+  out = {}
+  position = 0
+  i = 1
+  while i <= #items
+    unless items[i].italic
+      position += js.length16 items[i].text
+      i += 1
+      continue
+    start = position
+    while i <= #items and items[i].italic
+      position += js.length16 items[i].text
+      i += 1
+    finish = position
+    run = js.slice16 full, start, finish
+    continue if plainRubric(run) == ""
+    -- Mot entier : un fragment accroché à un mot chanté n'est pas une rubrique.
+    before = if start > 0 then js.charat16(full, start - 1) else nil
+    after = if finish < js.length16(full) then js.charat16(full, finish) else nil
+    continue if before and R.test letterRegex, before
+    continue if after and R.test(letterRegex, after) and not R.test(rubricEndRegex, plainRubric(run))
+    if isRubricText run, textOnly
+      out[#out + 1] = { start: start, end: finish }
+  out
+
+return { :stripTags, :plainRubric, :isRubricText, :ranges }

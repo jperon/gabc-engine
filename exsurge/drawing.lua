@@ -3033,6 +3033,7 @@ local Lyric = oop.extend(TextElement, {
     else
       self.lyricType = lyricType
     end
+    self.textOnly = not (notation and notation.isNeume)
     self:applyRubricColor(ctxt)
     self.notation = notation
     self.notations = notations
@@ -3515,23 +3516,33 @@ local Lyric = oop.extend(TextElement, {
     if ctxt.rubric_italics == false then
       return 
     end
-    local range = rubrics.headRange(self.text)
-    if not (range) then
-      return 
+    local items = { }
+    local _list_0 = self.spans
+    for _index_0 = 1, #_list_0 do
+      local span = _list_0[_index_0]
+      local props = span:mergedProperties()
+      items[#items + 1] = {
+        span = span,
+        text = span.text,
+        italic = property_of(props, "font-style") == "italic",
+        filled = property_of(props, "fill") ~= nil
+      }
     end
-    if self.lyricType == LyricType.MiddleSyllable or self.lyricType == LyricType.EndingSyllable then
-      return 
-    end
-    if self.lyricType == LyricType.BeginningSyllable and range["end"] == js.length16(self.text) then
+    local ranges = rubrics.ranges(items, self.textOnly)
+    if #ranges == 0 then
       return 
     end
     local spans = { }
     local position = 0
-    local _list_0 = self.spans
-    for _index_0 = 1, #_list_0 do
-      local span = _list_0[_index_0]
+    local index = 1
+    for _index_0 = 1, #items do
+      local item = items[_index_0]
+      local span = item.span
       local spanEnd = position + js.length16(span.text)
-      if position >= range.start and spanEnd <= range["end"] and js.length16(span.text) > 0 and property_of(span:mergedProperties(), "fill") == nil then
+      while index <= #ranges and spanEnd > ranges[index]["end"] do
+        index = index + 1
+      end
+      if index <= #ranges and position >= ranges[index].start and spanEnd <= ranges[index]["end"] and js.length16(span.text) > 0 and not item.filled then
         local properties = { }
         local _list_1 = span.propertyArray
         for _index_1 = 1, #_list_1 do
@@ -3541,10 +3552,8 @@ local Lyric = oop.extend(TextElement, {
         properties[#properties + 1] = A("fill", ctxt.rubricColor, "class", "rubric")
         span.propertyArray = properties
         span.propertiesVersion = nil
-        spans[#spans + 1] = span
-      else
-        spans[#spans + 1] = span
       end
+      spans[#spans + 1] = span
       position = spanEnd
     end
     self.spans = spans
@@ -3806,6 +3815,15 @@ local AboveLinesText = oop.extend(TextElement, {
     end), "start", sourceIndex, text, TextTypes.al)
     self.notation = notation
     self.padding = ctxt.staffInterval / 2
+  end,
+  getExtraStyleProperties = function(self, ctxt)
+    local props = TextElement.getExtraStyleProperties(self, ctxt)
+    if ctxt.rubric_italics ~= false and rubrics.isRubricText(self.text, false) then
+      local out = copy_props(props)
+      put(out, "fill", ctxt.rubricColor)
+      props = out
+    end
+    return props
   end
 })
 local TranslationText = oop.extend(TextElement, {
