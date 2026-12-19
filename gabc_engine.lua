@@ -870,6 +870,9 @@ render = function(source, w, render_opts)
   if render_opts.rubric_italics ~= nil then
     opts.rubric_italics = render_opts.rubric_italics
   end
+  if render_opts.rubric_alt_scale ~= nil then
+    opts.rubricAltScale = render_opts.rubric_alt_scale
+  end
   if render_opts.lyricWidthScale ~= nil then
     opts.lyricWidthScale = render_opts.lyricWidthScale
   end

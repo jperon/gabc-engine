@@ -53,6 +53,22 @@ retouché.
 Élision : l'italique d'une rubrique (`<i>ij.</i>`) ne se colle plus à la
 syllabe chantée suivante (`italicMeansElision` de `makeLyric`, `gabc.moon`).
 
+Détails de gravure :
+
+- Un tspan réduit à des espaces reçoit `xml:space="preserve"` : sans lui, le
+  rendu SVG replie l'espace et « Omnes : ℟. » se colle en « Omnes :℟. ».
+- La ponctuation de tête d'une parole qui suit une rubrique
+  (`<i>In</i>() <i>fine</i>() : et(h)`) est colorée avec elle : le `: ` de
+  « : et » devient rubrique, « et » reste noir
+  (`colorRubricContinuations`, `gabc.moon`).
+- Une rubrique entre parenthèses (`(Non repetitur.)`) attachée à un mélisme
+  est déplacée à la fin de ce mélisme : le GR l'imprime après le jubilus.
+  Une rubrique non parenthésée (`ij.`) ne bouge pas : le GR la place avant le
+  mélisme (`relocateParenRubrics`, `gabc.moon`).
+- Un texte sans note qui n'a pas tenu sur sa ligne est gravé sur sa propre
+  ligne de paroles, au fer à gauche du système (`chantline.moon`) : il ne
+  déborde plus du bord droit.
+
 ## Option
 
 `rubric_italics` (booléen, défaut `true`) dans les options de `render_svg`
@@ -61,24 +77,32 @@ syllabe chantée suivante (`italicMeansElision` de `makeLyric`, `gabc.moon`).
 laisse les rubriques noires. Le nom est historique (l'intention initiale était
 l'italique) ; l'option commande la coloration.
 
+`rubric_alt_scale` (nombre, défaut nil) règle la taille des annotations
+`<alt>` au-dessus de la portée, en multiple du corps des paroles
+(`render_opts.rubric_alt_scale`, mappé sur `opts.rubricAltScale`) : mesuré
+sur le GR 1961, leur hauteur de x vaut ~0,8 fois celle du texte chanté, d'où
+la valeur des profils.
+
 ## Côté paquet SILE (`packages/gabc/init.moon`, hors de ce dépôt)
 
-1. Déclarer `gabc.rubricitalics` (booléen, défaut `true`) avec les autres.
-2. Le transmettre en `rubric_italics` dans les `render_options`.
-3. **L'ajouter à la clé sha1 du cache `tmp-gabc`**, sinon le cache resservirait
-   l'ancien SVG (sans les rubriques rouges).
+1. Déclarer `gabc.rubricitalics` (booléen, défaut `true`) et
+   `gabc.rubricaltscale` (nombre) avec les autres.
+2. Les transmettre en `rubric_italics` et `rubric_alt_scale` dans les
+   `render_options`.
+3. **Les ajouter à la clé sha1 du cache `tmp-gabc`**, sinon le cache
+   resservirait l'ancien SVG (sans les rubriques rouges, à l'ancienne taille).
 
 ## Cas limites
 
 - `<c>…</c>` explicite : priorité au rouge, pas de style ajouté.
-- Ponctuation d'une rubrique dans une parole suivante (`<i>In</i>() <i>fine</i>() : et(h)`)
-  : le `:` reste noir, il est attaché à la syllabe chantée « et ».
+- Ponctuation d'une rubrique dans une parole suivante : colorée depuis
+  `colorRubricContinuations` ; une ponctuation plus loin dans la même parole
+  que du texte chanté n'est pas touchée.
 - `<eu>`, `<e>` : notations, jamais détectés.
 - Incipit noir des renvois (« Intr. *Gaudete*, p. 23 ») : côté SILE, inchangé.
 - Épreuve `nigra` : seule la couleur change, rien d'autre.
-- `(Non repetitur.)` du chant 635 : le GR l'imprime après le jubilus, alors
-  que le GABC l'attache à l'astérisque avant le mélisme ; le moteur garde le
-  placement du GABC (comme pour `ij.`), seule la couleur est corrigée.
+- `(Non repetitur.)` : déplacé après le mélisme auquel il est attaché (GR) ;
+  `ij.` reste avant le sien.
 
 ## Vérification
 
@@ -86,4 +110,6 @@ l'italique) ; l'option commande la coloration.
 `<i>Ps.</i>`, noir avec `rubric_italics: false`, `<i>gloria</i>(g)` chanté
 inchangé, `<c>Ps.</c>` non recoloré, `<i>ii.</i>` et `<i>ij.</i>` rouges,
 accolades `{ij.}`, `vel` de fin de pièce, rubrique longue (`In`/`fine` sans
-note), fragment `vir<i>tú</i>tis` noir.
+note), `:` de continuation coloré, espace préservé (`xml:space`), rubrique
+parenthésée après son mélisme, annotation `<alt>` plus petite, fragment
+`vir<i>tú</i>tis` noir.

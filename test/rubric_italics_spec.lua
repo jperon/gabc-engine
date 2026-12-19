@@ -152,4 +152,69 @@ for _index_0 = 1, #_list_3 do
   assert(item, tostring(word) .. " doit être gravé")
   assert(not hasFill(item), "un fragment de mot chanté reste noir: " .. tostring(item.attrs))
 end
+local GAP = [[name: Espace;
+%%
+(c4) <i>Omnes :</i> <sp>R/</sp>. V{e}(hvGF)ní(h)te,(gv.ff/ded.) (::)
+]]
+local gapSvg = init.render_svg(GAP, 400, { })
+assert(gapSvg:find('xml:space="preserve"', 1, true), "l'espace entre la rubrique et le signe doit être préservé")
+local CONT = [[name: Continuation;
+%%
+(c3) <i>In</i>() <i>fine</i>() : et(h) cre(h)di(h)dé(h)runt(h) (::)
+]]
+local contSpans = tspans(init.render_svg(CONT, 400, { }))
+local colon = nil
+for _index_0 = 1, #contSpans do
+  local item = contSpans[_index_0]
+  if item.text:match("^: *$") then
+    colon = item
+  end
+end
+assert(colon, "le « : » doit être gravé")
+assert(hasFill(colon), "le « : » après une rubrique doit être rouge: " .. tostring(colon.attrs))
+for _index_0 = 1, #contSpans do
+  local item = contSpans[_index_0]
+  if item.text:match("et") then
+    assert(not hasFill(item), "le texte chanté « et » reste noir: " .. tostring(item.attrs))
+  end
+end
+local rubricX
+rubricX = function(source)
+  for tag in init.render_svg(source, 400, { }):gmatch("<text[^>]*>.-</text>") do
+    if tag:find("Non repetitur", 1, true) then
+      return tonumber(tag:match(' x="([%d%.%-]+)"'))
+    end
+  end
+  return nil
+end
+local BEFORE = [[name: Avant mélisme;
+%%
+(c4) a(g) <i><v>(</v>Non repetitur.<v>)</v></i> b(h) (::)
+]]
+local AFTER = [[name: Après mélisme;
+%%
+(c4) a(g) <i><v>(</v>Non repetitur.<v>)</v></i>(hghg) b(h) (::)
+]]
+local xBefore = rubricX(BEFORE)
+local xAfter = rubricX(AFTER)
+assert(xBefore and xAfter, "la rubrique doit être gravée dans les deux cas")
+assert(xAfter > xBefore + 1, "la rubrique parenthésée doit suivre le mélisme (" .. tostring(xAfter) .. " > " .. tostring(xBefore) .. ")")
+local altBaseline
+altBaseline = function(scale)
+  local opts
+  if scale then
+    opts = {
+      rubricAltScale = scale
+    }
+  else
+    opts = { }
+  end
+  svg = init.render_svg("name: Alt;\n%%\n(c4) <alt>Hic genuflectitur.</alt> Ve(g) (::)\n", 400, opts)
+  local tag = svg:match('<text[^>]*class="aboveLinesText"[^>]*>')
+  return tonumber(tag and tonumber(tag:match(' y="([%-%d%.]+)"')))
+end
+local y1 = altBaseline(1)
+local yHalf = altBaseline(0.5)
+assert(y1 and yHalf, "l'annotation <alt> doit être gravée")
+assert(yHalf > y1, "une annotation plus petite descend vers la portée (" .. tostring(yHalf) .. " > " .. tostring(y1) .. ")")
 return print("rubric_italics_spec: ok")

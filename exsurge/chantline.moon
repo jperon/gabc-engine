@@ -688,7 +688,11 @@ ChantLine = oop.extend ChantLayoutElement, {
           lyric = notation.lyrics[extraTextOnlyLyricIndex + 1]
           continue unless lyric
           if lyric.lineWidth
-            xOffset = self.staffRight - lyric.lineWidth
+            -- Le texte n'a pas tenu sur la ligne : il occupe sa propre ligne
+            -- de paroles, au fer à gauche du système (le GR imprime ces
+            -- rubriques depuis la marge). Viser le bord droit débordait du
+            -- système pour une rubrique longue.
+            xOffset = self.staffLeft - (notation.bounds.x + lyric.bounds.x)
             offset += self.lyricLineHeight
             extraLines += 1
           extraLines += lyric.numLines - 1

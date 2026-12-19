@@ -119,6 +119,13 @@ applyOptions = function(ctxt, opts)
   if opts.rubric_italics ~= nil then
     ctxt.rubric_italics = opts.rubric_italics
   end
+  if opts.rubricAltScale ~= nil then
+    ctxt.rubricAltScale = opts.rubricAltScale
+    if ctxt.textStyles.al and ctxt.textStyles.lyric then
+      ctxt.textStyles.al.size = ctxt.textStyles.lyric.size * opts.rubricAltScale
+      ctxt:clearTextCache()
+    end
+  end
   if opts.staff_line_color then
     local color = opts.staff_line_color
     if color ~= "#000" and color ~= "#000000" then

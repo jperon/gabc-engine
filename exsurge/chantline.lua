@@ -969,7 +969,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
               break
             end
             if lyric.lineWidth then
-              xOffset = self.staffRight - lyric.lineWidth
+              xOffset = self.staffLeft - (notation.bounds.x + lyric.bounds.x)
               offset = offset + self.lyricLineHeight
               extraLines = extraLines + 1
             end

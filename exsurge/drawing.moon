@@ -1548,6 +1548,7 @@ texCommandsWithoutText = R.compile [==[^(?:gre|[hv]space$|[hv]skip$|kern$|rule$|
 greextraNameRegex = R.compile [==[^greextra$]==], "i"
 braceArgsRegex = R.compile [==[\{([^{}]*)\}]==], ""
 whitespaceRunRegex = R.compile "\\s+", "g"
+whitespaceOnlyRegex = R.compile [==[^\s+$]==], ""
 breakRegex = R.compile "\\s+|$", "g"
 tspanEscapeRegex = R.compile [==[[&<>]]==], "g"
 
@@ -2148,6 +2149,10 @@ TextElement = oop.extend ChantLayoutElement, {
     currentShift = 0
     for span in *self.spans
       options = self\getSpanOptions span, ctxt
+      -- Un tspan réduit à des espaces disparaît au rendu SVG (les espaces de
+      -- bord sont repliés) : préserver l'espace garde l'écart entre une
+      -- rubrique et le signe suivant (« Omnes : ℟. »).
+      put options, "xml:space", "preserve" if R.test whitespaceOnlyRegex, span.text
       properties = span\mergedProperties!
       fontSize = self\fontSizeForProperties ctxt, properties
       desired = lineShift

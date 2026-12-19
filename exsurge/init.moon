@@ -82,6 +82,13 @@ applyOptions = (ctxt, opts) ->
   -- à la gravure (défaut true), sans réécriture du GABC ; false les laisse
   -- noires. Voir docs/agents/rubrics.md.
   ctxt.rubric_italics = opts.rubric_italics if opts.rubric_italics != nil
+  -- Taille des annotations au-dessus de la portée (<alt>) : multiple du corps
+  -- des paroles (défaut 1, même corps). Voir docs/agents/rubrics.md.
+  if opts.rubricAltScale != nil
+    ctxt.rubricAltScale = opts.rubricAltScale
+    if ctxt.textStyles.al and ctxt.textStyles.lyric
+      ctxt.textStyles.al.size = ctxt.textStyles.lyric.size * opts.rubricAltScale
+      ctxt\clearTextCache!
   -- Couleur des lignes de portée et des lignes supplémentaires : source
   -- unique des accents rouges (rubriques <c>, astérisques de chœur,
   -- annotation du mode). Le noir, défaut du contexte, n'est pas réécrit sur
