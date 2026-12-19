@@ -1015,9 +1015,91 @@ startParsing = (ctxt) ->
   needToEndBrace = nil
   marksForNext = noMarksForNext
 
+-- Rubrique entre parenthèses (« (Non repetitur.) ») attachée à une notation
+-- suivie d'un mélisme sans paroles : le GR l'imprime à la fin du mélisme, pas
+-- avant. Une rubrique non parenthésée (« ij. ») reste où le GR la met, avant
+-- le mélisme : seule la forme parenthésée est déplacée.
+relocateParenRubrics = (mappings) ->
+  all = {}
+  for mapping in *mappings
+    for notation in *mapping.notations
+      all[#all + 1] = notation
+  for i = 1, #all
+    notation = all[i]
+    continue unless notation.lyrics and #notation.lyrics > 0
+    kept = {}
+    for lyric in *notation.lyrics
+      target = nil
+      t = rubrics.plainRubric lyric.text
+      if R.test((R.compile [==[^\(]==], ""), t) and R.test((R.compile [==[\)$]==], ""), t)
+        for k = i + 1, #all
+          next = all[k]
+          break if next.lyrics and #next.lyrics > 0
+          break if js.isa next, ChantLineBreak
+          target = next if next.isNeume
+      if target
+        target.lyrics = target.lyrics or {}
+        lyric.notation = target
+        lyric.lyricIndex = #target.lyrics
+        target.lyrics[#target.lyrics + 1] = lyric
+      else
+        kept[#kept + 1] = lyric
+    notation.lyrics = kept
+
+-- Ponctuation d'une rubrique portée par la parole suivante : après
+-- <i>In</i>() <i>fine</i>(), le « : » de « : et » appartient encore à la
+-- rubrique. On colore la ponctuation de tête de la parole qui suit une
+-- rubrique, sans toucher au texte chanté de la même parole.
+leadingPunctuationRegex = R.compile [==[^[\s.:;,]*[.:;,][\s]*]==], ""
+hasFill = (span) ->
+  for entry in *span\mergedProperties!
+    return true if entry[1] == "fill"
+  false
+lastSpanIsRubric = (lyric) ->
+  for i = #lyric.spans, 1, -1
+    span = lyric.spans[i]
+    continue if js.length16(span.text) == 0
+    for entry in *span\mergedProperties!
+      return entry[2] == "rubric" if entry[1] == "class"
+    return false
+  false
+colorRubricContinuations = (ctxt, mappings) ->
+  previousRubric = false
+  for mapping in *mappings
+    for notation in *mapping.notations
+      for lyric in *(notation.lyrics or {})
+        if previousRubric and lyric.spans and #lyric.spans > 0
+          span = lyric.spans[1]
+          prefix = R.exec_at leadingPunctuationRegex, span.text, 0
+          if prefix and not hasFill span
+            length = js.length16 prefix.text
+            properties = {}
+            for dict in *span.propertyArray
+              properties[#properties + 1] = dict
+            properties[#properties + 1] = {
+              { "fill", ctxt.rubricColor }
+              { "class", "rubric" }
+            }
+            if length >= js.length16 span.text
+              span.propertyArray = properties
+              span.propertiesVersion = nil
+            else
+              prefixSpan = span\clone!
+              prefixSpan.text = js.slice16 span.text, 0, length
+              prefixSpan.propertyArray = properties
+              prefixSpan.propertiesVersion = nil
+              suffixSpan = span\clone!
+              suffixSpan.text = js.slice16 span.text, length
+              suffixSpan.index = span.index + length
+              lyric.spans[1] = prefixSpan
+              table.insert lyric.spans, 2, suffixSpan
+        previousRubric = lastSpanIsRubric lyric
+
 -- Gabc.ts:1631
 finishMappings = (ctxt, mappings, lyricLines) ->
   endTrailingAreas mappings, marksForNext.areas
+  relocateParenRubrics mappings
+  colorRubricContinuations ctxt, mappings
   applyLyricLines ctxt, mappings, lyricLines
   if #mappings > 0 and #mappings[#mappings].notations > 0
     mappings[#mappings].notations[#mappings[#mappings].notations].trailingSpace = 0

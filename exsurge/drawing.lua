@@ -1978,6 +1978,7 @@ local texCommandsWithoutText = R.compile([==[^(?:gre|[hv]space$|[hv]skip$|kern$|
 local greextraNameRegex = R.compile([==[^greextra$]==], "i")
 local braceArgsRegex = R.compile([==[\{([^{}]*)\}]==], "")
 local whitespaceRunRegex = R.compile("\\s+", "g")
+local whitespaceOnlyRegex = R.compile([==[^\s+$]==], "")
 local breakRegex = R.compile("\\s+|$", "g")
 local tspanEscapeRegex = R.compile([==[[&<>]]==], "g")
 local escapeForTspan
@@ -2806,6 +2807,9 @@ local TextElement = oop.extend(ChantLayoutElement, {
     for _index_0 = 1, #_list_0 do
       local span = _list_0[_index_0]
       local options = self:getSpanOptions(span, ctxt)
+      if R.test(whitespaceOnlyRegex, span.text) then
+        put(options, "xml:space", "preserve")
+      end
       local properties = span:mergedProperties()
       local fontSize = self:fontSizeForProperties(ctxt, properties)
       local desired = lineShift

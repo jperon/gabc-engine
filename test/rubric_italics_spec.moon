@@ -145,4 +145,60 @@ for word in *{ "tú", "tis" }
   assert item, "#{word} doit être gravé"
   assert not hasFill(item), "un fragment de mot chanté reste noir: #{item.attrs}"
 
+-- 11. L'espace entre une rubrique et le signe suivant est préservé : un
+-- tspan réduit à des espaces serait replié au rendu SVG sans xml:space.
+GAP = [[name: Espace;
+%%
+(c4) <i>Omnes :</i> <sp>R/</sp>. V{e}(hvGF)ní(h)te,(gv.ff/ded.) (::)
+]]
+gapSvg = init.render_svg GAP, 400, {}
+assert gapSvg\find('xml:space="preserve"', 1, true),
+  "l'espace entre la rubrique et le signe doit être préservé"
+
+-- 12. Ponctuation de la parole suivante : elle suit la couleur de la rubrique.
+CONT = [[name: Continuation;
+%%
+(c3) <i>In</i>() <i>fine</i>() : et(h) cre(h)di(h)dé(h)runt(h) (::)
+]]
+contSpans = tspans init.render_svg CONT, 400, {}
+colon = nil
+for item in *contSpans
+  colon = item if item.text\match "^: *$"
+assert colon, "le « : » doit être gravé"
+assert hasFill(colon), "le « : » après une rubrique doit être rouge: #{colon.attrs}"
+for item in *contSpans
+  if item.text\match "et"
+    assert not hasFill(item), "le texte chanté « et » reste noir: #{item.attrs}"
+
+-- 13. Rubrique entre parenthèses : placée à la fin du mélisme qu'elle suit.
+rubricX = (source) ->
+  for tag in init.render_svg(source, 400, {})\gmatch "<text[^>]*>.-</text>"
+    if tag\find "Non repetitur", 1, true
+      return tonumber tag\match ' x="([%d%.%-]+)"'
+  nil
+BEFORE = [[name: Avant mélisme;
+%%
+(c4) a(g) <i><v>(</v>Non repetitur.<v>)</v></i> b(h) (::)
+]]
+AFTER = [[name: Après mélisme;
+%%
+(c4) a(g) <i><v>(</v>Non repetitur.<v>)</v></i>(hghg) b(h) (::)
+]]
+xBefore = rubricX BEFORE
+xAfter = rubricX AFTER
+assert xBefore and xAfter, "la rubrique doit être gravée dans les deux cas"
+assert xAfter > xBefore + 1,
+  "la rubrique parenthésée doit suivre le mélisme (#{xAfter} > #{xBefore})"
+
+-- 14. Taille des annotations <alt> : réglable, jamais agrandie par défaut.
+altBaseline = (scale) ->
+  opts = if scale then { rubricAltScale: scale } else {}
+  svg = init.render_svg "name: Alt;\n%%\n(c4) <alt>Hic genuflectitur.</alt> Ve(g) (::)\n", 400, opts
+  tag = svg\match '<text[^>]*class="aboveLinesText"[^>]*>'
+  tonumber tag and tonumber tag\match ' y="([%-%d%.]+)"'
+y1 = altBaseline 1
+yHalf = altBaseline 0.5
+assert y1 and yHalf, "l'annotation <alt> doit être gravée"
+assert yHalf > y1, "une annotation plus petite descend vers la portée (#{yHalf} > #{y1})"
+
 print "rubric_italics_spec: ok"

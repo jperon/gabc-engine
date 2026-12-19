@@ -1683,8 +1683,159 @@ startParsing = function(ctxt)
   needToEndBrace = nil
   marksForNext = noMarksForNext
 end
+local relocateParenRubrics
+relocateParenRubrics = function(mappings)
+  local all = { }
+  for _index_0 = 1, #mappings do
+    local mapping = mappings[_index_0]
+    local _list_1 = mapping.notations
+    for _index_1 = 1, #_list_1 do
+      local notation = _list_1[_index_1]
+      all[#all + 1] = notation
+    end
+  end
+  for i = 1, #all do
+    local _continue_0 = false
+    repeat
+      local notation = all[i]
+      if not (notation.lyrics and #notation.lyrics > 0) then
+        _continue_0 = true
+        break
+      end
+      local kept = { }
+      local _list_1 = notation.lyrics
+      for _index_0 = 1, #_list_1 do
+        local lyric = _list_1[_index_0]
+        local target = nil
+        local t = rubrics.plainRubric(lyric.text)
+        if R.test((R.compile([==[^\(]==], "")), t) and R.test((R.compile([==[\)$]==], "")), t) then
+          for k = i + 1, #all do
+            local next = all[k]
+            if next.lyrics and #next.lyrics > 0 then
+              break
+            end
+            if js.isa(next, ChantLineBreak) then
+              break
+            end
+            if next.isNeume then
+              target = next
+            end
+          end
+        end
+        if target then
+          target.lyrics = target.lyrics or { }
+          lyric.notation = target
+          lyric.lyricIndex = #target.lyrics
+          target.lyrics[#target.lyrics + 1] = lyric
+        else
+          kept[#kept + 1] = lyric
+        end
+      end
+      notation.lyrics = kept
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+end
+local leadingPunctuationRegex = R.compile([==[^[\s.:;,]*[.:;,][\s]*]==], "")
+local hasFill
+hasFill = function(span)
+  local _list_1 = span:mergedProperties()
+  for _index_0 = 1, #_list_1 do
+    local entry = _list_1[_index_0]
+    if entry[1] == "fill" then
+      return true
+    end
+  end
+  return false
+end
+local lastSpanIsRubric
+lastSpanIsRubric = function(lyric)
+  for i = #lyric.spans, 1, -1 do
+    local _continue_0 = false
+    repeat
+      do
+        local span = lyric.spans[i]
+        if js.length16(span.text) == 0 then
+          _continue_0 = true
+          break
+        end
+        local _list_1 = span:mergedProperties()
+        for _index_0 = 1, #_list_1 do
+          local entry = _list_1[_index_0]
+          if entry[1] == "class" then
+            return entry[2] == "rubric"
+          end
+        end
+        return false
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return false
+end
+local colorRubricContinuations
+colorRubricContinuations = function(ctxt, mappings)
+  local previousRubric = false
+  for _index_0 = 1, #mappings do
+    local mapping = mappings[_index_0]
+    local _list_1 = mapping.notations
+    for _index_1 = 1, #_list_1 do
+      local notation = _list_1[_index_1]
+      local _list_2 = (notation.lyrics or { })
+      for _index_2 = 1, #_list_2 do
+        local lyric = _list_2[_index_2]
+        if previousRubric and lyric.spans and #lyric.spans > 0 then
+          local span = lyric.spans[1]
+          local prefix = R.exec_at(leadingPunctuationRegex, span.text, 0)
+          if prefix and not hasFill(span) then
+            local length = js.length16(prefix.text)
+            local properties = { }
+            local _list_3 = span.propertyArray
+            for _index_3 = 1, #_list_3 do
+              local dict = _list_3[_index_3]
+              properties[#properties + 1] = dict
+            end
+            properties[#properties + 1] = {
+              {
+                "fill",
+                ctxt.rubricColor
+              },
+              {
+                "class",
+                "rubric"
+              }
+            }
+            if length >= js.length16(span.text) then
+              span.propertyArray = properties
+              span.propertiesVersion = nil
+            else
+              local prefixSpan = span:clone()
+              prefixSpan.text = js.slice16(span.text, 0, length)
+              prefixSpan.propertyArray = properties
+              prefixSpan.propertiesVersion = nil
+              local suffixSpan = span:clone()
+              suffixSpan.text = js.slice16(span.text, length)
+              suffixSpan.index = span.index + length
+              lyric.spans[1] = prefixSpan
+              table.insert(lyric.spans, 2, suffixSpan)
+            end
+          end
+        end
+        previousRubric = lastSpanIsRubric(lyric)
+      end
+    end
+  end
+end
 finishMappings = function(ctxt, mappings, lyricLines)
   endTrailingAreas(mappings, marksForNext.areas)
+  relocateParenRubrics(mappings)
+  colorRubricContinuations(ctxt, mappings)
   applyLyricLines(ctxt, mappings, lyricLines)
   if #mappings > 0 and #mappings[#mappings].notations > 0 then
     mappings[#mappings].notations[#mappings[#mappings].notations].trailingSpace = 0
