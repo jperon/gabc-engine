@@ -53,7 +53,7 @@ assert(not hasFill(psPlain), "rubric_italics: false doit laisser Ps. noir: " .. 
 assert((psPlain.attrs:match("font%-style:%s*italic")), "l'italique reste")
 local SUNG = [[name: Témoin;
 %%
-(c4) a(f) <i>gloria</i>() b(g) (::)
+(c4) a(f) <i>gloria</i>(g) b(g) (::)
 ]]
 local sung = tspans(init.render_svg(SUNG, 400, { }))
 local gloria = find(sung, "gloria")
@@ -71,76 +71,48 @@ assert(hasFill(psExplicit), "<c>Ps.</c> doit rester rouge")
 local n = select(2, psExplicit.attrs:gsub(rubricColor, ""))
 assert(n == 1, "un <c> explicite ne doit pas être recoloré: " .. tostring(psExplicit.attrs))
 assert(not (find(explicit, "Ps.").attrs:match("font%-style:%s*italic")), "<c>Ps.</c> n'ajoute pas d'italique")
-assert(rubrics.headRange("Ps. Con") ~= nil, "Ps. doit être détecté")
-assert(rubrics.headRange("* ij.~{~}") ~= nil, "le signe de chœur précède ij.")
-assert(rubrics.headRange(rubrics.stripTags("<i>ij.</i>")) ~= nil, "les balises sont retirées")
-assert(rubrics.headRange("In fine : aurum") ~= nil, "In fine doit être détecté")
-assert(rubrics.headRange("Extra T. P. d{í}ci") ~= nil, "Extra T. P. doit être détecté")
-assert(rubrics.headRange("velut") == nil, "vel suivi d'une lettre n'est pas une rubrique")
-assert(rubrics.headRange("Psalmo") == nil, "Ps. suivi d'une lettre n'est pas une rubrique")
-assert(rubrics.headRange("Oratio") == nil, "Or. n'est pas un préfixe de mot")
-assert(rubrics.headRange("gloria") == nil, "un mot chanté n'est pas une rubrique")
-assert(rubrics.headRange("Or : ") == nil, "hors liste fermée, rien n'est détecté")
-assert(rubrics.headRange("") == nil, "pas de rubrique dans un texte vide")
-assert(rubrics.headRange("vel : ") ~= nil, "vel isolé suivi d'une espace est détecté")
-assert(rubrics.headRange("vel,") ~= nil, "vel isolé suivi d'une ponctuation est détecté")
-assert(rubrics.headRange("Or.") ~= nil, "Or. de la liste est détecté")
-assert(rubrics.headRange("T. P. d{í}ci") ~= nil, "T. P. doit être détecté")
-local COUPE = [[name: Velut;
-%%
-(c3) vel(ef)ut(e) o(d!f'h)vem(h_g) (::)
-]]
-local velutSpans = tspans(init.render_svg(COUPE, 400, { }))
-local velCut = find(velutSpans, "vel")
-assert(velCut, "la syllabe vel doit être gravée")
-assert(not hasFill(velCut), "vel de velut coupé en syllabes reste noir: " .. tostring(velCut.attrs))
-local ISOLE = [[name: Vel;
-%%
-(c3) vel(ef) ut(e) (::)
-]]
-local velIsoSpans = tspans(init.render_svg(ISOLE, 400, { }))
-local velIso = find(velIsoSpans, "vel")
-assert(velIso, "vel isolé doit être gravé")
-assert(hasFill(velIso), "vel isolé doit être rouge: " .. tostring(velIso.attrs))
-local TP = [[name: TP;
-%%
-(c3) <i>T. P.</i>(ef) ut(e) (::)
-]]
-local tpSpans = tspans(init.render_svg(TP, 400, { }))
-assert((find(tpSpans, "T. P.")) ~= nil or (find(tpSpans, "P.")) ~= nil, "T. P. doit être gravé")
-for _index_0 = 1, #tpSpans do
-  local item = tpSpans[_index_0]
-  if item.text == "T. P." or item.text == "P." then
-    assert(hasFill(item), "T. P. doit être rouge: " .. tostring(item.attrs))
-  end
-end
-local OR = [[name: Or;
-%%
-(c3) <i>Or.</i>(ef) ut(e) (::)
-]]
-local orSpans = tspans(init.render_svg(OR, 400, { }))
-local orItem = find(orSpans, "Or.")
-assert(orItem, "Or. doit être gravé")
-assert(hasFill(orItem), "Or. doit être rouge: " .. tostring(orItem.attrs))
-assert(rubrics.normalizeAbbreviation("ij.") == "ii.", "normalisation de ij.")
-assert(rubrics.normalizeAbbreviation("iij.") == "iii.", "normalisation de iij.")
-assert(rubrics.normalizeAbbreviation("Ps.") == "Ps.", "un non-numéral n'est pas normalisé")
+assert(rubrics.isRubricText("Ps.", false), "Ps. doit être détecté")
+assert(rubrics.isRubricText("T. P.", false), "T. P. doit être détecté")
+assert(rubrics.isRubricText("In fine :", false), "In fine doit être détecté")
+assert(rubrics.isRubricText("Extra T. P.", false), "Extra T. P. doit être détecté")
+assert(rubrics.isRubricText("ij.", false), "ij. doit être détecté")
+assert(rubrics.isRubricText("ii.", false), "ii. (orthographe 1962) doit être détecté")
+assert(rubrics.isRubricText("iij.", false), "iij. doit être détecté")
+assert(rubrics.isRubricText("Repetitur :", false), "Repetitur : doit être détecté")
+assert(rubrics.isRubricText("Omnes :", false), "Omnes : doit être détecté")
+assert(rubrics.isRubricText("(Non repetitur.)", false), "une rubrique entre parenthèses est détectée")
+assert(rubrics.isRubricText("Hic genuflectitur.", false), "annotation <alt> détectée")
+assert(rubrics.isRubricText("Metrum,", false), "abréviation suivie d'une virgule détectée")
+assert(not rubrics.isRubricText("velut", false), "un mot chanté n'est pas une rubrique")
+assert(not rubrics.isRubricText("Psalmo", false), "Ps. n'est pas un préfixe de mot")
+assert(not rubrics.isRubricText("gloria", false), "un mot chanté n'est pas une rubrique")
+assert(not rubrics.isRubricText("pro", false), "un fragment chanté n'est pas une rubrique")
+assert(not rubrics.isRubricText("", false), "pas de rubrique dans un texte vide")
+assert(rubrics.isRubricText("vel", true), "vel isolé sans note est une rubrique")
+assert(rubrics.isRubricText("In", true), "mot de rubrique longue sans note")
 local _list_0 = {
+  "name: Accolade;\n%%\n(c4) <i>{ij.}</i> Con(g)fi(h) (::)\n",
+  "name: Accolade 2;\n%%\n(c4) <i>ij{.}</i> Con(g)fi(h) (::)\n",
+  "name: Accolade 3;\n%%\n(c4) <i>i{j.}</i> Con(g)fi(h) (::)\n"
+}
+for _index_0 = 1, #_list_0 do
+  local source = _list_0[_index_0]
+  local item = find(tspans(init.render_svg(source, 400, { })), "ij.")
+  assert(item, "ij. avec accolades doit être gravé")
+  assert(hasFill(item), "ij. avec accolades doit être rouge: " .. tostring(item.attrs))
+end
+local VEL = [[name: Vel;
+%%
+(c3) Amen.(e.) <i>vel</i>(::)
+]]
+local velItem = find(tspans(init.render_svg(VEL, 400, { })), "vel")
+assert(velItem, "vel doit être gravé")
+assert(hasFill(velItem), "vel de fin de pièce doit être rouge: " .. tostring(velItem.attrs))
+local _list_1 = {
   "ij.",
   "ii.",
   "iij.",
   "iii."
-}
-for _index_0 = 1, #_list_0 do
-  local spelling = _list_0[_index_0]
-  assert(rubrics.headRange("* " .. tostring(spelling) .. "~{~}") ~= nil, tostring(spelling) .. " doit être détecté")
-  assert(rubrics.headRange(rubrics.stripTags("<i>" .. tostring(spelling) .. "</i>")) ~= nil, tostring(spelling) .. " balisé doit être détecté")
-end
-assert(rubrics.headRange("iiij.") == nil, "iiij. n'est pas dans la liste fermée")
-assert(rubrics.headRange("iis.") == nil, "iis. n'est pas un numéral romain de la liste")
-local _list_1 = {
-  "ii.",
-  "ij."
 }
 for _index_0 = 1, #_list_1 do
   local spelling = _list_1[_index_0]
@@ -149,5 +121,35 @@ for _index_0 = 1, #_list_1 do
   assert(item, tostring(spelling) .. " doit être gravé")
   assert(hasFill(item), tostring(spelling) .. " doit être rouge: " .. tostring(item.attrs))
   assert((item.attrs:match("font%-style:%s*italic")), "l'italique de " .. tostring(spelling) .. " est conservé")
+end
+local LONG = [[name: Rubrique longue;
+%%
+(c3) <i>In</i>() <i>fine</i>() : et(h) cre(h)di(h)dé(h)runt(h) (::)
+]]
+local longSpans = tspans(init.render_svg(LONG, 400, { }))
+local _list_2 = {
+  "In",
+  "fine"
+}
+for _index_0 = 1, #_list_2 do
+  local word = _list_2[_index_0]
+  local item = find(longSpans, word)
+  assert(item, tostring(word) .. " doit être gravé")
+  assert(hasFill(item), tostring(word) .. " de rubrique longue doit être rouge: " .. tostring(item.attrs))
+end
+local FRAGMENT = [[name: Fragment;
+%%
+(c3) vir(h)<i>tú</i>(f)<i>tis</i>(gh) (::)
+]]
+local fragmentSpans = tspans(init.render_svg(FRAGMENT, 400, { }))
+local _list_3 = {
+  "tú",
+  "tis"
+}
+for _index_0 = 1, #_list_3 do
+  local word = _list_3[_index_0]
+  local item = find(fragmentSpans, word)
+  assert(item, tostring(word) .. " doit être gravé")
+  assert(not hasFill(item), "un fragment de mot chanté reste noir: " .. tostring(item.attrs))
 end
 return print("rubric_italics_spec: ok")

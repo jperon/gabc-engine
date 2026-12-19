@@ -1,81 +1,107 @@
 local js = require("exsurge.js")
 local R = require("exsurge.regex")
-local abbreviations = {
-  "Extra T. P.",
-  "T. P.",
-  "In fine",
-  "Resp.",
-  "Ant.",
-  "Ps.",
-  "iij.",
-  "ij.",
-  "Or.",
-  "℣.",
-  "℟.",
-  "vel"
-}
-local romanRegex = R.compile([==[^[ij]+\.$]==], "")
-local jRegex = R.compile([[j]], "g")
-local normalizeAbbreviation
-normalizeAbbreviation = function(text)
-  if R.test(romanRegex, text) then
-    return R.replace(jRegex, text, "i")
-  else
-    return text
-  end
-end
-local abbreviationKeys
-do
-  local _accum_0 = { }
-  local _len_0 = 1
-  for _index_0 = 1, #abbreviations do
-    local abbr = abbreviations[_index_0]
-    _accum_0[_len_0] = normalizeAbbreviation(abbr)
-    _len_0 = _len_0 + 1
-  end
-  abbreviationKeys = _accum_0
-end
-local letterRegex = R.compile([==[^[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i")
 local tagRegex = R.compile([==[<[^<>]*>]==], "g")
-local headingRegex = R.compile([==[^[\s*†+]+]==], "")
+local braceRegex = R.compile([==[[{}]]==], "g")
+local leadingSpaceRegex = R.compile([==[^\s]+]==], "")
+local trailingSpaceRegex = R.compile([==[\s+$]==], "")
+local closingRegex = R.compile([==[[\)\]\}\s]+$]==], "")
+local rubricEndRegex = R.compile([==[[.:;,]$]==], "")
+local letterRegex = R.compile([==[^[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i")
 local stripTags
 stripTags = function(text)
   return R.replace(tagRegex, text, "")
 end
-local headRange
-headRange = function(text)
-  if text == nil then
-    return nil
+local plainRubric
+plainRubric = function(text)
+  local t = stripTags(text)
+  t = R.replace(braceRegex, t, "")
+  t = R.replace(leadingSpaceRegex, t, "")
+  return R.replace(trailingSpaceRegex, t, "")
+end
+local isRubricText
+isRubricText = function(text, textOnly)
+  local t = plainRubric(text)
+  if t == "" then
+    return false
   end
-  if not (type(text) == "string") then
-    return nil
+  if textOnly then
+    return true
   end
-  local heading = R.exec_at(headingRegex, text, 0)
-  local start
-  if heading then
-    start = js.length16(heading.text)
-  else
-    start = 0
-  end
-  local n = js.length16(text)
-  for k = 1, #abbreviations do
-    local abbr = abbreviationKeys[k]
-    local len = js.length16(abbr)
-    if n - start >= len and normalizeAbbreviation(js.slice16(text, start, start + len)) == abbr then
-      local rest = js.slice16(text, start + len)
-      if js.length16(rest) == 0 or not R.test(letterRegex, js.charat16(rest, 0)) then
-        return {
+  t = R.replace(closingRegex, t, "")
+  return R.test(rubricEndRegex, t)
+end
+local ranges
+ranges = function(items, textOnly)
+  local full = table.concat((function()
+    local _accum_0 = { }
+    local _len_0 = 1
+    for _index_0 = 1, #items do
+      local item = items[_index_0]
+      _accum_0[_len_0] = item.text
+      _len_0 = _len_0 + 1
+    end
+    return _accum_0
+  end)())
+  local out = { }
+  local position = 0
+  local i = 1
+  while i <= #items do
+    local _continue_0 = false
+    repeat
+      if not (items[i].italic) then
+        position = position + js.length16(items[i].text)
+        i = i + 1
+        _continue_0 = true
+        break
+      end
+      local start = position
+      while i <= #items and items[i].italic do
+        position = position + js.length16(items[i].text)
+        i = i + 1
+      end
+      local finish = position
+      local run = js.slice16(full, start, finish)
+      if plainRubric(run) == "" then
+        _continue_0 = true
+        break
+      end
+      local before
+      if start > 0 then
+        before = js.charat16(full, start - 1)
+      else
+        before = nil
+      end
+      local after
+      if finish < js.length16(full) then
+        after = js.charat16(full, finish)
+      else
+        after = nil
+      end
+      if before and R.test(letterRegex, before) then
+        _continue_0 = true
+        break
+      end
+      if after and R.test(letterRegex, after) and not R.test(rubricEndRegex, plainRubric(run)) then
+        _continue_0 = true
+        break
+      end
+      if isRubricText(run, textOnly) then
+        out[#out + 1] = {
           start = start,
-          ["end"] = start + len
+          ["end"] = finish
         }
       end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
     end
   end
-  return nil
+  return out
 end
 return {
-  abbreviations = abbreviations,
-  normalizeAbbreviation = normalizeAbbreviation,
   stripTags = stripTags,
-  headRange = headRange
+  plainRubric = plainRubric,
+  isRubricText = isRubricText,
+  ranges = ranges
 }

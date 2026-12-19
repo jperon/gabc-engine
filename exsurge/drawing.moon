@@ -2327,6 +2327,9 @@ Lyric = oop.extend TextElement, {
       self.lyricType = LyricType.SingleSyllable
     else
       self.lyricType = lyricType
+    -- Texte sans note (barre, groupe vide) : jamais chanté, donc rubrique
+    -- possible quelle que soit sa forme. Voir rubrics.moon.
+    self.textOnly = not (notation and notation.isNeume)
     self\applyRubricColor ctxt
     self.notation = notation
     self.notations = notations
@@ -2638,36 +2641,41 @@ Lyric = oop.extend TextElement, {
     self\shiftSpansPastOpenStyles!
     self\applyRubricColor ctxt
 
-  -- Rubrique implicite (« Ps. », « T. P. », « ij. »…) : on colore à la gravure
-  -- les spans qui portent l'abréviation, sans toucher au texte ni à l'italique
-  -- du transcripteur. Les paroles chantées de la même syllabe restent noires ;
-  -- un <c> explicite (déjà rempli) n'est pas recoloré.
+  -- Rubriques (« Ps. », « T. P. », « ij. », « Non repetitur. »…) : on colore à
+  -- la gravure les passages italiques qui forment une rubrique entière, sans
+  -- toucher au texte ni à l'italique du transcripteur. Les paroles chantées de
+  -- la même syllabe restent noires ; un <c> explicite (déjà rempli) n'est pas
+  -- recoloré. Voir exsurge/rubrics.moon et docs/agents/rubrics.md.
   applyRubricColor: (self, ctxt) ->
     return if ctxt.rubric_italics == false
-    range = rubrics.headRange self.text
-    return unless range
-    -- Mot entier : une rubrique ne commence pas au milieu d'un mot et ne
-    -- peut être un préfixe coupé en syllabes (« vel(ef)ut(e) » : « vel » est
-    -- BeginningSyllable, le mot continue sur la syllabe suivante).
-    if self.lyricType == LyricType.MiddleSyllable or self.lyricType == LyricType.EndingSyllable
-      return
-    if self.lyricType == LyricType.BeginningSyllable and range.end == js.length16(self.text)
-      return
+    items = {}
+    for span in *self.spans
+      props = span\mergedProperties!
+      items[#items + 1] = {
+        span: span
+        text: span.text
+        italic: property_of(props, "font-style") == "italic"
+        filled: property_of(props, "fill") != nil
+      }
+    ranges = rubrics.ranges items, self.textOnly
+    return if #ranges == 0
     spans = {}
     position = 0
-    for span in *self.spans
+    index = 1
+    for item in *items
+      span = item.span
       spanEnd = position + js.length16 span.text
-      if position >= range.start and spanEnd <= range.end and js.length16(span.text) > 0 and
-          property_of(span\mergedProperties!, "fill") == nil
+      while index <= #ranges and spanEnd > ranges[index].end
+        index += 1
+      if index <= #ranges and position >= ranges[index].start and spanEnd <= ranges[index].end and
+          js.length16(span.text) > 0 and not item.filled
         properties = {}
         for dict in *span.propertyArray
           properties[#properties + 1] = dict
         properties[#properties + 1] = A "fill", ctxt.rubricColor, "class", "rubric"
         span.propertyArray = properties
         span.propertiesVersion = nil
-        spans[#spans + 1] = span
-      else
-        spans[#spans + 1] = span
+      spans[#spans + 1] = span
       position = spanEnd
     self.spans = spans
 
@@ -2834,6 +2842,15 @@ AboveLinesText = oop.extend TextElement, {
       "start", sourceIndex, text, TextTypes.al
     self.notation = notation
     self.padding = ctxt.staffInterval / 2
+  -- Annotation au-dessus de la portée (<alt>) : jamais chantée, c'est une
+  -- rubrique du livre, gravée en rouge comme dans le GR. Voir rubrics.moon.
+  getExtraStyleProperties: (self, ctxt) ->
+    props = TextElement.getExtraStyleProperties self, ctxt
+    if ctxt.rubric_italics != false and rubrics.isRubricText self.text, false
+      out = copy_props props
+      put out, "fill", ctxt.rubricColor
+      props = out
+    props
 }
 
 -- Drawing.ts:5325

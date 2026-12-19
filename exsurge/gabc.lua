@@ -2212,7 +2212,7 @@ makeLyric = function(ctxt, text, lyricType, notation, notations, sourceIndex, op
       text = js.slice16(text, 0, js.length16(text) - 1)
     elseif lastChar == "—" or lastChar == "–" then
       preventConnector = true
-    elseif R.test((R.compile([==[<\/e>$]==], "")), text) or (ctxt.italicMeansElision and R.test((R.compile([==[<\/i>$]==], "")), text) and not rubrics.headRange(rubrics.stripTags(text))) then
+    elseif R.test((R.compile([==[<\/e>$]==], "")), text) or (ctxt.italicMeansElision and R.test((R.compile([==[<\/i>$]==], "")), text) and not rubrics.isRubricText(text, not (notation and notation.isNeume))) then
       elides = true
     end
   end
