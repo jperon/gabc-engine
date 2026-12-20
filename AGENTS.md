@@ -50,3 +50,5 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
   `docs/agents/lyric-descent.md`.
 - Annotation au-dessus de la lettrine (taille proportionnelle à la portée,
   `annotationScale`) : `docs/agents/annotation.md`.
+- Références SVG du corpus (`test/reference`, oracle épinglé,
+  `GABC_BLESS_REFERENCE`) : `docs/agents/references.md`.

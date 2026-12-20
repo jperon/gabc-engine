@@ -91,8 +91,8 @@ annotation_margin_spec et annotation_scale_spec).
 
 ## Références SVG
 
-Les références du corpus (`test/reference`) viennent de l'oracle exsurge
-(JS), qui garde l'ancien défaut `2/3` : elles ont été régénérées avec
-`GABC_BLESS_REFERENCE=1`. Vérification faite : sur les 117 fichiers touchés,
-seule la règle CSS `.annotation` change (`font-size` 10,67 → 18,31 px) ; le
-corpus n'a pas d'annotation gravée, aucun élément du dessin ne bouge.
+Les références du corpus (`test/reference`) ont été régénérées depuis le port
+avec `GABC_BLESS_REFERENCE=1` (voir `docs/agents/references.md`) : la règle
+CSS `.annotation` y porte la taille du défaut proportionnel. Sur les 117
+fichiers touchés, seule cette règle change (`font-size` 10,67 → 18,31 px) ;
+le corpus n'a pas d'annotation gravée, aucun élément du dessin ne bouge.
