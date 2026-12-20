@@ -498,6 +498,98 @@ search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes) ->
     return best.svg, best.lines, best.scale, true, passes
   base.svg, base.lines, base.scale, false, passes
 
+-- Sonde targetlines : tolérance de l'échelle (la série est une fonction en
+-- marches du compte, 0,001 suffit à séparer deux plateaux voisins) et budget
+-- de rendus par défaut (assez pour plusieurs frontières de compte).
+SURVEY_TOLERANCE = 0.001
+SURVEY_MAX_PASSES = 24
+
+-- Sonde la série des nombres de systèmes atteignables dans [lo, hi].
+-- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
+-- Le compte décroît presque monotone en l'échelle : chaque intervalle dont
+-- les bornes diffèrent d'au moins un système est coupé jusqu'à la tolérance
+-- ou l'épuisement de `max_passes`. Pour chaque compte observé, garde l'échelle la
+-- plus proche de 1 (l'échelle 1 exacte est toujours évaluée si elle est dans
+-- les bornes) et la taille du SVG à cette échelle. Renvoie la série triée par
+-- compte, le nombre de passes et l'évaluation de l'échelle de base (svg et
+-- lines conservés) ; en cas d'échec de rendu, nil, passes, nil, err.
+survey_series = (render_at, base_scale, lo, hi, max_passes) ->
+  max_passes = math.floor (tonumber(max_passes) or SURVEY_MAX_PASSES)
+  max_passes = math.max 1, math.min 64, max_passes
+  base_key = string.format "%.9f", base_scale
+  cache = {}
+  entries = {}
+  passes = 0
+  failure = nil
+  evaluate = (scale) ->
+    key = string.format "%.9f", scale
+    return cache[key] if cache[key]
+    return nil if passes >= max_passes or failure
+    passes += 1
+    svg, lines, err = render_at scale
+    unless svg
+      failure = err or "rendu impossible"
+      return nil
+    width, height = parse_size svg
+    entry = { :scale, count: #lines, :width, :height }
+    if key == base_key
+      entry.svg = svg
+      entry.lines = lines
+    cache[key] = entry
+    entries[#entries + 1] = entry
+    entry
+  base = evaluate base_scale
+  return nil, passes, nil, failure unless base
+  -- Ancre : l'échelle 1 exacte, référence de « la plus proche de 1 ».
+  evaluate 1 if lo <= 1 and 1 <= hi
+  left = evaluate lo
+  right = evaluate hi
+  queue = {}
+  if left and right and lo != hi
+    queue[1] = { lo, left.count, hi, right.count }
+  index = 1
+  while index <= #queue and not failure and passes < max_passes
+    a, ca, b, cb = queue[index][1], queue[index][2], queue[index][3], queue[index][4]
+    index += 1
+    -- Même pour deux comptes voisins : la frontière est raffinée jusqu'à la
+    -- tolérance, pour que l'échelle gardée soit bien la plus proche de 1.
+    if math.abs(ca - cb) >= 1 and b - a > SURVEY_TOLERANCE
+      mid = (a + b) / 2
+      entry = evaluate mid
+      break unless entry
+      if entry.count == ca
+        -- Rien de neuf à gauche ; des comptes intermédiaires peuvent rester
+        -- entre l'évaluation et la borne haute.
+        queue[#queue + 1] = { mid, entry.count, b, cb }
+      elseif entry.count == cb
+        queue[#queue + 1] = { a, ca, mid, entry.count }
+      else
+        queue[#queue + 1] = { a, ca, mid, entry.count }
+        queue[#queue + 1] = { mid, entry.count, b, cb }
+  return nil, passes, nil, failure if failure
+  best = {}
+  for entry in *entries
+    current = best[entry.count]
+    if not current or
+        math.abs(entry.scale - 1) < math.abs(current.scale - 1) or
+        (math.abs(entry.scale - 1) == math.abs(current.scale - 1) and
+          entry.scale < current.scale)
+      best[entry.count] = entry
+  counts = {}
+  for count in pairs best
+    counts[#counts + 1] = count
+  table.sort counts
+  series = {}
+  for count in *counts
+    entry = best[count]
+    series[#series + 1] = {
+      lines: count
+      scale: entry.scale
+      width: entry.width
+      height: entry.height
+    }
+  series, passes, base
+
 M = {
   :parse_size
   :initial_style
@@ -514,6 +606,7 @@ M = {
   :normalize_targetlines
   :targetlines_bounds
   :search_targetlines
+  :survey_series
 
   path: nil
   svg: nil
@@ -545,6 +638,9 @@ M = {
   lyric_width_scale: 1
   targetlines_achieved: false
   targetlines_passes: 0
+  -- Série de la dernière sonde (targetlines_survey) : { lines, scale,
+  -- width, height } par compte atteint, triée par nombre de systèmes.
+  targetlines_series: nil
   last_error: nil
   font_time: 0
   render_time: 0
@@ -740,15 +836,15 @@ render = (source, w, render_opts) ->
   if nabc_added or (source\match "nabc%-lines%s*:%s*[1-9]")
     opts.nabcFont = nabc_font_for source
   svg, lines = nil, nil
+  M.targetlines_series = nil
   targets = normalize_targetlines render_opts.targetlines
-  if targets
+  -- Déclarés hors du if : la branche suivante (sonde ou cible) les relit.
+  lo, hi, base_scale, render_at = nil, nil, nil, nil
+  if targets or render_opts.targetlines_survey
     lo, hi = targetlines_bounds render_opts
     base_scale = tonumber render_opts.lyricWidthScale
     base_scale = 1 if base_scale == nil or base_scale != base_scale
     base_scale = math.max lo, math.min hi, base_scale
-    max_passes = tonumber render_opts.targetlines_max_passes
-    max_passes = 12 if max_passes == nil or max_passes != max_passes
-    max_passes = math.max 1, math.min 64, math.floor max_passes
     render_at = (scale) ->
       opts.lyricWidthScale = scale
       opts.lyricWidthScaleBounds = { lo, hi }
@@ -756,6 +852,26 @@ render = (source, w, render_opts) ->
       unless render_ok
         return nil, nil, readable_error tostring(rendered), original_source
       rendered, rendered_lines
+  if render_opts.targetlines_survey
+    -- Sonde : tous les comptes atteignables dans les bornes, avec pour
+    -- chacun l'échelle la plus proche de 1. Le rendu renvoyé est celui de
+    -- l'échelle de base ; l'hôte lit la série dans M.targetlines_series.
+    max_passes = tonumber render_opts.survey_max_passes
+    max_passes = SURVEY_MAX_PASSES if max_passes == nil or max_passes != max_passes
+    series, passes, base, failure = survey_series render_at, base_scale, lo, hi, max_passes
+    unless base
+      return nil, nil, failure
+    svg, lines = base.svg, base.lines
+    opts.lyricWidthScale = base.scale
+    M.line_count = base.count
+    M.lyric_width_scale = base.scale
+    M.targetlines_achieved = false
+    M.targetlines_passes = passes
+    M.targetlines_series = series
+  elseif targets
+    max_passes = tonumber render_opts.targetlines_max_passes
+    max_passes = 12 if max_passes == nil or max_passes != max_passes
+    max_passes = math.max 1, math.min 64, math.floor max_passes
     svg, lines, scale, achieved, passes = search_targetlines render_at, targets, base_scale, lo, hi, max_passes
     unless svg
       return nil, nil, lines
@@ -801,6 +917,20 @@ render = (source, w, render_opts) ->
 
 M.render = render
 M.with_nabc_header = with_nabc_header
+
+-- Sonde en un appel : renvoie la série des nombres de systèmes atteignables
+-- (voir targetlines_survey) et le nombre de passes, ou nil et l'erreur. Le
+-- rendu de base reste dans M.svg/M.lines comme après un render ordinaire.
+M.line_counts = (source, w, render_opts) ->
+  render_opts = render_opts or {}
+  opts = {}
+  for name, value in pairs render_opts
+    opts[name] = value
+  opts.targetlines_survey = true
+  svg, lines, err = render source, w, opts
+  unless svg
+    return nil, err
+  M.targetlines_series, M.targetlines_passes
 
 -- `render_opts` (facultatif) est transmis tel quel à `render` : les hôtes qui
 -- paginent (gabc.koplugin) y passent leurs options de rendu (lettrine,

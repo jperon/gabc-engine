@@ -100,6 +100,16 @@ print(engine.line_count, engine.lyric_width_scale, engine.targetlines_achieved)
 `targetlines` and its bounds in the cache key. Details and measurements:
 `docs/agents/targetlines.md`.
 
+`targetlines_survey = true` (or `engine.line_counts(source, width, opts)`)
+does not aim at one count: it maps every system count reachable within the
+same bounds, each with the lyric scale closest to 1 that reaches it and the
+engraving size at that scale, in one bounded, deterministic search. The last
+survey is `engine.targetlines_series`, an array of
+`{ lines, scale, width, height }` sorted by `lines`; the returned SVG is the
+normal render at the base scale. `survey_max_passes` (default `24`) bounds
+the number of layouts. A host optimizer can then pick a count without
+re-layouting blind.
+
 ## Drop caps
 
 The initial is controlled by the GABC header or by render options (options

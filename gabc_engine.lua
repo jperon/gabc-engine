@@ -704,6 +704,134 @@ search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes
   end
   return base.svg, base.lines, base.scale, false, passes
 end
+local SURVEY_TOLERANCE = 0.001
+local SURVEY_MAX_PASSES = 24
+local survey_series
+survey_series = function(render_at, base_scale, lo, hi, max_passes)
+  max_passes = math.floor((tonumber(max_passes) or SURVEY_MAX_PASSES))
+  max_passes = math.max(1, math.min(64, max_passes))
+  local base_key = string.format("%.9f", base_scale)
+  local cache = { }
+  local entries = { }
+  local passes = 0
+  local failure = nil
+  local evaluate
+  evaluate = function(scale)
+    local key = string.format("%.9f", scale)
+    if cache[key] then
+      return cache[key]
+    end
+    if passes >= max_passes or failure then
+      return nil
+    end
+    passes = passes + 1
+    local svg, lines, err = render_at(scale)
+    if not (svg) then
+      failure = err or "rendu impossible"
+      return nil
+    end
+    local width, height = parse_size(svg)
+    local entry = {
+      scale = scale,
+      count = #lines,
+      width = width,
+      height = height
+    }
+    if key == base_key then
+      entry.svg = svg
+      entry.lines = lines
+    end
+    cache[key] = entry
+    entries[#entries + 1] = entry
+    return entry
+  end
+  local base = evaluate(base_scale)
+  if not (base) then
+    return nil, passes, nil, failure
+  end
+  if lo <= 1 and 1 <= hi then
+    evaluate(1)
+  end
+  local left = evaluate(lo)
+  local right = evaluate(hi)
+  local queue = { }
+  if left and right and lo ~= hi then
+    queue[1] = {
+      lo,
+      left.count,
+      hi,
+      right.count
+    }
+  end
+  local index = 1
+  while index <= #queue and not failure and passes < max_passes do
+    local a, ca, b, cb = queue[index][1], queue[index][2], queue[index][3], queue[index][4]
+    index = index + 1
+    if math.abs(ca - cb) >= 1 and b - a > SURVEY_TOLERANCE then
+      local mid = (a + b) / 2
+      local entry = evaluate(mid)
+      if not (entry) then
+        break
+      end
+      if entry.count == ca then
+        queue[#queue + 1] = {
+          mid,
+          entry.count,
+          b,
+          cb
+        }
+      elseif entry.count == cb then
+        queue[#queue + 1] = {
+          a,
+          ca,
+          mid,
+          entry.count
+        }
+      else
+        queue[#queue + 1] = {
+          a,
+          ca,
+          mid,
+          entry.count
+        }
+        queue[#queue + 1] = {
+          mid,
+          entry.count,
+          b,
+          cb
+        }
+      end
+    end
+  end
+  if failure then
+    return nil, passes, nil, failure
+  end
+  local best = { }
+  for _index_0 = 1, #entries do
+    local entry = entries[_index_0]
+    local current = best[entry.count]
+    if not current or math.abs(entry.scale - 1) < math.abs(current.scale - 1) or (math.abs(entry.scale - 1) == math.abs(current.scale - 1) and entry.scale < current.scale) then
+      best[entry.count] = entry
+    end
+  end
+  local counts = { }
+  for count in pairs(best) do
+    counts[#counts + 1] = count
+  end
+  table.sort(counts)
+  local series = { }
+  for _index_0 = 1, #counts do
+    local count = counts[_index_0]
+    local entry = best[count]
+    series[#series + 1] = {
+      lines = count,
+      scale = entry.scale,
+      width = entry.width,
+      height = entry.height
+    }
+  end
+  return series, passes, base
+end
 local M = {
   parse_size = parse_size,
   initial_style = initial_style,
@@ -720,6 +848,7 @@ local M = {
   normalize_targetlines = normalize_targetlines,
   targetlines_bounds = targetlines_bounds,
   search_targetlines = search_targetlines,
+  survey_series = survey_series,
   path = nil,
   svg = nil,
   svg_w = 400,
@@ -748,6 +877,7 @@ local M = {
   lyric_width_scale = 1,
   targetlines_achieved = false,
   targetlines_passes = 0,
+  targetlines_series = nil,
   last_error = nil,
   font_time = 0,
   render_time = 0
@@ -951,20 +1081,16 @@ render = function(source, w, render_opts)
     opts.nabcFont = nabc_font_for(source)
   end
   local svg, lines = nil, nil
+  M.targetlines_series = nil
   local targets = normalize_targetlines(render_opts.targetlines)
-  if targets then
-    local lo, hi = targetlines_bounds(render_opts)
-    local base_scale = tonumber(render_opts.lyricWidthScale)
+  local lo, hi, base_scale, render_at = nil, nil, nil, nil
+  if targets or render_opts.targetlines_survey then
+    lo, hi = targetlines_bounds(render_opts)
+    base_scale = tonumber(render_opts.lyricWidthScale)
     if base_scale == nil or base_scale ~= base_scale then
       base_scale = 1
     end
     base_scale = math.max(lo, math.min(hi, base_scale))
-    local max_passes = tonumber(render_opts.targetlines_max_passes)
-    if max_passes == nil or max_passes ~= max_passes then
-      max_passes = 12
-    end
-    max_passes = math.max(1, math.min(64, math.floor(max_passes)))
-    local render_at
     render_at = function(scale)
       opts.lyricWidthScale = scale
       opts.lyricWidthScaleBounds = {
@@ -977,6 +1103,29 @@ render = function(source, w, render_opts)
       end
       return rendered, rendered_lines
     end
+  end
+  if render_opts.targetlines_survey then
+    local max_passes = tonumber(render_opts.survey_max_passes)
+    if max_passes == nil or max_passes ~= max_passes then
+      max_passes = SURVEY_MAX_PASSES
+    end
+    local series, passes, base, failure = survey_series(render_at, base_scale, lo, hi, max_passes)
+    if not (base) then
+      return nil, nil, failure
+    end
+    svg, lines = base.svg, base.lines
+    opts.lyricWidthScale = base.scale
+    M.line_count = base.count
+    M.lyric_width_scale = base.scale
+    M.targetlines_achieved = false
+    M.targetlines_passes = passes
+    M.targetlines_series = series
+  elseif targets then
+    local max_passes = tonumber(render_opts.targetlines_max_passes)
+    if max_passes == nil or max_passes ~= max_passes then
+      max_passes = 12
+    end
+    max_passes = math.max(1, math.min(64, math.floor(max_passes)))
     local scale, achieved, passes
     svg, lines, scale, achieved, passes = search_targetlines(render_at, targets, base_scale, lo, hi, max_passes)
     if not (svg) then
@@ -1025,6 +1174,19 @@ render = function(source, w, render_opts)
 end
 M.render = render
 M.with_nabc_header = with_nabc_header
+M.line_counts = function(source, w, render_opts)
+  render_opts = render_opts or { }
+  local opts = { }
+  for name, value in pairs(render_opts) do
+    opts[name] = value
+  end
+  opts.targetlines_survey = true
+  local svg, lines, err = render(source, w, opts)
+  if not (svg) then
+    return nil, err
+  end
+  return M.targetlines_series, M.targetlines_passes
+end
 M.open = function(path, w, h, reserve, margin_x, margin_y, render_opts)
   M.path = path
   M.w = w
