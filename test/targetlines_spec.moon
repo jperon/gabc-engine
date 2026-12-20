@@ -118,12 +118,12 @@ render { targetlines: baseCount - 1, targetlines_max_passes: 3 }
 assert Engine.targetlines_passes <= 3, "trop de passes : #{Engine.targetlines_passes}"
 
 -- Les bornes passées élargissent la plage du setter ; sans elles, la plage
--- historique 0,95–1,05 reste appliquée.
+-- par défaut 0,9–1,1 reste appliquée.
 ctxt = E.ChantContext.new!
 ctxt\setLyricWidthScale 0.93, { 0.93, 1.0 }
 assert ctxt.lyricWidthScale == 0.93, "borne basse non appliquée"
 ctxt\setLyricWidthScale 0.93
-assert ctxt.lyricWidthScale == 0.95, "plage historique changée"
+assert ctxt.lyricWidthScale == 0.93, "plage par défaut changée"
 
 -- Option vide ou invalide : ignorée, rendu normal.
 assert (render { targetlines: {} }) == baseSvg, "option vide non ignorée"

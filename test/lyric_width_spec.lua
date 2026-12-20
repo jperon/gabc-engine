@@ -66,6 +66,21 @@ local spacedCtxt = context({
 local spaced = lyric:measureSubstring(spacedCtxt, length, false, true)
 local perChar = 0.01 * spacedCtxt.textStyles.lyric.size
 assert(math.abs((spaced - base) - #lyric.text * perChar) < 1e-9, "interlettrage inattendu : " .. tostring((spaced - base)) .. " pour " .. tostring(#lyric.text) .. " caractères")
+for _, scale in ipairs({
+  0.9,
+  1.1
+}) do
+  local scaledCtxt = context({
+    width = scale
+  })
+  local scaled = lyric:measureSubstring(scaledCtxt, length, false, true)
+  assert(math.abs(scaled - scale * base) < 1e-9, "largeur mesurée à " .. tostring(scale) .. " : " .. tostring(scaled) .. " ≠ " .. tostring(scale) .. " × " .. tostring(base))
+end
+local words = D.Lyric.new(context(), "in sǽculum", D.LyricType.SingleSyllable, nil, nil, 0)
+local wordsLength = #words.text
+local wordsBase = words:measureSubstring(baseCtxt, wordsLength, false, true)
+local wordsCond = words:measureSubstring(condensedCtxt, wordsLength, false, true)
+assert(math.abs(wordsCond - 0.97 * wordsBase) < 1e-9, "les espaces de mots ne suivent pas le facteur : " .. tostring(wordsCond) .. " ≠ 0,97 × " .. tostring(wordsBase))
 local baseScore
 baseCtxt, baseScore = layout()
 local condCtxt, condScore = layout({
@@ -126,14 +141,40 @@ local spacedSvg = svg({
 assert((spacedSvg:match('letter%-spacing="%d')), "letter-spacing absent du rendu")
 assert((condensedSvg:match('textLength="%d')), "textLength absent du rendu condensé")
 local bounded = E.ChantContext.new()
+for _, scale in ipairs({
+  0.9,
+  1.1
+}) do
+  bounded:setLyricWidthScale(scale)
+  assert(bounded.lyricWidthScale == scale, "borne " .. tostring(scale) .. " refusée")
+end
 bounded:setLyricWidthScale(2)
-assert(bounded.lyricWidthScale == 1.05)
+assert(bounded.lyricWidthScale == 1.1)
 bounded:setLyricWidthScale(0.1)
-assert(bounded.lyricWidthScale == 0.95)
+assert(bounded.lyricWidthScale == 0.9)
+bounded:setLyricWidthScale(0.85, {
+  0.85,
+  1.2
+})
+assert(bounded.lyricWidthScale == 0.85, "bornes explicites non appliquées")
 bounded:setLyricLetterSpacing(1)
 assert(bounded.lyricLetterSpacing == 0.02)
 bounded:setLyricLetterSpacing(-1)
 assert(bounded.lyricLetterSpacing == -0.02)
+local longSource = "name: T;\n%%\n"
+for i = 1, 8 do
+  longSource = longSource .. "(c4) misericórdiam(f) tuam(g) Dómine(h) exáudi(i) deprecatiónem(j) meam(k) (::)\n"
+end
+local renderLong
+renderLong = function(scale)
+  local rendered, renderedLines = Engine.render(longSource, 400, {
+    lyricWidthScale = scale
+  })
+  assert(rendered, "rendu long impossible à " .. tostring(scale))
+  assert(Engine.lyric_width_scale == scale, "échelle rapportée à " .. tostring(scale) .. " : " .. tostring(Engine.lyric_width_scale))
+  return #renderedLines
+end
+assert(renderLong(0.9) < renderLong(1.1), "les coupures ne suivent pas la largeur des paroles")
 local plain = "name: T;\n%%\n(c4) (f)(g)(gh) (::)\n"
 local renderPlain
 renderPlain = function(opts)

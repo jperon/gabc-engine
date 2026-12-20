@@ -678,10 +678,12 @@ render = (source, w, render_opts) ->
   opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables if render_opts.hyphenate_within_syllables != nil
   opts.rubric_italics = render_opts.rubric_italics if render_opts.rubric_italics != nil
   opts.rubricAltScale = render_opts.rubric_alt_scale if render_opts.rubric_alt_scale != nil
-  -- Paroles seulement : condensation horizontale des glyphes (0,95–1,05) et
-  -- interlettrage en fraction du corps (±0,02) ; notes et rubriques au-dessus
-  -- de la portée inchangées. Voir docs/agents/lyric-width.md.
+  -- Paroles seulement : condensation/dilatation horizontale des glyphes
+  -- (0,9–1,1 par défaut, bornes élargissables) et interlettrage en fraction
+  -- du corps (±0,02) ; notes et rubriques au-dessus de la portée inchangées.
+  -- Voir docs/agents/lyric-width.md.
   opts.lyricWidthScale = render_opts.lyricWidthScale if render_opts.lyricWidthScale != nil
+  opts.lyricWidthScaleBounds = render_opts.lyricWidthScaleBounds if render_opts.lyricWidthScaleBounds != nil
   opts.lyricLetterSpacing = render_opts.lyricLetterSpacing if render_opts.lyricLetterSpacing != nil
   -- Annotation au-dessus de la lettrine : facteur de taille (défaut 1).
   opts.annotationScale = render_opts.annotationScale if render_opts.annotationScale != nil
@@ -769,7 +771,17 @@ render = (source, w, render_opts) ->
     M.line_count = #(lines or {})
     requested_scale = tonumber render_opts.lyricWidthScale
     requested_scale = 1 if requested_scale == nil or requested_scale != requested_scale
-    M.lyric_width_scale = math.max 0.95, math.min 1.05, requested_scale
+    -- Même plage que le contexte (les bornes explicites l'élargissent), pour
+    -- que l'échelle rapportée soit celle réellement appliquée.
+    bound_lo = Exsurge.Drawing.LYRIC_WIDTH_MIN or 0.9
+    bound_hi = Exsurge.Drawing.LYRIC_WIDTH_MAX or 1.1
+    width_bounds = render_opts.lyricWidthScaleBounds
+    if width_bounds and width_bounds[1] and width_bounds[2] then
+      bound_lo = math.min width_bounds[1], width_bounds[2]
+      bound_hi = math.max width_bounds[1], width_bounds[2]
+      bound_lo = math.max 0.01, bound_lo
+      bound_hi = math.max bound_lo, bound_hi
+    M.lyric_width_scale = math.max bound_lo, math.min bound_hi, requested_scale
     M.targetlines_achieved = false
     M.targetlines_passes = 0
   svg = inline_text_styles svg, opts.font_family

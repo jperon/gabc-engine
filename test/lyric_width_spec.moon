@@ -56,6 +56,20 @@ perChar = 0.01 * spacedCtxt.textStyles.lyric.size
 assert math.abs((spaced - base) - #lyric.text * perChar) < 1e-9,
   "interlettrage inattendu : #{(spaced - base)} pour #{#lyric.text} caractères"
 
+-- 2 bis. Les deux sens et les espaces de mots : la largeur mesurée suit
+-- exactement le facteur, espaces compris (ils viennent des métriques du span).
+for _, scale in ipairs { 0.9, 1.1 }
+  scaledCtxt = context { width: scale }
+  scaled = lyric\measureSubstring scaledCtxt, length, false, true
+  assert math.abs(scaled - scale * base) < 1e-9,
+    "largeur mesurée à #{scale} : #{scaled} ≠ #{scale} × #{base}"
+words = D.Lyric.new context!, "in sǽculum", D.LyricType.SingleSyllable, nil, nil, 0
+wordsLength = #words.text
+wordsBase = words\measureSubstring baseCtxt, wordsLength, false, true
+wordsCond = words\measureSubstring(condensedCtxt, wordsLength, false, true)
+assert math.abs(wordsCond - 0.97 * wordsBase) < 1e-9,
+  "les espaces de mots ne suivent pas le facteur : #{wordsCond} ≠ 0,97 × #{wordsBase}"
+
 -- 3. Mise en page complète : la voyelle centrée reste sur l'origine du neume
 -- et chaque parole est plus étroite à 0,97.
 baseCtxt, baseScore = layout!
@@ -107,16 +121,37 @@ spacedSvg = svg { lyricLetterSpacing: 0.01 }
 assert (spacedSvg\match 'letter%-spacing="%d'), "letter-spacing absent du rendu"
 assert (condensedSvg\match 'textLength="%d'), "textLength absent du rendu condensé"
 
--- 6. Plages : les valeurs hors bornes sont ramenées dans la plage sûre.
+-- 6. Plages : les valeurs hors bornes sont ramenées dans la plage sûre,
+-- 0,9–1,1 (la borne haute dépasse 1 : la dilatation est permise).
 bounded = E.ChantContext.new!
+for _, scale in ipairs { 0.9, 1.1 }
+  bounded\setLyricWidthScale scale
+  assert bounded.lyricWidthScale == scale, "borne #{scale} refusée"
 bounded\setLyricWidthScale 2
-assert bounded.lyricWidthScale == 1.05
+assert bounded.lyricWidthScale == 1.1
 bounded\setLyricWidthScale 0.1
-assert bounded.lyricWidthScale == 0.95
+assert bounded.lyricWidthScale == 0.9
+bounded\setLyricWidthScale 0.85, { 0.85, 1.2 }
+assert bounded.lyricWidthScale == 0.85, "bornes explicites non appliquées"
 bounded\setLyricLetterSpacing 1
 assert bounded.lyricLetterSpacing == 0.02
 bounded\setLyricLetterSpacing -1
 assert bounded.lyricLetterSpacing == -0.02
+
+-- 6 bis. Coupures : une pièce large dont les paroles sont longues change de
+-- nombre de systèmes entre 0,9 et 1,1 (la mesure des paroles entre dans le
+-- découpage), et l'échelle rapportée est celle appliquée.
+longSource = "name: T;\n%%\n"
+for i = 1, 8
+  longSource = longSource ..
+    "(c4) misericórdiam(f) tuam(g) Dómine(h) exáudi(i) deprecatiónem(j) meam(k) (::)\n"
+renderLong = (scale) ->
+  rendered, renderedLines = Engine.render longSource, 400, { lyricWidthScale: scale }
+  assert rendered, "rendu long impossible à #{scale}"
+  assert Engine.lyric_width_scale == scale, "échelle rapportée à #{scale} : #{Engine.lyric_width_scale}"
+  #renderedLines
+assert renderLong(0.9) < renderLong(1.1),
+  "les coupures ne suivent pas la largeur des paroles"
 
 -- 7. Aucune parole : la condensation ne change rien au SVG.
 plain = "name: T;\n%%\n(c4) (f)(g)(gh) (::)\n"

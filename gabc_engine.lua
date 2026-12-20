@@ -876,6 +876,9 @@ render = function(source, w, render_opts)
   if render_opts.lyricWidthScale ~= nil then
     opts.lyricWidthScale = render_opts.lyricWidthScale
   end
+  if render_opts.lyricWidthScaleBounds ~= nil then
+    opts.lyricWidthScaleBounds = render_opts.lyricWidthScaleBounds
+  end
   if render_opts.lyricLetterSpacing ~= nil then
     opts.lyricLetterSpacing = render_opts.lyricLetterSpacing
   end
@@ -995,7 +998,16 @@ render = function(source, w, render_opts)
     if requested_scale == nil or requested_scale ~= requested_scale then
       requested_scale = 1
     end
-    M.lyric_width_scale = math.max(0.95, math.min(1.05, requested_scale))
+    local bound_lo = Exsurge.Drawing.LYRIC_WIDTH_MIN or 0.9
+    local bound_hi = Exsurge.Drawing.LYRIC_WIDTH_MAX or 1.1
+    local width_bounds = render_opts.lyricWidthScaleBounds
+    if width_bounds and width_bounds[1] and width_bounds[2] then
+      bound_lo = math.min(width_bounds[1], width_bounds[2])
+      bound_hi = math.max(width_bounds[1], width_bounds[2])
+      bound_lo = math.max(0.01, bound_lo)
+      bound_hi = math.max(bound_lo, bound_hi)
+    end
+    M.lyric_width_scale = math.max(bound_lo, math.min(bound_hi, requested_scale))
     M.targetlines_achieved = false
     M.targetlines_passes = 0
   end

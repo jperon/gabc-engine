@@ -36,6 +36,12 @@ latin = require "gabc_latin"
 D = {}
 D.defaultLanguage = textmod.language.latin
 
+-- Paroles : plage par défaut de la condensation horizontale. Les deux sens
+-- sont permis (la borne haute dépasse 1 : dilatation) ; une valeur explicite
+-- `{ min, max }` de setLyricWidthScale peut l'élargir.
+LYRIC_WIDTH_MIN = 0.9
+LYRIC_WIDTH_MAX = 1.1
+
 -- Exsurge.Drawing.ts:129
 canAccessDOM = false
 
@@ -736,12 +742,13 @@ ChantContext = oop.extend nil, {
   -- Paroles : facteur de largeur et interlettrage. Les valeurs hors de la
   -- plage sûre sont ramenées aux bornes (une échelle négative inverserait le
   -- texte). `bounds` (facultatif, {min, max}) élargit la plage pour la
-  -- recherche targetlines ; sans lui, 0,95–1,05 comme avant. À poser avant la
-  -- mise en page : la largeur du tiret en dépend.
+  -- recherche targetlines ; sans lui, la plage par défaut 0,9–1,1 s'applique
+  -- (les deux sens : condensation et dilatation). À poser avant la mise en
+  -- page : la largeur du tiret en dépend.
   setLyricWidthScale: (self, scale, bounds) ->
     scale = tonumber scale
     return if scale == nil or scale != scale
-    lo, hi = 0.95, 1.05
+    lo, hi = LYRIC_WIDTH_MIN, LYRIC_WIDTH_MAX
     if bounds
       b_lo = tonumber bounds[1]
       b_hi = tonumber bounds[2]
@@ -3290,4 +3297,5 @@ return {
   :TitleTextElement, :CenteredTitle, :Supertitle, :Title, :Subtitle, :TextLeftRight
   :Annotation, :Annotations, :ChantNotationElement, :newLayoutId, :choralSignStaffPosition
   :markupRegex, :vTagRegex, :capitalTagRegex
+  :LYRIC_WIDTH_MIN, :LYRIC_WIDTH_MAX
 }

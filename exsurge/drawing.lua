@@ -27,6 +27,8 @@ local rubrics = require("exsurge.rubrics")
 local latin = require("gabc_latin")
 local D = { }
 D.defaultLanguage = textmod.language.latin
+local LYRIC_WIDTH_MIN = 0.9
+local LYRIC_WIDTH_MAX = 1.1
 local canAccessDOM = false
 local textStyleVersion = 0
 local property_of
@@ -958,7 +960,7 @@ local ChantContext = oop.extend(nil, {
     if scale == nil or scale ~= scale then
       return 
     end
-    local lo, hi = 0.95, 1.05
+    local lo, hi = LYRIC_WIDTH_MIN, LYRIC_WIDTH_MAX
     if bounds then
       local b_lo = tonumber(bounds[1])
       local b_hi = tonumber(bounds[2])
@@ -4503,5 +4505,7 @@ return {
   choralSignStaffPosition = choralSignStaffPosition,
   markupRegex = markupRegex,
   vTagRegex = vTagRegex,
-  capitalTagRegex = capitalTagRegex
+  capitalTagRegex = capitalTagRegex,
+  LYRIC_WIDTH_MIN = LYRIC_WIDTH_MIN,
+  LYRIC_WIDTH_MAX = LYRIC_WIDTH_MAX
 }

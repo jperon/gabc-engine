@@ -139,7 +139,7 @@ ctxt:setLyricWidthScale(0.93, {
 })
 assert(ctxt.lyricWidthScale == 0.93, "borne basse non appliquée")
 ctxt:setLyricWidthScale(0.93)
-assert(ctxt.lyricWidthScale == 0.95, "plage historique changée")
+assert(ctxt.lyricWidthScale == 0.93, "plage par défaut changée")
 assert((render({
   targetlines = { }
 })) == baseSvg, "option vide non ignorée")
