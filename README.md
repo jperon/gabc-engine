@@ -82,10 +82,12 @@ produce exactly the previous SVG.
 
 `targetlines` asks, best-effort, for an ideal number of chant systems: a number
 or an ordered list of preferences (`{ 3, 4 }`). Only the lyrics are condensed
-or tracked; notes and neumes are unchanged. The scale is searched in the
+or expanded; notes and neumes are unchanged. The scale is searched in the
 bounds `targetlines_min_scale` / `targetlines_max_scale` (default `0.94` /
-`1.03`) with at most `targetlines_max_passes` layouts (default `12`). Without an
-attainable target the normal render is kept.
+`1.03`) with at most `targetlines_max_passes` layouts (default `12`). A target
+above the natural count needs a maximum bound above 1; a target below it needs
+a minimum bound below 1. Without an attainable target the normal render is
+kept.
 
 ```lua
 local engine = require "gabc_engine"

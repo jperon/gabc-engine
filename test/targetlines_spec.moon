@@ -52,6 +52,15 @@ _, lines, scale, achieved = Engine.search_targetlines (fake_render expand), { 8 
 assert achieved and #lines == 8, "recherche haute : cible non atteinte"
 assert scale > 1.01 and scale <= 1.03, "recherche haute : échelle #{scale}"
 
+-- Préférence : quand la cible est atteinte à plusieurs échelles, la plus
+-- proche de l'échelle de base (1) l'emporte, donc le moins de déformation.
+-- 6 au-dessus de 0,99 ; 5 entre 0,95 et 0,99 ; 4 en dessous.
+prefer = (scale) -> if scale >= 0.99 then 6 elseif scale >= 0.95 then 5 else 4
+_, lines, scale, achieved = Engine.search_targetlines (fake_render prefer), { 5 }, 1.0, 0.9, 1.1, 12
+assert achieved and #lines == 5, "préférence : cible non atteinte"
+assert scale > 0.98 and scale < 0.99,
+  "préférence : échelle #{scale}, pas la plus proche de 1"
+
 -- Liste : la première cible n'existe jamais, la seconde (le défaut) est prise.
 _, lines, scale, achieved = Engine.search_targetlines (fake_render expand), { 9, 7 }, 1.0, 0.94, 1.03, 12
 assert achieved and #lines == 7 and scale == 1.0, "liste : seconde cible non prise"
@@ -89,6 +98,33 @@ assert Engine.lyric_width_scale == scale, "échelle non déterministe"
 listSvg, listLines = render { targetlines: { baseCount - 2, baseCount - 1 } }
 assert #listLines == baseCount - 1, "liste : mauvaise cible choisie"
 assert Engine.targetlines_achieved, "liste : cible atteinte non signalée"
+
+-- Cible n+1 : atteinte par dilatation (borne haute > 1). À 300 unités, le
+-- rendu de référence a 9 systèmes et 1,1 en donne 10.
+wideWidth = 300
+_, wideBase = Engine.render source, wideWidth, {}
+wideOpts = {
+  targetlines: #wideBase + 1
+  targetlines_min_scale: 0.94
+  targetlines_max_scale: 1.1
+}
+wideSvg, wideLines = Engine.render source, wideWidth, wideOpts
+assert #wideLines == #wideBase + 1, "dilatation : cible non atteinte"
+assert Engine.targetlines_achieved, "dilatation : cible atteinte non signalée"
+assert Engine.lyric_width_scale > 1,
+  "dilatation : échelle #{Engine.lyric_width_scale} non dilatée"
+wideScale = Engine.lyric_width_scale
+wideAgain = Engine.render source, wideWidth, wideOpts
+assert wideAgain == wideSvg and Engine.lyric_width_scale == wideScale,
+  "dilatation : rendu non déterministe"
+
+-- Une borne haute à 1 interdit la dilatation : le rendu normal est conservé.
+_, noWide = Engine.render source, wideWidth, {
+  targetlines: #wideBase + 1
+  targetlines_max_scale: 1
+}
+assert #noWide == #wideBase, "borne haute 1 : dilatation malgré tout"
+assert not Engine.targetlines_achieved, "borne haute 1 : cible signalée"
 
 -- Borne basse trop haute : aucune cible, rendu normal exact.
 fallbackSvg, fallbackLines = render {

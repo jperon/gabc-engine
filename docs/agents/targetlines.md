@@ -69,6 +69,17 @@ résultat en cache **doit inclure `targetlines`, `targetlines_min_scale`,
 de lignes. `line_count` et `lyric_width_scale` sont exposés pour journaliser ou
 vérifier ce que le cache a réellement produit.
 
+## Dilatation mesurée
+
+La recherche va dans les deux sens : `targetlines = n + 1` dilate les paroles
+quand la borne haute dépasse 1. Sur `test/corpus/puer-natus-est-optimal.gabc`
+à 300 unités (9 systèmes sans option), `targetlines = 10` avec les bornes
+0,94–1,1 demande 12 passes et retient l'échelle 1,0582 ; à borne haute 1, la
+cible n'est pas atteinte et le rendu normal est conservé. La condensation
+(`n − 1`) est vérifiée de même à 500 unités. `test/targetlines_spec.moon`
+couvre les deux sens, la préférence pour l'échelle atteignant la cible la plus
+proche de 1 et le déterminisme.
+
 ## Cas réel (Dicite pusillanimes, communion)
 
 Source GR/LU (`218-15.gabc`, build lutrin de graduale-base), rendue à

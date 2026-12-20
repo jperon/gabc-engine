@@ -66,6 +66,21 @@ _, lines, scale, achieved = Engine.search_targetlines((fake_render(expand)), {
 }, 1.0, 0.94, 1.03, 12)
 assert(achieved and #lines == 8, "recherche haute : cible non atteinte")
 assert(scale > 1.01 and scale <= 1.03, "recherche haute : échelle " .. tostring(scale))
+local prefer
+prefer = function(scale)
+  if scale >= 0.99 then
+    return 6
+  elseif scale >= 0.95 then
+    return 5
+  else
+    return 4
+  end
+end
+_, lines, scale, achieved = Engine.search_targetlines((fake_render(prefer)), {
+  5
+}, 1.0, 0.9, 1.1, 12)
+assert(achieved and #lines == 5, "préférence : cible non atteinte")
+assert(scale > 0.98 and scale < 0.99, "préférence : échelle " .. tostring(scale) .. ", pas la plus proche de 1")
 _, lines, scale, achieved = Engine.search_targetlines((fake_render(expand)), {
   9,
   7
@@ -106,6 +121,28 @@ local listSvg, listLines = render({
 })
 assert(#listLines == baseCount - 1, "liste : mauvaise cible choisie")
 assert(Engine.targetlines_achieved, "liste : cible atteinte non signalée")
+local wideWidth = 300
+local wideBase
+_, wideBase = Engine.render(source, wideWidth, { })
+local wideOpts = {
+  targetlines = #wideBase + 1,
+  targetlines_min_scale = 0.94,
+  targetlines_max_scale = 1.1
+}
+local wideSvg, wideLines = Engine.render(source, wideWidth, wideOpts)
+assert(#wideLines == #wideBase + 1, "dilatation : cible non atteinte")
+assert(Engine.targetlines_achieved, "dilatation : cible atteinte non signalée")
+assert(Engine.lyric_width_scale > 1, "dilatation : échelle " .. tostring(Engine.lyric_width_scale) .. " non dilatée")
+local wideScale = Engine.lyric_width_scale
+local wideAgain = Engine.render(source, wideWidth, wideOpts)
+assert(wideAgain == wideSvg and Engine.lyric_width_scale == wideScale, "dilatation : rendu non déterministe")
+local noWide
+_, noWide = Engine.render(source, wideWidth, {
+  targetlines = #wideBase + 1,
+  targetlines_max_scale = 1
+})
+assert(#noWide == #wideBase, "borne haute 1 : dilatation malgré tout")
+assert(not Engine.targetlines_achieved, "borne haute 1 : cible signalée")
 local fallbackSvg, fallbackLines = render({
   targetlines = baseCount - 1,
   targetlines_min_scale = 0.99
