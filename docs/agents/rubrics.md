@@ -34,6 +34,10 @@ entier, sans liste d'abréviations :
 - L'orthographe ne compte pas : `orthography = "1962"` réécrit `ij.` en `ii.`
   (et `iij.` en `iii.`) avant la gravure, et les deux formes finissent par
   `.`, donc sont détectées par la même règle.
+- Le numéro de verset qui suit immédiatement un signe de verset (`℣. 2.`,
+  `℟. ij.`) est une rubrique comme lui : espaces éventuels, chiffres arabes ou
+  romains (le `j` de `ij.` compris), point final (`verseNumberLength`,
+  `rubrics.moon`). Le GR imprime « ℣. 2. » entièrement en rouge.
 
 `<alt>` est une annotation au-dessus de la portée, jamais chantée :
 `AboveLinesText` la colore en rouge de rubrique quand son texte a la forme
@@ -55,6 +59,12 @@ syllabe chantée suivante (`italicMeansElision` de `makeLyric`, `gabc.moon`).
 
 Détails de gravure :
 
+- Numéro de verset : `applyVerseNumberColor` (`drawing.moon`) reconnaît le
+  signe en tête de span (littéral `℣`/`℟`/`Ɽ`, ou `V.`/`R.` du parseur avec
+  la police `Exsurge Characters`), puis sépare le préfixe numéro du span
+  suivant (` 2.` de ` 2. Qui`) pour le colorer en rubrique. Le numéro garde la
+  police des paroles ; le texte chanté du même span reste noir. Rien n'est
+  fait sans signe devant, ni sur un span déjà rempli (`<c>`, signe).
 - Un tspan réduit à des espaces reçoit `xml:space="preserve"` : sans lui, le
   rendu SVG replie l'espace et « Omnes : ℟. » se colle en « Omnes :℟. ».
 - La ponctuation de tête d'une parole qui suit une rubrique
@@ -112,4 +122,5 @@ inchangé, `<c>Ps.</c>` non recoloré, `<i>ii.</i>` et `<i>ij.</i>` rouges,
 accolades `{ij.}`, `vel` de fin de pièce, rubrique longue (`In`/`fine` sans
 note), `:` de continuation coloré, espace préservé (`xml:space`), rubrique
 parenthésée après son mélisme, annotation `<alt>` plus petite, fragment
-`vir<i>tú</i>tis` noir.
+`vir<i>tú</i>tis` noir, numéro de verset rouge après `℣.`/`℟.` (noir sans
+l'option, noir loin d'un signe, texte chanté suivant inchangé).

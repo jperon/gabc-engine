@@ -2322,6 +2322,29 @@ sliceSpans = (spans, startIdx, endIdx) ->
     pos += len
   out
 
+-- Span déjà rempli (couleur explicite, <c>, signe ℣.) : ne pas recolorer.
+spanHasFill = (span) ->
+  for entry in *span\mergedProperties!
+    return true if entry[1] == "fill"
+  false
+
+-- Signe de verset en tête de span : caractère littéral (℣, ℟, Ɽ) ou forme
+-- réduite par le parseur (« V. », « R. ») avec la police des caractères
+-- spéciaux.
+isVerseSignSpan = (ctxt, span) ->
+  text = span.text
+  return false unless text and text != ""
+  return true if rubrics.verseSign text
+  -- Le parseur peut rendre ℣/℟ en « V./R. » (ou « v./r. », specialCharMap).
+  first = js.charat16 text, 0
+  return false unless first == "V" or first == "R" or first == "v" or first == "r"
+  props = span\mergedProperties!
+  for pair in *ctxt.specialCharProperties
+    if pair[1] == "font-family"
+      for prop in *props
+        return true if prop[1] == "font-family" and prop[2] == pair[2]
+  false
+
 -- Drawing.ts:4556
 Lyric = oop.extend TextElement, {
   init: (self, ctxt, text, lyricType, notation, notations, sourceIndex, openStyles, measure) ->
@@ -2653,6 +2676,38 @@ Lyric = oop.extend TextElement, {
     self\shiftSpansPastOpenStyles!
     self\applyRubricColor ctxt
 
+  -- Numéro de verset qui suit immédiatement un signe ℣./℟. (« ℣. 2. Qui »,
+  -- « ℟. ij. ») : rubrique comme le signe, coloré avec lui dans la police des
+  -- paroles ; le texte chanté du même span (« Qui ») reste noir. Un span déjà
+  -- rempli (<c>, signe) n'est pas retouché. Voir exsurge/rubrics.moon.
+  applyVerseNumberColor: (self, ctxt) ->
+    out = {}
+    i = 1
+    while i <= #self.spans
+      span = self.spans[i]
+      out[#out + 1] = span
+      nextSpan = self.spans[i + 1]
+      if nextSpan and isVerseSignSpan(ctxt, span) and not spanHasFill(nextSpan)
+        length = rubrics.verseNumberLength nextSpan.text
+        if length and length > 0
+          properties = {}
+          for dict in *nextSpan.propertyArray
+            properties[#properties + 1] = dict
+          properties[#properties + 1] = A "fill", ctxt.rubricColor, "class", "rubric"
+          prefix = nextSpan\clone!
+          prefix.text = js.slice16 nextSpan.text, 0, length
+          prefix.propertyArray = properties
+          prefix.propertiesVersion = nil
+          out[#out + 1] = prefix
+          if length < js.length16 nextSpan.text
+            suffix = nextSpan\clone!
+            suffix.text = js.slice16 nextSpan.text, length
+            suffix.index = nextSpan.index + length
+            out[#out + 1] = suffix
+          i += 1
+      i += 1
+    self.spans = out
+
   -- Rubriques (« Ps. », « T. P. », « ij. », « Non repetitur. »…) : on colore à
   -- la gravure les passages italiques qui forment une rubrique entière, sans
   -- toucher au texte ni à l'italique du transcripteur. Les paroles chantées de
@@ -2660,6 +2715,7 @@ Lyric = oop.extend TextElement, {
   -- recoloré. Voir exsurge/rubrics.moon et docs/agents/rubrics.md.
   applyRubricColor: (self, ctxt) ->
     return if ctxt.rubric_italics == false
+    self\applyVerseNumberColor ctxt
     items = {}
     for span in *self.spans
       props = span\mergedProperties!

@@ -24,6 +24,12 @@ closingRegex = R.compile [==[[\)\]\}\s]+$]==], ""
 rubricEndRegex = R.compile [==[[.:;,]$]==], ""
 letterRegex = R.compile [==[^[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i"
 
+-- Signe de verset en tête d'un texte (℣, ℟, Ɽ).
+verseSignRegex = R.compile [==[^[℣℟Ɽ]]==], ""
+-- Numéro de verset : chiffres arabes ou romains (j compris, forme « ij. »),
+-- suivis d'un point, éventuellement précédés d'espaces.
+verseNumberRegex = R.compile [==[^\s*(?:\d+|[ivxlcdmj]+)\.]==], "i"
+
 -- Texte balises retirées (`<i>Ps.</i>` -> `Ps.`).
 stripTags = (text) -> R.replace tagRegex, text, ""
 
@@ -75,4 +81,16 @@ ranges = (items, textOnly) ->
       out[#out + 1] = { start: start, end: finish }
   out
 
-return { :stripTags, :plainRubric, :isRubricText, :ranges }
+-- Signe de verset en tête du texte (℣, ℟ ou Ɽ), ou nil.
+verseSign = (text) ->
+  m = R.exec_at verseSignRegex, text, 0
+  m and m.text
+
+-- Longueur du numéro de verset qui suit immédiatement un signe de verset
+-- (espaces compris), ou nil : « ℣. 2. », « ℟. ij. ». Le numéro est une
+-- rubrique comme le signe et se colore avec lui.
+verseNumberLength = (text) ->
+  m = R.exec_at verseNumberRegex, text, 0
+  m and js.length16 m.text
+
+return { :stripTags, :plainRubric, :isRubricText, :ranges, :verseSign, :verseNumberLength }

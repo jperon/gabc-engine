@@ -3016,6 +3016,45 @@ sliceSpans = function(spans, startIdx, endIdx)
   end
   return out
 end
+local spanHasFill
+spanHasFill = function(span)
+  local _list_0 = span:mergedProperties()
+  for _index_0 = 1, #_list_0 do
+    local entry = _list_0[_index_0]
+    if entry[1] == "fill" then
+      return true
+    end
+  end
+  return false
+end
+local isVerseSignSpan
+isVerseSignSpan = function(ctxt, span)
+  local text = span.text
+  if not (text and text ~= "") then
+    return false
+  end
+  if rubrics.verseSign(text) then
+    return true
+  end
+  local first = js.charat16(text, 0)
+  if not (first == "V" or first == "R") then
+    return false
+  end
+  local props = span:mergedProperties()
+  local _list_0 = ctxt.specialCharProperties
+  for _index_0 = 1, #_list_0 do
+    local pair = _list_0[_index_0]
+    if pair[1] == "font-family" then
+      for _index_1 = 1, #props do
+        local prop = props[_index_1]
+        if prop[1] == "font-family" and prop[2] == pair[2] then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
 local Lyric = oop.extend(TextElement, {
   init = function(self, ctxt, text, lyricType, notation, notations, sourceIndex, openStyles, measure)
     if openStyles == nil then
@@ -3518,10 +3557,46 @@ local Lyric = oop.extend(TextElement, {
     self:shiftSpansPastOpenStyles()
     return self:applyRubricColor(ctxt)
   end,
+  applyVerseNumberColor = function(self, ctxt)
+    local out = { }
+    local i = 1
+    while i <= #self.spans do
+      local span = self.spans[i]
+      out[#out + 1] = span
+      local nextSpan = self.spans[i + 1]
+      if nextSpan and isVerseSignSpan(ctxt, span) and not spanHasFill(nextSpan) then
+        local length = rubrics.verseNumberLength(nextSpan.text)
+        if length and length > 0 then
+          local properties = { }
+          local _list_0 = nextSpan.propertyArray
+          for _index_0 = 1, #_list_0 do
+            local dict = _list_0[_index_0]
+            properties[#properties + 1] = dict
+          end
+          properties[#properties + 1] = A("fill", ctxt.rubricColor, "class", "rubric")
+          local prefix = nextSpan:clone()
+          prefix.text = js.slice16(nextSpan.text, 0, length)
+          prefix.propertyArray = properties
+          prefix.propertiesVersion = nil
+          out[#out + 1] = prefix
+          if length < js.length16(nextSpan.text) then
+            local suffix = nextSpan:clone()
+            suffix.text = js.slice16(nextSpan.text, length)
+            suffix.index = nextSpan.index + length
+            out[#out + 1] = suffix
+          end
+          i = i + 1
+        end
+      end
+      i = i + 1
+    end
+    self.spans = out
+  end,
   applyRubricColor = function(self, ctxt)
     if ctxt.rubric_italics == false then
       return 
     end
+    self:applyVerseNumberColor(ctxt)
     local items = { }
     local _list_0 = self.spans
     for _index_0 = 1, #_list_0 do

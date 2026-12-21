@@ -217,4 +217,50 @@ local y1 = altBaseline(1)
 local yHalf = altBaseline(0.5)
 assert(y1 and yHalf, "l'annotation <alt> doit être gravée")
 assert(yHalf > y1, "une annotation plus petite descend vers la portée (" .. tostring(yHalf) .. " > " .. tostring(y1) .. ")")
+local VERSET = [[name: Numéro de verset;
+%%
+(c4) <sp>V/</sp>. 2. Qui(f) co(f)gi(e)ta(f)vé(f)runt(f.) (::)
+]]
+local versetSpans = tspans(init.render_svg(VERSET, 400, { }))
+local signe = nil
+for _index_0 = 1, #versetSpans do
+  local item = versetSpans[_index_0]
+  if item.text == "V." or item.text == "℣." then
+    signe = item
+  end
+end
+assert(signe, "le signe de verset doit être gravé")
+assert(hasFill(signe), "le signe de verset doit être rouge")
+local numero = find(versetSpans, " 2.")
+assert(numero, "le numéro de verset doit être gravé séparément: " .. tostring(#versetSpans) .. " tspans")
+assert(hasFill(numero), "le numéro de verset doit être rouge: " .. tostring(numero.attrs))
+assert(not (numero.attrs:match("Exsurge Characters")), "le numéro garde la police des paroles: " .. tostring(numero.attrs))
+local qui = find(versetSpans, " Qui")
+assert(qui, "le texte chanté du même span est séparé")
+assert(not hasFill(qui), "le texte chanté reste noir: " .. tostring(qui.attrs))
+local versetPlain = tspans(init.render_svg(VERSET, 400, {
+  rubric_italics = false
+}))
+assert(not hasFill(find(versetPlain, " 2.")), "rubric_italics: false doit laisser le numéro de verset noir")
+local RESPONS = [[name: Répons;
+%%
+(c4) <sp>R/</sp>. ij. Con(g)fi(h)te(h)bor(h) (::)
+]]
+local responsSpans = tspans(init.render_svg(RESPONS, 400, { }))
+assert(hasFill(find(responsSpans, " ij.")), "le numéro romain du répons doit être rouge")
+local NOMBRE = [[name: Numéro isolé;
+%%
+(c4) a(f) 2. b(g) (::)
+]]
+local _list_4 = tspans(init.render_svg(NOMBRE, 400, { }))
+for _index_0 = 1, #_list_4 do
+  local item = _list_4[_index_0]
+  if item.text:match("2%.") then
+    assert(not hasFill(item), "un numéro isolé reste noir: " .. tostring(item.attrs))
+  end
+end
+assert(rubrics.verseNumberLength(" 2. Qui") == 3, "« 2. » : espace + chiffres + point")
+assert(rubrics.verseNumberLength("ij. Con") == 3, "« ij. » romain")
+assert(rubrics.verseNumberLength(" Qui") == nil, "pas de numéro")
+assert(rubrics.verseNumberLength(" 2 Qui") == nil, "le point est requis")
 return print("rubric_italics_spec: ok")

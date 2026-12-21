@@ -201,4 +201,54 @@ yHalf = altBaseline 0.5
 assert y1 and yHalf, "l'annotation <alt> doit être gravée"
 assert yHalf > y1, "une annotation plus petite descend vers la portée (#{yHalf} > #{y1})"
 
+-- 15. Numéro de verset après le signe ℣./℟. : rouge comme le signe, dans la
+-- police des paroles ; le texte chanté du même span reste noir.
+VERSET = [[name: Numéro de verset;
+%%
+(c4) <sp>V/</sp>. 2. Qui(f) co(f)gi(e)ta(f)vé(f)runt(f.) (::)
+]]
+versetSpans = tspans init.render_svg VERSET, 400, {}
+signe = nil
+for item in *versetSpans
+  signe = item if item.text == "V." or item.text == "℣."
+assert signe, "le signe de verset doit être gravé"
+assert hasFill(signe), "le signe de verset doit être rouge"
+numero = find versetSpans, " 2."
+assert numero, "le numéro de verset doit être gravé séparément: #{#versetSpans} tspans"
+assert hasFill(numero), "le numéro de verset doit être rouge: #{numero.attrs}"
+assert not (numero.attrs\match "Exsurge Characters"),
+  "le numéro garde la police des paroles: #{numero.attrs}"
+qui = find versetSpans, " Qui"
+assert qui, "le texte chanté du même span est séparé"
+assert not hasFill(qui), "le texte chanté reste noir: #{qui.attrs}"
+
+-- Sans l'option, le numéro reste noir (comme les autres rubriques).
+versetPlain = tspans init.render_svg VERSET, 400, { rubric_italics: false }
+assert not hasFill(find(versetPlain, " 2.")),
+  "rubric_italics: false doit laisser le numéro de verset noir"
+
+-- Répons et numéro romain (« ℟. ij. ») : même règle, j de « ij. » compris.
+RESPONS = [[name: Répons;
+%%
+(c4) <sp>R/</sp>. ij. Con(g)fi(h)te(h)bor(h) (::)
+]]
+responsSpans = tspans init.render_svg RESPONS, 400, {}
+assert hasFill(find(responsSpans, " ij.")),
+  "le numéro romain du répons doit être rouge"
+
+-- Un numéro qui ne suit pas un signe de verset reste noir.
+NOMBRE = [[name: Numéro isolé;
+%%
+(c4) a(f) 2. b(g) (::)
+]]
+for item in *tspans(init.render_svg(NOMBRE, 400, {}))
+  if item.text\match "2%."
+    assert not hasFill(item), "un numéro isolé reste noir: #{item.attrs}"
+
+-- Règle pure : longueur du préfixe numéro de verset.
+assert rubrics.verseNumberLength(" 2. Qui") == 3, "« 2. » : espace + chiffres + point"
+assert rubrics.verseNumberLength("ij. Con") == 3, "« ij. » romain"
+assert rubrics.verseNumberLength(" Qui") == nil, "pas de numéro"
+assert rubrics.verseNumberLength(" 2 Qui") == nil, "le point est requis"
+
 print "rubric_italics_spec: ok"

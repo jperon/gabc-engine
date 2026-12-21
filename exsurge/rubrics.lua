@@ -7,6 +7,8 @@ local trailingSpaceRegex = R.compile([==[\s+$]==], "")
 local closingRegex = R.compile([==[[\)\]\}\s]+$]==], "")
 local rubricEndRegex = R.compile([==[[.:;,]$]==], "")
 local letterRegex = R.compile([==[^[a-záéíóúýäëïöüÿàèìòùỳāēīōūȳăĕĭŏŭ]]==], "i")
+local verseSignRegex = R.compile([==[^[℣℟Ɽ]]==], "")
+local verseNumberRegex = R.compile([==[^\s*(?:\d+|[ivxlcdmj]+)\.]==], "i")
 local stripTags
 stripTags = function(text)
   return R.replace(tagRegex, text, "")
@@ -99,9 +101,21 @@ ranges = function(items, textOnly)
   end
   return out
 end
+local verseSign
+verseSign = function(text)
+  local m = R.exec_at(verseSignRegex, text, 0)
+  return m and m.text
+end
+local verseNumberLength
+verseNumberLength = function(text)
+  local m = R.exec_at(verseNumberRegex, text, 0)
+  return m and js.length16(m.text)
+end
 return {
   stripTags = stripTags,
   plainRubric = plainRubric,
   isRubricText = isRubricText,
-  ranges = ranges
+  ranges = ranges,
+  verseSign = verseSign,
+  verseNumberLength = verseNumberLength
 }
