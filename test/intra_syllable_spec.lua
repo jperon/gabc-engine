@@ -13,7 +13,7 @@ assert(off == select(1, E.render_svg(SOURCE, 120, {
   hyphenate_within_syllables = false,
   greedyStretchLimit = false
 })))
-assert(sha1(off) == "df055b0e751bdb036d90b9d114ec71b69ba3508b", "option off : SVG modifié (" .. tostring(sha1(off)) .. ")")
+assert(sha1(off) == "081ae5a5b49b07602ed4faf9bd993fb41a8b8337", "option off : SVG modifié (" .. tostring(sha1(off)) .. ")")
 assert(sha1(off) ~= sha1(select(1, E.render_svg(SOURCE, 120, {
   hyphenate_within_syllables = true,
   greedyStretchLimit = false

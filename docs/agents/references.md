@@ -17,8 +17,10 @@ que le chemin oracle n'a pas changé.
   depuis le port Lua : `GABC_BLESS_REFERENCE=1 sh test/run.sh svg_spec.lua`,
   puis vérification en relançant `svg_spec` sans la variable. Le message de
   commit doit justifier chaque écart à l'oracle.
-- Dernière régénération : 20 décembre 2026, 13 fichiers, après les passes
-  rubriques / espaces / texte seul.
+- Dernière régénération : 22 décembre 2026, 5 fichiers, après `8206c23`
+  (le numéro de verset qui suit ℣./℟. est coloré comme le signe) : seul le
+  `<tspan>` du numéro gagne `class="rubric"` et `fill: #d00`, aucun dessin ne
+  bouge.
 
 ## Épinglages d'oracle
 
