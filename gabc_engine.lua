@@ -601,7 +601,7 @@ targetlines_bounds = function(render_opts)
   return lo, hi
 end
 local search_targetlines
-search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes)
+search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes, start_scale)
   local rank = { }
   for i, target in ipairs(targets) do
     rank[target] = i
@@ -627,7 +627,10 @@ search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes
     end
   end
   local evaluate
-  evaluate = function(scale, limit)
+  evaluate = function(scale, limit, keep)
+    if keep == nil then
+      keep = true
+    end
     local key = string.format("%.9f", scale)
     if cache[key] then
       return cache[key]
@@ -647,7 +650,9 @@ search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes
       count = #lines
     }
     cache[key] = entry
-    consider(scale, svg, lines)
+    if keep then
+      consider(scale, svg, lines)
+    end
     return entry
   end
   local base, err = evaluate(base_scale, max_passes)
@@ -655,47 +660,69 @@ search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes
     return nil, err
   end
   for index, target in ipairs(targets) do
-    if best and best.rank < index then
+    local _continue_0 = false
+    repeat
+      if best and best.rank < index then
+        break
+      end
+      local remaining = max_passes - passes
+      local reserve = 2 * (#targets - index)
+      local budget = math.max(2, remaining - reserve)
+      local limit = math.min(max_passes, passes + budget)
+      if index == 1 and start_scale and start_scale >= lo and start_scale <= hi then
+        local key = string.format("%.9f", start_scale)
+        local saved = passes
+        local existed = cache[key] ~= nil
+        local entry = evaluate(start_scale, limit, false)
+        if entry and entry.count == target then
+          consider(entry.scale, entry.svg, entry.lines)
+          _continue_0 = true
+          break
+        end
+        if not (existed) then
+          cache[key] = nil
+        end
+        passes = saved
+      end
+      if target < base.count then
+        local far = evaluate(lo, limit)
+        if far and far.count <= target then
+          local left, right = lo, base_scale
+          while passes < limit and right - left > 0.0001 do
+            local mid = (left + right) / 2
+            local entry = evaluate(mid, limit)
+            if not (entry) then
+              break
+            end
+            if entry.count > target then
+              right = mid
+            else
+              left = mid
+            end
+          end
+        end
+      elseif target > base.count then
+        local far = evaluate(hi, limit)
+        if far and far.count >= target then
+          local left, right = base_scale, hi
+          while passes < limit and right - left > 0.0001 do
+            local mid = (left + right) / 2
+            local entry = evaluate(mid, limit)
+            if not (entry) then
+              break
+            end
+            if entry.count < target then
+              left = mid
+            else
+              right = mid
+            end
+          end
+        end
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
       break
-    end
-    local remaining = max_passes - passes
-    local reserve = 2 * (#targets - index)
-    local budget = math.max(2, remaining - reserve)
-    local limit = math.min(max_passes, passes + budget)
-    if target < base.count then
-      local far = evaluate(lo, limit)
-      if far and far.count <= target then
-        local left, right = lo, base_scale
-        while passes < limit and right - left > 0.0001 do
-          local mid = (left + right) / 2
-          local entry = evaluate(mid, limit)
-          if not (entry) then
-            break
-          end
-          if entry.count > target then
-            right = mid
-          else
-            left = mid
-          end
-        end
-      end
-    elseif target > base.count then
-      local far = evaluate(hi, limit)
-      if far and far.count >= target then
-        local left, right = base_scale, hi
-        while passes < limit and right - left > 0.0001 do
-          local mid = (left + right) / 2
-          local entry = evaluate(mid, limit)
-          if not (entry) then
-            break
-          end
-          if entry.count < target then
-            left = mid
-          else
-            right = mid
-          end
-        end
-      end
     end
   end
   if best then
@@ -1101,7 +1128,7 @@ render_score = function(source, w, opts, render_opts, original_source)
     end
     max_passes = math.max(1, math.min(64, math.floor(max_passes)))
     local scale, achieved, passes
-    svg, lines, scale, achieved, passes = search_targetlines(render_at, targets, base_scale, lo, hi, max_passes)
+    svg, lines, scale, achieved, passes = search_targetlines(render_at, targets, base_scale, lo, hi, max_passes, render_opts.targetlines_start_scale)
     if not (svg) then
       return nil, nil, lines
     end

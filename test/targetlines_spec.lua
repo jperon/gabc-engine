@@ -86,6 +86,28 @@ _, lines, scale, achieved = Engine.search_targetlines((fake_render(expand)), {
   7
 }, 1.0, 0.94, 1.03, 12)
 assert(achieved and #lines == 7 and scale == 1.0, "liste : seconde cible non prise")
+local passes
+_, lines, scale, achieved, passes = Engine.search_targetlines((fake_render(condense)), {
+  5
+}, 1.0, 0.94, 1.03, 12, 0.96)
+assert(achieved and #lines == 5, "graine : cible non atteinte")
+assert(scale == 0.96, "graine non retenue : " .. tostring(scale))
+assert(passes == 2, "graine : " .. tostring(passes) .. " passes")
+local plainSvg, plainLines, plainScale, plainAchieved, plainPasses = Engine.search_targetlines((fake_render(condense)), {
+  5
+}, 1.0, 0.94, 1.03, 12)
+local _list_0 = {
+  0.99,
+  2.0
+}
+for _index_0 = 1, #_list_0 do
+  local seed = _list_0[_index_0]
+  local seededSvg, seededLines, seededScale, seededAchieved, seededPasses = Engine.search_targetlines((fake_render(condense)), {
+    5
+  }, 1.0, 0.94, 1.03, 12, seed)
+  assert(seededSvg == plainSvg and #seededLines == #plainLines, "graine " .. tostring(seed) .. " : SVG changé")
+  assert(seededScale == plainScale and seededAchieved == plainAchieved and seededPasses == plainPasses, "graine " .. tostring(seed) .. " : résultat changé")
+end
 _, lines, scale, achieved = Engine.search_targetlines((fake_render(expand)), {
   9
 }, 1.0, 0.94, 1.03, 12)

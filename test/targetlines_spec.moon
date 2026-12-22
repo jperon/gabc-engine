@@ -65,6 +65,21 @@ assert scale > 0.98 and scale < 0.99,
 _, lines, scale, achieved = Engine.search_targetlines (fake_render expand), { 9, 7 }, 1.0, 0.94, 1.03, 12
 assert achieved and #lines == 7 and scale == 1.0, "liste : seconde cible non prise"
 
+-- Graine : l'échelle de départ est évaluée d'abord et évite la dichotomie
+-- quand elle atteint la cible (base + graine = 2 passes).
+_, lines, scale, achieved, passes = Engine.search_targetlines (fake_render condense), { 5 }, 1.0, 0.94, 1.03, 12, 0.96
+assert achieved and #lines == 5, "graine : cible non atteinte"
+assert scale == 0.96, "graine non retenue : #{scale}"
+assert passes == 2, "graine : #{passes} passes"
+
+-- Graine mauvaise (hors bornes ou manquant la cible) : même résultat que sans.
+plainSvg, plainLines, plainScale, plainAchieved, plainPasses = Engine.search_targetlines (fake_render condense), { 5 }, 1.0, 0.94, 1.03, 12
+for seed in *{ 0.99, 2.0 }
+   seededSvg, seededLines, seededScale, seededAchieved, seededPasses = Engine.search_targetlines (fake_render condense), { 5 }, 1.0, 0.94, 1.03, 12, seed
+   assert seededSvg == plainSvg and #seededLines == #plainLines, "graine #{seed} : SVG changé"
+   assert seededScale == plainScale and seededAchieved == plainAchieved and seededPasses == plainPasses,
+      "graine #{seed} : résultat changé"
+
 -- Aucune cible atteignable : rendu de base, échelle de base.
 _, lines, scale, achieved = Engine.search_targetlines (fake_render expand), { 9 }, 1.0, 0.94, 1.03, 12
 assert not achieved and #lines == 7 and scale == 1.0, "aucune cible : repli incorrect"

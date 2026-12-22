@@ -430,10 +430,14 @@ targetlines_bounds = (render_opts) ->
 -- Recherche dichotomique bornée de l'échelle des paroles pour atteindre un des
 -- nombres de systèmes de `targets` (du plus préféré au moins préféré).
 -- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
+-- `start_scale` (facultatif) est une échelle déjà connue pour la première
+-- cible : évaluée d'abord, elle évite la dichotomie quand elle l'atteint. Si
+-- elle la manque (ou sort des bornes), elle ne laisse aucune trace : ni
+-- meilleur rendu, ni passe consommée, la recherche reste celle sans graine.
 -- Renvoie le meilleur rendu (le plus préféré, puis l'échelle la plus proche de
 -- l'échelle de base), l'échelle retenue, si une cible est atteinte et le nombre
 -- de passes. Déterministe : mêmes entrées, mêmes évaluations, même résultat.
-search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes) ->
+search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes, start_scale) ->
   rank = {}
   for i, target in ipairs targets
     rank[target] = i
@@ -447,7 +451,7 @@ search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes) ->
     if not best or r < best.rank or
         (r == best.rank and math.abs(scale - base_scale) < math.abs(best.scale - base_scale))
       best = { :scale, :svg, :lines, :count, rank: r }
-  evaluate = (scale, limit) ->
+  evaluate = (scale, limit, keep = true) ->
     key = string.format "%.9f", scale
     return cache[key] if cache[key]
     return nil if passes >= limit
@@ -456,7 +460,7 @@ search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes) ->
     return nil, err unless svg
     entry = { :scale, :svg, :lines, count: #lines }
     cache[key] = entry
-    consider scale, svg, lines
+    consider scale, svg, lines if keep
     entry
   base, err = evaluate base_scale, max_passes
   return nil, err unless base
@@ -469,6 +473,16 @@ search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes) ->
     reserve = 2 * (#targets - index)
     budget = math.max 2, remaining - reserve
     limit = math.min max_passes, passes + budget
+    if index == 1 and start_scale and start_scale >= lo and start_scale <= hi
+      key = string.format "%.9f", start_scale
+      saved = passes
+      existed = cache[key] != nil
+      entry = evaluate start_scale, limit, false
+      if entry and entry.count == target
+        consider entry.scale, entry.svg, entry.lines
+        continue
+      cache[key] = nil unless existed
+      passes = saved
     if target < base.count
       far = evaluate lo, limit
       if far and far.count <= target
@@ -846,7 +860,8 @@ render_score = (source, w, opts, render_opts, original_source) ->
     max_passes = tonumber render_opts.targetlines_max_passes
     max_passes = 12 if max_passes == nil or max_passes != max_passes
     max_passes = math.max 1, math.min 64, math.floor max_passes
-    svg, lines, scale, achieved, passes = search_targetlines render_at, targets, base_scale, lo, hi, max_passes
+    svg, lines, scale, achieved, passes = search_targetlines render_at, targets,
+      base_scale, lo, hi, max_passes, render_opts.targetlines_start_scale
     unless svg
       return nil, nil, lines
     opts.lyricWidthScale = scale
