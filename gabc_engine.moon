@@ -877,7 +877,7 @@ render_score = (source, w, opts, render_opts, original_source) ->
   svg, lines
 
 -- Retouches finales du SVG : styles de texte en ligne, puis texte en
-  -- tracés quand une police non générique est demandée.
+-- tracés quand une police non générique est demandée.
 finish_svg = (svg, opts, render_opts, deps, font) ->
   svg = inline_text_styles svg, opts.font_family
   -- MuPDF ne sait dessiner que les polices génériques (Times, Helvetica,
