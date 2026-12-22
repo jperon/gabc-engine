@@ -11,11 +11,6 @@ LedgerLineSpecificity = {
   ExplicitlyDrawn: 3
 }
 
--- ledgerLines.ts:59
-ledgerLineOverhang = 1.0157
--- ledgerLines.ts:64
-custosLedgerLineOverhang = 0.6347
-
 -- ledgerLines.ts:67
 drawsLedgerLine = (state) ->
   js.truthy(state) and state.line and bit.band(state.specificity, LedgerLineSpecificity.Drawn) != 0
@@ -187,7 +182,7 @@ stemQueue = (note, queueNote, adjustment) ->
     else if js.jsmod(position, 2) != 0 then StemQueue.OnLineAboveBottomLine else StemQueue.OnSpaceAboveBottomLine
 
 return {
-  :LedgerLineSpecificity, :ledgerLineOverhang, :custosLedgerLineOverhang
+  :LedgerLineSpecificity
   :drawsLedgerLine, :hasDrawnLedgerLine, :isOnOrBeyond, :determineLedgerLines
   :stateCode, :StemQueue, :stemQueue
 }

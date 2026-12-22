@@ -6,8 +6,6 @@ local LedgerLineSpecificity = {
   Drawn = 2,
   ExplicitlyDrawn = 3
 }
-local ledgerLineOverhang = 1.0157
-local custosLedgerLineOverhang = 0.6347
 local drawsLedgerLine
 drawsLedgerLine = function(state)
   return js.truthy(state) and state.line and bit.band(state.specificity, LedgerLineSpecificity.Drawn) ~= 0
@@ -292,8 +290,6 @@ stemQueue = function(note, queueNote, adjustment)
 end
 return {
   LedgerLineSpecificity = LedgerLineSpecificity,
-  ledgerLineOverhang = ledgerLineOverhang,
-  custosLedgerLineOverhang = custosLedgerLineOverhang,
   drawsLedgerLine = drawsLedgerLine,
   hasDrawnLedgerLine = hasDrawnLedgerLine,
   isOnOrBeyond = isOnOrBeyond,
