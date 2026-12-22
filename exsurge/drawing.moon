@@ -1143,6 +1143,7 @@ LineaVisualizer = oop.extend ChantLayoutElement, {
 
 -- Drawing.ts:2568
 porrectusGlyphCodeRegex = R.compile [[^Porrectus([\d.]+)(Cavum)?$]], ""
+quoteRegex = R.compile [==["]]==], "g"
 
 -- Drawing.ts:2570
 GlyphVisualizer = oop.extend ChantLayoutElement, {
@@ -1319,7 +1320,7 @@ NabcNeumes = oop.extend ChantLayoutElement, {
       visualizer.bounds.y = baseline - self.layout.glyphs[i].y * self.unit - visualizer.origin.y
 
   errorAttributes: (self, ctxt, x) ->
-    family = R.replace (R.compile [["]], "g"), ctxt.textStyles.lyric.font, "'"
+    family = R.replace quoteRegex, ctxt.textStyles.lyric.font, "'"
     A "class", "nabcError", "x", self.xOffset + x * self.unit, "y", self.baseline,
       "font-family", family,
       "font-size", 0.6 * ctxt.nabcSize * ctxt.staffInterval,
@@ -1558,6 +1559,7 @@ whitespaceRunRegex = R.compile "\\s+", "g"
 whitespaceOnlyRegex = R.compile [==[^\s+$]==], ""
 breakRegex = R.compile "\\s+|$", "g"
 tspanEscapeRegex = R.compile [==[[&<>]]==], "g"
+nonSpaceAsteriskRegex = R.compile [==[[^\s*]]==], ""
 
 escapeForTspan = (v) ->
   str = js.jsstring v
@@ -1750,7 +1752,7 @@ TextElement = oop.extend ChantLayoutElement, {
           closeSpan specialText, m.index
       else
         if markupSymbol == "*"
-          if enclosedText and R.test((R.compile [==[[^\s*]]==], ""), enclosedText)
+          if enclosedText and R.test(nonSpaceAsteriskRegex, enclosedText)
             openedAsterisk = true
           elseif openedAsterisk
             openedAsterisk = false

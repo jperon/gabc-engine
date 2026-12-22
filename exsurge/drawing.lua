@@ -1456,6 +1456,7 @@ local LineaVisualizer = oop.extend(ChantLayoutElement, {
   end
 })
 local porrectusGlyphCodeRegex = R.compile([[^Porrectus([\d.]+)(Cavum)?$]], "")
+local quoteRegex = R.compile([==["]]==], "g")
 local GlyphVisualizer = oop.extend(ChantLayoutElement, {
   init = function(self, ctxt, glyphCode, glyph)
     ChantLayoutElement.init(self)
@@ -1703,7 +1704,7 @@ local NabcNeumes = oop.extend(ChantLayoutElement, {
     end
   end,
   errorAttributes = function(self, ctxt, x)
-    local family = R.replace((R.compile([["]], "g")), ctxt.textStyles.lyric.font, "'")
+    local family = R.replace(quoteRegex, ctxt.textStyles.lyric.font, "'")
     return A("class", "nabcError", "x", self.xOffset + x * self.unit, "y", self.baseline, "font-family", family, "font-size", 0.6 * ctxt.nabcSize * ctxt.staffInterval, "fill", ctxt.neumeLineColor)
   end,
   getSvgAttributes = function(self)
@@ -1983,6 +1984,7 @@ local whitespaceRunRegex = R.compile("\\s+", "g")
 local whitespaceOnlyRegex = R.compile([==[^\s+$]==], "")
 local breakRegex = R.compile("\\s+|$", "g")
 local tspanEscapeRegex = R.compile([==[[&<>]]==], "g")
+local nonSpaceAsteriskRegex = R.compile([==[[^\s*]]==], "")
 local escapeForTspan
 escapeForTspan = function(v)
   local str = js.jsstring(v)
@@ -2237,7 +2239,7 @@ local TextElement = oop.extend(ChantLayoutElement, {
           end
         else
           if markupSymbol == "*" then
-            if enclosedText and R.test((R.compile([==[[^\s*]]==], "")), enclosedText) then
+            if enclosedText and R.test(nonSpaceAsteriskRegex, enclosedText) then
               openedAsterisk = true
             elseif openedAsterisk then
               openedAsterisk = false
@@ -3037,7 +3039,7 @@ isVerseSignSpan = function(ctxt, span)
     return true
   end
   local first = js.charat16(text, 0)
-  if not (first == "V" or first == "R") then
+  if not (first == "V" or first == "R" or first == "v" or first == "r") then
     return false
   end
   local props = span:mergedProperties()

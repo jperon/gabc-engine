@@ -247,6 +247,43 @@ punctuationRegex = R.compile [==[^[!-/:-@[-`{-~\u00a1-\u00bf\u2010-\u205e]]==], 
 styleTagRegex = R.compile [==[<v>[\s\S]*?<\/v>|<sp>[^<]*?<\/sp>|<(\/)?(i|b|tt|sc|ul|c)>]==], "g"
 closingStyleTagsRegex = R.compile [==[<\/(?:i|b|tt|sc|ul|c)>]==], "g"
 wordEndRegex = R.compile [==[(<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|<sp>[^<]*?<\/sp>)|\)((?:<\/(?:eu|nlba|i|b|tt|sc|ul|c)>)*)\s(?=[^\)]*(?:\(|$))]==], "g"
+
+-- Motifs constants des fonctions ci-dessous, compilés une seule fois. Une
+-- table garde le chunk principal sous la limite de 200 locales de Lua.
+-- R.compile ne garde aucun état par exécution (chaque matching construit son
+-- contexte), un motif partagé est donc sûr.
+patterns =
+  camelCasePart: R.compile [==[-([a-z])]==], "g"
+  spaceRun: R.compile [==[\s+]==], "g"
+  trailingBarSigns: R.compile [==[\|+$]==], ""
+  lyricTieSegment: R.compile [==[(^|<\/sp>)([\s\S]*?)($|<sp>)]==], "g"
+  lyricTieKeep: R.compile [==[(<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|\[[^\]]*\])|~]==], "g"
+  lyricTie: R.compile [==[~]==], "g"
+  syllableBreakSpace: R.compile [==[\s]==], ""
+  dropCapStyle: R.compile [==[^[012]$]==], ""
+  modeNumber: R.compile [==[^[1-8]]==], ""
+  newline: R.compile [==[\n]==], "g"
+  openParenStart: R.compile [==[^\(]==], ""
+  closeParenEnd: R.compile [==[\)$]==], ""
+  closingStyleTagTest: R.compile [==[<\/(?:i|b|tt|sc|ul|c)>]==], ""
+  lowercaseLetter: R.compile [==[[a-z]]==], "i"
+  notationLetter: R.compile [==[[a-np]]==], "i"
+  spaceOrDollar: R.compile [==[\s$]==], ""
+  trailingSpaceSigns: R.compile [==[\s+$]==], ""
+  verseNumber: R.compile [==[^(\s*)((?:<[a-z]+>)*)<verseNum(?:\s*\/>|>([\s\S]*?)<\/verseNum>)((?:<\/[a-z]+>)*)\s*]==], "i"
+  wordTag: R.compile [==[\w+]==], "g"
+  leadingSpace: R.compile [==[^\s*]==], ""
+  verseOrBrace: R.compile [==[(<v>[\s\S]*?<\/v>)|[{}]]==], "g"
+  elisionEnd: R.compile [==[<\/e>$]==], ""
+  italicEnd: R.compile [==[<\/i>$]==], ""
+  directiveLyric: R.compile [==[^(?:[*†]+|i+j|\d+)\.?$]==], ""
+  barSigns: R.compile [==[['_]*$]==], ""
+  accidentalLetter: R.compile [==[[xXyY#]]==], ""
+  parenthesizedAccidental: R.compile [==[^.(?:[XY]|##)]==], ""
+  cavumDigit: R.compile [==[^[0-8]$]==], ""
+  ledgerLineDigit: R.compile [==[^[01]$]==], ""
+  zeroOrNine: R.compile [==[0|9]==], ""
+  chiRhoLetter: R.compile [==[[A-NP]]==], ""
 carriedStyles = { "i", "b", "tt", "sc", "ul", "c" }
 romanModeNumbers = { "i", "ii", "iii", "iv", "v", "vi", "vii", "viii" }
 
@@ -323,7 +360,7 @@ readHeaderField = (lines, i) ->
   { match: match, multiLine: (if match[3] then nil else multiLineHeaderValue(lines, i, match[1] == "lyric-line")) }
 
 -- Gabc.ts:600
-camelCaseKey = (key) -> R.replace (R.compile [==[-([a-z])]==], "g"), key, (m) -> js.upper m[1]
+camelCaseKey = (key) -> R.replace patterns.camelCasePart, key, (m) -> js.upper m[1]
 
 -- Gabc.ts:603
 headerLines = (key, value) ->
@@ -395,7 +432,7 @@ punctuationAtStart = (text) -> R.test punctuationRegex, text
 -- Gabc.ts:866
 headerTextValue = (value) ->
   return "" unless value
-  js.trim16 (R.replace (R.compile [==[\s+]==], "g"), value, " ")
+  js.trim16 (R.replace patterns.spaceRun, value, " ")
 
 -- Gabc.ts:869
 elementCountForNotations = (items) ->
@@ -442,7 +479,7 @@ openStylesKey = (openStyles) ->
   for styles in *openStyles
     parts[#parts + 1] = table.concat styles, " "
   s = table.concat parts, "|"
-  s = R.replace (R.compile [==[\|+$]==], ""), s, ""
+  s = R.replace patterns.trailingBarSigns, s, ""
   s
 
 -- Gabc.ts:912
@@ -482,10 +519,10 @@ openingTags = (openStyles) ->
 replaceLyricTies = (ctxt, text) ->
   lyricTieSpecial = LyricTieSpecials[ctxt.lyricTie]
   lyricTie = (lyricTieSpecial and ctxt.specials[lyricTieSpecial]) or " "
-  R.replace (R.compile [==[(^|<\/sp>)([\s\S]*?)($|<sp>)]==], "g"), text, (m) ->
+  R.replace patterns.lyricTieSegment, text, (m) ->
     pre, main, post = m[1], m[2], m[3]
-    inner = R.replace (R.compile [==[(<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|\[[^\]]*\])|~]==], "g"), main, (im) ->
-      if im[1] then R.replace((R.compile [==[~]==], "g"), im[1], " ") else lyricTie
+    inner = R.replace patterns.lyricTieKeep, main, (im) ->
+      if im[1] then R.replace(patterns.lyricTie, im[1], " ") else lyricTie
     pre .. inner .. post
 
 -- Gabc.ts:1591
@@ -561,7 +598,7 @@ splitLyricLine = (ctxt, line) ->
     allText, breaks, char = m.text, m[4], m[5]
     if breaks != nil
       if syllable
-        syllable.breakAfter = if R.test((R.compile [==[\s]==], ""), breaks) then " " elseif js.includes16(breaks, "-") then "-" else "+"
+        syllable.breakAfter = if R.test(patterns.syllableBreakSpace, breaks) then " " elseif js.includes16(breaks, "-") then "-" else "+"
         syllables[#syllables + 1] = syllable
         syllable = nil
       continue
@@ -731,7 +768,7 @@ applyHeader = (score, ctxt, header, options) ->
       score\updateLanguage notation
   if options.legacy
     initialStyle = headerTextValue header["initial-style"]
-    if R.test((R.compile [==[^[012]$]==], ""), initialStyle)
+    if R.test(patterns.dropCapStyle, initialStyle)
       score.useDropCap = initialStyle != "0"
       score\recreateDropCap ctxt
   score.needsLayout = true
@@ -759,7 +796,7 @@ modeText = (ctxt, mode, modifier, differentia) ->
   modifier = "" if modifier == nil
   differentia = "" if differentia == nil
   return "" if mode == ""
-  number = if R.test((R.compile [==[^[1-8]]==], ""), mode) then js.parseint(js.charat16(mode, 0)) else 0
+  number = if R.test(patterns.modeNumber, mode) then js.parseint(js.charat16(mode, 0)) else 0
   if number and number > 0
     roman = romanModeNumbers[number]
     prefix = if ctxt.modeNumberSystem == "arabic"
@@ -792,7 +829,7 @@ maskWordEnds = (masked) ->
   R.replace wordEndRegex, masked, (m) ->
     text, closingTags = m[1], m[2]
     if text
-      R.replace (R.compile [==[\n]==], "g"), text, " "
+      R.replace patterns.newline, text, " "
     else
       ")" .. closingTags .. "\n"
 
@@ -966,7 +1003,7 @@ readSyllableControls = (text, areas) ->
 
 -- Gabc.ts:1131
 lyricTextIndex = (ctxt, lyric, text, index) ->
-  index = js.length16 R.replace((R.compile [==[\s+]==], "g"), (ctxt.textStyles.lyric.prefix or "") .. js.slice16(text, 0, index), " ")
+  index = js.length16 R.replace(patterns.spaceRun, (ctxt.textStyles.lyric.prefix or "") .. js.slice16(text, 0, index), " ")
   textIndex = 0
   for span in *lyric.spans
     if index < span.index + js.length16(span.text)
@@ -1026,7 +1063,7 @@ relocateParenRubrics = (mappings) ->
     for lyric in *notation.lyrics
       target = nil
       t = rubrics.plainRubric lyric.text
-      if R.test((R.compile [==[^\(]==], ""), t) and R.test((R.compile [==[\)$]==], ""), t)
+      if R.test(patterns.openParenStart, t) and R.test(patterns.closeParenEnd, t)
         for k = i + 1, #all
           next = all[k]
           break if next.lyrics and #next.lyrics > 0
@@ -1152,7 +1189,7 @@ createMappingFromWord = (ctxt, word, sourceIndex, lastTranslationNeumes, inserti
     trailingText = R.replace commentMaskRegex, lastMatch[1], ""
     if lastMatch[2] == nil and readSyllableControls(R.replace(closingStyleTagsRegex, trailingText, ""), trailingAreas) == ""
       table.remove matches
-      closingStyleTags = trailingText if R.exec_at((R.compile [==[<\/(?:i|b|tt|sc|ul|c)>]==], ""), trailingText, 0) != nil
+      closingStyleTags = trailingText if R.exec_at(patterns.closingStyleTagTest, trailingText, 0) != nil
     else
       trailingAreas = {}
   for j = 1, #matches
@@ -1167,8 +1204,8 @@ createMappingFromWord = (ctxt, word, sourceIndex, lastTranslationNeumes, inserti
     -- Gabc.ts:2576 calls /[a-np]/i.test(notationData): JavaScript coerces an
     -- undefined argument to "undefined", which matches [a-np] via 'n'. The
     -- capture match[2] is absent for a word with no notations (Gabc.ts:2535-2543).
-    if currSyllable == 0 and R.test((R.compile [==[[a-z]]==], "i"), printedText) and
-        R.test((R.compile [==[[a-np]]==], "i"), notationData or "undefined")
+    if currSyllable == 0 and R.test(patterns.lowercaseLetter, printedText) and
+        R.test(patterns.notationLetter, notationData or "undefined")
       ctxt.activeClef\resetAccidentals!
       resetAccidentals = true
     notationsSourceIndex = sourceIndex + match.index + js.length16(match[1]) + 1
@@ -1300,8 +1337,8 @@ createSyllableLyrics = (ctxt, text, proposedLyricType, notation, notations, sour
   for i = 1, #lyricTexts
     lyricText = lyricTexts[i]
     if i > 1
-      if R.test((R.compile [==[\s$]==], ""), lyricText)
-        lyricText = R.replace (R.compile [==[\s+$]==], ""), lyricText, ""
+      if R.test(patterns.spaceOrDollar, lyricText)
+        lyricText = R.replace patterns.trailingSpaceSigns, lyricText, ""
         proposedLyricType = LyricType.EndingSyllable
       else
         proposedLyricType = LyricType.MiddleSyllable
@@ -1329,10 +1366,10 @@ createLyric = (ctxt, lyricText, proposedLyricType, notation, notations, sourceIn
     ""
   verseNumber = nil
   endsVerseNumbers = false
-  verseNumberMatch = R.exec_at (R.compile [==[^(\s*)((?:<[a-z]+>)*)<verseNum(?:\s*\/>|>([\s\S]*?)<\/verseNum>)((?:<\/[a-z]+>)*)\s*]==], "i"), lyricText, 0
+  verseNumberMatch = R.exec_at patterns.verseNumber, lyricText, 0
   if verseNumberMatch
     tags = {}
-    for tm in *R.exec_all((R.compile [==[\w+]==], "g"), verseNumberMatch[2])
+    for tm in *R.exec_all(patterns.wordTag, verseNumberMatch[2])
       tags[#tags + 1] = tm.text
     rev = {}
     for i = #tags, 1, -1
@@ -1346,7 +1383,7 @@ createLyric = (ctxt, lyricText, proposedLyricType, notation, notations, sourceIn
     tie = tieSpecial and ctxt.specials[tieSpecial]
     if tie and js.startswith16(lyricText, tie, length)
       tail = js.slice16 lyricText, length + js.length16(tie)
-      ws = R.exec_at (R.compile [==[^\s*]==], ""), tail, 0
+      ws = R.exec_at patterns.leadingSpace, tail, 0
       length += js.length16(tie) + js.length16(ws.text)
     verseNumberText = js.trim16 (number or "")
     if verseNumberText != ""
@@ -1363,7 +1400,7 @@ createLyric = (ctxt, lyricText, proposedLyricType, notation, notations, sourceIn
   braces = {}
   bracesRemoved = 0
   bracesBeforeProtrusion = 0
-  lyricText = R.replace (R.compile [==[(<v>[\s\S]*?<\/v>)|[{}]]==], "g"), lyricText, (m) ->
+  lyricText = R.replace patterns.verseOrBrace, lyricText, (m) ->
     if m[1]
       return m[1]
     brace = m.text
@@ -1430,13 +1467,13 @@ makeLyric = (ctxt, text, lyricType, notation, notations, sourceIndex, openStyles
       text = js.slice16 text, 0, js.length16(text) - 1
     elseif lastChar == "—" or lastChar == "–"
       preventConnector = true
-    elseif R.test((R.compile [==[<\/e>$]==], ""), text) or (ctxt.italicMeansElision and R.test((R.compile [==[<\/i>$]==], ""), text) and
+    elseif R.test(patterns.elisionEnd, text) or (ctxt.italicMeansElision and R.test(patterns.italicEnd, text) and
         not rubrics.isRubricText(text, not (notation and notation.isNeume)))
       -- L'italique du transcripteur marque une élision, sauf quand il porte une
       -- rubrique (« <i>ij.</i> », « <i>vel</i> ») : elle ne se colle pas à la
       -- syllabe chantée qui suit (voir docs/agents/rubrics.md).
       elides = true
-  lyricType = LyricType.Directive if R.test((R.compile [==[^(?:[*†]+|i+j|\d+)\.?$]==], ""), text)
+  lyricType = LyricType.Directive if R.test(patterns.directiveLyric, text)
   lyric = Lyric.new ctxt, text, lyricType, notation, notations, sourceIndex, openStyles, false
   lyric.elidesToNext = elides
   lyric\setForceConnector(true) if forceConnector
@@ -1545,7 +1582,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       atom = secondClefMatch[1]
     barSigns = ""
     if bar
-      bm = R.exec_at((R.compile [==[['_]*$]==], ""), bar, 0)
+      bm = R.exec_at(patterns.barSigns, bar, 0)
       barSigns = bm.text
     barWithCarryover = js.includes16 barSigns, "_"
     atom = js.slice16 atom, 0, js.length16(atom) - js.length16(barSigns) if barSigns != ""
@@ -1681,7 +1718,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       custos = Signs.Custos.new!
       setStaffPositionAndOffset custos, atom, ctxt.activeClef
       addNotation custos
-    elseif js.length16(atom) > 1 and R.test((R.compile [==[[xXyY#]]==], ""), js.charat16(atom, 1))
+    elseif js.length16(atom) > 1 and R.test(patterns.accidentalLetter, js.charat16(atom, 1))
       accidentalType = nil
       c1 = js.charat16 atom, 1
       if c1 == "y" or c1 == "Y" then accidentalType = Signs.AccidentalType.Natural
@@ -1690,7 +1727,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       noteArray = {}
       createNoteFromData ctxt, ctxt.activeClef, atom, noteArray, sourceIndex
       accidental = Signs.Accidental.new noteArray[1].staffPosition, accidentalType,
-        R.test((R.compile [==[^.(?:[XY]|##)]==], ""), atom)
+        R.test(patterns.parenthesizedAccidental, atom)
       accidental.parenthesized = true if js.charat16(atom, 2) == "?"
       accidental.pitch = ctxt.activeClef\staffPositionToPitch noteArray[1].staffPosition
       accidental.sourceIndex = sourceIndex
@@ -2427,7 +2464,7 @@ createNoteFromData = (ctxt, clef, data, notes, sourceIndex) ->
     elseif c == "|"
       note.inclinataFlags = (note.inclinataFlags or 0) + 1
     elseif c == "r"
-      if haveLookahead and R.test((R.compile [==[^[0-8]$]==], ""), lookahead)
+      if haveLookahead and R.test(patterns.cavumDigit, lookahead)
         if lookahead == "0"
           note.shapeModifiers = bor note.shapeModifiers, NoteShapeModifiers.Cavum
           note.shapeModifiers = bor note.shapeModifiers, NoteShapeModifiers.Linea
@@ -2539,10 +2576,10 @@ processInstructionForNote = (ctxt, note, instruction, sourceIndexOffset) ->
     note.shapeHint = data
     return
   elseif cmd == "ll"
-    note.lowLedgerLine = data == "1" if note.lowLedgerLine == nil and R.test((R.compile [==[^[01]$]==], ""), data)
+    note.lowLedgerLine = data == "1" if note.lowLedgerLine == nil and R.test(patterns.ledgerLineDigit, data)
     return
   elseif cmd == "hl"
-    note.highLedgerLine = data == "1" if note.highLedgerLine == nil and R.test((R.compile [==[^[01]$]==], ""), data)
+    note.highLedgerLine = data == "1" if note.highLedgerLine == nil and R.test(patterns.ledgerLineDigit, data)
     return
   results = R.exec_at braceSpecRegex, instruction, 0
   return if results == nil
@@ -2672,7 +2709,7 @@ gabcHeightToExsurgeHeight = (gabcHeight) ->
 -- Gabc.ts:4569
 getStaffPositionOffset = (staffPosition, zeroOrNine) ->
   offset = 0
-  if zeroOrNine and R.test((R.compile [==[0|9]==], ""), zeroOrNine)
+  if zeroOrNine and R.test(patterns.zeroOrNine, zeroOrNine)
     basis = if js.jsmod(staffPosition, 2) != 0 then 2 else 1
     offset = (if tonumber(zeroOrNine) != 0 then basis else -basis) / 3
   offset
@@ -2683,7 +2720,7 @@ setStaffPositionAndOffset = (note, gabcAtom, clef) ->
   note.staffPositionOffset = 0
   if js.isa clef, ChiRhoClef
     first = js.charat16 gabcAtom, 0
-    isLeaning = js.isa(note, Note) and R.test((R.compile [==[[A-NP]]==], ""), first) and js.charat16(gabcAtom, 1) == "0"
+    isLeaning = js.isa(note, Note) and R.test(patterns.chiRhoLetter, first) and js.charat16(gabcAtom, 1) == "0"
     zeroOrNine = if isLeaning then nil else js.charat16(gabcAtom, 1)
     zeroOrNine = "0" if js.jsmod(staffPosition, 2) == 0 and zeroOrNine != "9"
     note.staffPositionOffset = getStaffPositionOffset staffPosition, zeroOrNine
