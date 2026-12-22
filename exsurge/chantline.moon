@@ -81,6 +81,17 @@ startsWordWithLyrics = (notation) ->
     (notation.lyrics[1].lyricType == LyricType.BeginningSyllable or
      notation.lyrics[1].lyricType == LyricType.SingleSyllable)
 
+-- Début du mot qui contient la notation `index` (1-based dans
+-- score.notations) : remonte les syllabes moyennes ou finales à travers les
+-- notations sans paroles jusqu'à la syllabe initiale ou seule. nil quand le
+-- mot a commencé sur un système précédent.
+wordStartIndex = (score, index, lineStart) ->
+  for k = index, lineStart + 1, -1
+    notation = score.notations[k]
+    if notation and startsWordWithLyrics notation
+      return k
+  nil
+
 -- Préfixe rubriciel (℣., ℟., …) ou numéro de verset : le texte dessiné
 -- avant la voyelle déborde à gauche de la note. Le premier span d'un signe
 -- spécial porte la police des caractères spéciaux ; un signe seul (« * »,
@@ -1468,6 +1479,42 @@ ChantLine.adjustConnectors = (self, ctxt) ->
 -- ChantLine.ts:1728
 ChantLine.centerDividers = (self, ctxt) ->
   lastIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
+  -- Borne de recul entre deux notations voisines, commune aux deux cascades :
+  -- espace de l'élément, espace minimal d'une barre, puis écart garanti entre
+  -- la première parole déplacée et la précédente.
+  limitBetween = (k, lastMoved) ->
+    notations = self.score.notations
+    notation = notations[k + 1]
+    limit = math.max 0, notation.bounds.x - notations[k].bounds\right!
+    minimum = minimumSpaceBetween ctxt, notations[k], notation
+    if minimum
+      limit = math.min limit,
+        math.max(0, notation.bounds.x - notations[k].bounds\right! - minimum)
+    if notation.isDivider
+      limit = math.min limit,
+        math.max(0, notation.bounds.x - notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
+    moved = nil
+    for m = k + 1, lastMoved
+      if notations[m]\hasLyrics!
+        moved = notations[m]
+        break
+    if moved
+      prevLyric = nil
+      j = k - 1
+      while j >= self.notationsStartIndex
+        if notations[j + 1]\hasLyrics!
+          prevLyric = notations[j + 1].lyrics[1]
+          break
+        j -= 1
+      if prevLyric
+        wordBoundary = not continuesWord prevLyric, moved.lyrics[1]
+        required = if wordBoundary or not prevLyric\allowsConnector!
+          ctxt.minLyricWordSpacing
+        else
+          ctxt.hyphenWidth
+        limit = math.min limit,
+          math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
+    limit
   for i = self.notationsStartIndex, lastIndex - 1
     curr = self.score.notations[i + 1]
     if curr and curr.isDivider
@@ -1593,38 +1640,7 @@ ChantLine.centerDividers = (self, ctxt) ->
             while over > 0.0001 and k >= self.notationsStartIndex
               notation = self.score.notations[k + 1]
               if k > self.notationsStartIndex
-                limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
-                minimum = minimumSpaceBetween ctxt, self.score.notations[k], notation
-                if minimum
-                  limit = math.min limit,
-                    math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimum)
-                -- Une barre ne se rapproche jamais de ce qui la précède sous
-                -- son espace minimal, même quand c'est l'astérisque qui
-                -- réclame de la place (voir minimumDividerSpace).
-                if notation.isDivider
-                  limit = math.min limit,
-                    math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
-                -- La première parole du bloc déplacé est la seule dont
-                -- l'écart avec la parole précédente diminue : c'est elle
-                -- qu'il faut protéger, même si les notations entre les deux
-                -- n'ont pas de paroles (barre, custos, texte).
-                moved = nil
-                for m = k + 1, i + 1
-                  if self.score.notations[m]\hasLyrics!
-                    moved = self.score.notations[m]
-                    break
-                if moved
-                  prevLyric = nil
-                  j = k - 1
-                  while j >= self.notationsStartIndex
-                    if self.score.notations[j + 1]\hasLyrics!
-                      prevLyric = self.score.notations[j + 1].lyrics[1]
-                      break
-                    j -= 1
-                  if prevLyric
-                    required = if prevLyric\allowsConnector! then ctxt.hyphenWidth else ctxt.minLyricWordSpacing
-                    limit = math.min limit,
-                      math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
+                limit = limitBetween k, i + 1
                 take = math.min over, limit
                 if take > 0.0001
                   for m = k + 1, i + 1
@@ -1698,40 +1714,7 @@ ChantLine.centerDividers = (self, ctxt) ->
                         -- (self.textLeft, ligne 755 ; chant.moon 578-593).
                         limit = math.min limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft)
                   else
-                    limit = math.max 0, notation.bounds.x - self.score.notations[k].bounds\right!
-                    minimum = minimumSpaceBetween ctxt, self.score.notations[k], notation
-                    if minimum
-                      limit = math.min limit,
-                        math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimum)
-                    -- Même règle que dans la cascade ordinaire : une barre
-                    -- garde son espace minimal.
-                    if notation.isDivider
-                      limit = math.min limit,
-                        math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
-                    -- Seul l'écart entre la première parole déplacée et la
-                    -- précédente se resserre : il ne descend jamais sous
-                    -- l'espace minimal de mot.
-                    moved = nil
-                    for m = k + 1, prevIndex
-                      if self.score.notations[m]\hasLyrics!
-                        moved = self.score.notations[m]
-                        break
-                    if moved
-                      prevLyric = nil
-                      j = k - 1
-                      while j >= self.notationsStartIndex
-                        if self.score.notations[j + 1]\hasLyrics!
-                          prevLyric = self.score.notations[j + 1].lyrics[1]
-                          break
-                        j -= 1
-                      if prevLyric
-                        wordBoundary = not continuesWord prevLyric, moved.lyrics[1]
-                        required = if wordBoundary or not prevLyric\allowsConnector!
-                          ctxt.minLyricWordSpacing
-                        else
-                          ctxt.hyphenWidth
-                        limit = math.min limit,
-                          math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
+                    limit = limitBetween k, prevIndex
                   take = math.min need, limit
                   if take > 0.0001
                     for m = k + 1, prevIndex
@@ -1746,10 +1729,16 @@ ChantLine.centerDividers = (self, ctxt) ->
                   lyric.bounds.x += math.min need, maxShift
                 -- S'il reste un recouvrement avec la parole précédente, la
                 -- ligne ne tient pas sous les minima : le mot précédent ouvrira
-                -- le système suivant (ChantScore.layoutChantLines).
+                -- le système suivant (ChantScore.layoutChantLines), à partir
+                -- de son début et non de sa dernière syllabe.
                 if prevIndex and
                     LyricArray.getLeft(curr.lyrics) < prevLyricRight + ctxt.minLyricWordSpacing - 0.0001
-                  self.reflowBefore = prevIndex
+                  wordStart = wordStartIndex self.score, prevIndex, self.notationsStartIndex
+                  -- Mot commencé avant la ligne : aucun renvoi ne peut ouvrir
+                  -- le système suivant sur un début de mot. La meilleure
+                  -- solution restante est de garder la ligne, avec
+                  -- l'astérisque décalé dans la portée autant que possible.
+                  self.reflowBefore = wordStart if wordStart
 
 -- Dernier garde-fou : aucun élément gravé ne dépasse le bord droit du système.
 -- La justification répartit l'espace disponible et la compression absorbe un
@@ -1910,20 +1899,19 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
     if cap and takes[i] > cap + 1e-9
       remaining += takes[i] - cap
       takes[i] = cap
+  -- Place encore disponible à la position i, plafond de barre compris.
+  roomAt = (i) ->
+    room = (limits[i] or 0) - takes[i]
+    room = math.min room, dividerCaps[i] - takes[i] if dividerCaps[i]
+    math.max 0, room
   while remaining > 1e-9
     capacity = 0
     for i = firstIndex + 1, overIndex
-      room = (limits[i] or 0) - takes[i]
-      room = math.min room, dividerCaps[i] - takes[i] if dividerCaps[i]
-      room = math.max 0, room
-      capacity += room
+      capacity += roomAt i
     break if capacity <= 1e-9
     add = math.min remaining, capacity
     for i = firstIndex + 1, overIndex
-      room = (limits[i] or 0) - takes[i]
-      room = math.min room, dividerCaps[i] - takes[i] if dividerCaps[i]
-      room = math.max 0, room
-      takes[i] += room * add / capacity
+      takes[i] += roomAt(i) * add / capacity
     remaining -= add
   shift = 0
   for i = firstIndex + 1, overIndex

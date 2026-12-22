@@ -184,8 +184,9 @@ finale, pas seulement de la condensation :
   minimal et reporte le trop-plein sur les autres écarts : la répartition
   ordinaire ne change que si une barre aurait franchi son minimum.
 
-Si la place manque, l'astérisque se décale dans la portée ou la ligne se
-coupe plus tôt : une ligne n'est jamais écrasée sous ces minima.
+Si la place manque, l'astérisque se décale dans la portée ; si le
+recouvrement demeure, le mot précédent, depuis son début, ouvre le système
+suivant : la ligne se coupe plus tôt et le compte de systèmes peut changer.
 
 `test/compression_minimums_spec` vérifie les deux planchers sur chaque
 système des pièces 115 (« Loquebar ») et 476 (« Pro omnibus ») gravées à

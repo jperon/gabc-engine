@@ -51,6 +51,7 @@ isWordLyric = (lyric) ->
 
 checkMinimums = (label, source, width, scale) ->
   ctxt, score = layout source, width, scale
+  reflows = 0
   for lineIndex, line in ipairs score.lines
     prev = nil
     prevLyrics = {}
@@ -74,8 +75,29 @@ checkMinimums = (label, source, width, scale) ->
       if #lyrics > 0
         prevLyrics = lyrics
       prev = notation
+    -- Un renvoi de mot (plannedEnd posé par layoutChantLines) doit ouvrir le
+    -- système suivant sur un début de mot, jamais sur une syllabe médiane.
+    nxt = score.lines[lineIndex + 1]
+    if line.reflowed and nxt
+      assert line.plannedEnd == nxt.notationsStartIndex,
+        "#{label} : renvoi à #{line.plannedEnd} mais le système suivant commence à #{nxt.notationsStartIndex}"
+      first = nil
+      idx = nxt.notationsStartIndex
+      while not first and idx < nxt.notationsStartIndex + nxt.numNotationsOnLine
+        notation = score.notations[idx + 1]
+        for lyric in *notation.lyrics or {}
+          if isWordLyric lyric
+            first = lyric
+            break
+        idx += 1
+      assert first and (first.lyricType == LyricType.BeginningSyllable or
+        first.lyricType == LyricType.SingleSyllable),
+        "#{label}, système #{lineIndex + 1} : commence au milieu du mot « #{first and first.originalText or "?"} » après renvoi"
+      reflows += 1
+  reflows
 
-checkMinimums "115, 959 unités, échelle 0,85", read("115.gabc"), 959.33858267716, 0.85
+reflows = checkMinimums "115, 959 unités, échelle 0,85", read("115.gabc"), 959.33858267716, 0.85
+assert reflows > 0, "115 : aucun renvoi de mot, le cas ne couvre plus le défaut"
 checkMinimums "476, 800 unités, échelle 0,60", read("476.gabc"), 800, 0.60
 
 print "compression_minimums_spec: ok"

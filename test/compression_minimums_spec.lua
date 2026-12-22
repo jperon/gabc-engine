@@ -36,6 +36,7 @@ end
 local checkMinimums
 checkMinimums = function(label, source, width, scale)
   local ctxt, score = layout(source, width, scale)
+  local reflows = 0
   for lineIndex, line in ipairs(score.lines) do
     local prev = nil
     local prevLyrics = { }
@@ -77,8 +78,30 @@ checkMinimums = function(label, source, width, scale)
         break
       end
     end
+    local nxt = score.lines[lineIndex + 1]
+    if line.reflowed and nxt then
+      assert(line.plannedEnd == nxt.notationsStartIndex, tostring(label) .. " : renvoi à " .. tostring(line.plannedEnd) .. " mais le système suivant commence à " .. tostring(nxt.notationsStartIndex))
+      local first = nil
+      local idx = nxt.notationsStartIndex
+      while not first and idx < nxt.notationsStartIndex + nxt.numNotationsOnLine do
+        local notation = score.notations[idx + 1]
+        local _list_0 = notation.lyrics or { }
+        for _index_0 = 1, #_list_0 do
+          local lyric = _list_0[_index_0]
+          if isWordLyric(lyric) then
+            first = lyric
+            break
+          end
+        end
+        idx = idx + 1
+      end
+      assert(first and (first.lyricType == LyricType.BeginningSyllable or first.lyricType == LyricType.SingleSyllable), tostring(label) .. ", système " .. tostring(lineIndex + 1) .. " : commence au milieu du mot « " .. tostring(first and first.originalText or "?") .. " » après renvoi")
+      reflows = reflows + 1
+    end
   end
+  return reflows
 end
-checkMinimums("115, 959 unités, échelle 0,85", read("115.gabc"), 959.33858267716, 0.85)
+local reflows = checkMinimums("115, 959 unités, échelle 0,85", read("115.gabc"), 959.33858267716, 0.85)
+assert(reflows > 0, "115 : aucun renvoi de mot, le cas ne couvre plus le défaut")
 checkMinimums("476, 800 unités, échelle 0,60", read("476.gabc"), 800, 0.60)
 return print("compression_minimums_spec: ok")
