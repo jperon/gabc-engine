@@ -15,21 +15,25 @@ numstr = function(x)
   if x < 0 then
     return "-" .. numstr(-x)
   end
+  local lo, hi = 1, 17
+  while lo < hi do
+    local mid = math.floor((lo + hi) / 2)
+    if tonumber(string.format("%." .. tostring(mid) .. "g", x)) == x then
+      hi = mid
+    else
+      lo = mid + 1
+    end
+  end
+  local s = string.format("%." .. tostring(lo) .. "g", x)
   local mant = ""
   local exp10 = 0
-  for p = 1, 17 do
-    local s = string.format("%." .. tostring(p) .. "g", x)
-    if tonumber(s) == x then
-      local epos = s:find("[eE]")
-      if epos then
-        mant = s:sub(1, epos - 1)
-        exp10 = tonumber(s:sub(epos + 1))
-      else
-        mant = s
-        exp10 = 0
-      end
-      break
-    end
+  local epos = s:find("[eE]")
+  if epos then
+    mant = s:sub(1, epos - 1)
+    exp10 = tonumber(s:sub(epos + 1))
+  else
+    mant = s
+    exp10 = 0
   end
   local intpart = ""
   local frac = ""

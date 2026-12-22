@@ -22,21 +22,26 @@ numstr = (x) ->
   if x < 0
     return "-" .. numstr -x
 
-  -- shortest precision that round-trips
+  -- shortest precision that round-trips : la propriété « p chiffres
+  -- suffisent » est monotone en p, une dichotomie rend le même p.
+  lo, hi = 1, 17
+  while lo < hi
+    mid = math.floor (lo + hi) / 2
+    if tonumber(string.format("%.#{mid}g", x)) == x
+      hi = mid
+    else
+      lo = mid + 1
+  s = string.format "%.#{lo}g", x
+  -- split mantissa / exponent
   mant = ""
   exp10 = 0
-  for p = 1, 17
-    s = string.format("%.#{p}g", x)
-    if tonumber(s) == x
-      -- split mantissa / exponent
-      epos = s\find "[eE]"
-      if epos
-        mant = s\sub 1, epos - 1
-        exp10 = tonumber s\sub epos + 1
-      else
-        mant = s
-        exp10 = 0
-      break
+  epos = s\find "[eE]"
+  if epos
+    mant = s\sub 1, epos - 1
+    exp10 = tonumber s\sub epos + 1
+  else
+    mant = s
+    exp10 = 0
 
   intpart = ""
   frac = ""
