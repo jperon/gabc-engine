@@ -591,6 +591,7 @@ survey_series = (render_at, base_scale, lo, hi, max_passes) ->
 
 M = {
   :parse_size
+  :split_header
   :initial_style
   :header_values
   :annotation_mode

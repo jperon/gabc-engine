@@ -833,6 +833,7 @@ survey_series = function(render_at, base_scale, lo, hi, max_passes)
 end
 local M = {
   parse_size = parse_size,
+  split_header = split_header,
   initial_style = initial_style,
   header_values = header_values,
   annotation_mode = annotation_mode,
