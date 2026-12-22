@@ -115,19 +115,22 @@ Côté façade (`gabc_engine.moon`), l'option se règle par
 ## Coupures neumatiques sous compression
 
 Largeurs nominales (exsurge, `neumeSpaceMultipliers` dans
-`exsurge/drawing.moon`) : « / » et le blanc de mélisme valent
-`intraNeumeSpacing` (demi-interligne à `interglyphspace` 0,5), « // » le
-double, « /0 » la moitié, « /[n] » n fois « / ». « ! » ne change pas la
-largeur, il rend l'espace insécable. Une frontière de neumes sans séparateur
-écrit vaut « / » : c'est l'espace interneumatique ordinaire.
+`exsurge/drawing.moon`) : « / » vaut `intraNeumeSpacing` (demi-interligne à
+`interglyphspace` 0,5), « // » le double, « /0 » la moitié, « /[n] » n fois
+« / ». Le blanc de mélisme vaut une note entière, la largeur d'un punctum
+(`NeumeSpace` dans `exsurge/gabc.moon`), soit deux « / » par défaut : il ne
+suit pas `interglyphspace`. « ! » ne change pas la largeur, il rend l'espace
+insécable. Une frontière de neumes sans séparateur écrit vaut « / » : c'est
+l'espace interneumatique ordinaire.
 
 `exsurge/gabc.moon` étiquette chaque espace neumatique (`NeumeSpace`) et
 `exsurge/chantline.moon` (`minimumSpaceBetween`) le protège de la compression :
 l'écart d'une coupure ne descend jamais sous l'espace interneumatique
 ordinaire (`intraNeumeSpacing`), ni sous la réserve d'unisson d'une frontière
 implicite entre deux notes de même hauteur. « /0 », plus étroit, n'est pas
-élargi. Le minimum s'applique aux trois chemins qui peuvent resserrer une
-coupure :
+élargi. Le blanc, qui vaut une note, garde la moitié de son excédent sur « / » :
+il se resserre comme les autres espaces mais ne devient jamais un « / ». Le
+minimum s'applique aux trois chemins qui peuvent resserrer une coupure :
 
 - la condensation des paroles (`positionNotationElement`) : le budget
   compressible d'un espace neumatique est plafonné à sa largeur moins le

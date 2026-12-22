@@ -84,6 +84,7 @@ endsWithMora = function(notation)
 end
 local ctxt = layout("a(iji/hih/ghFE.)")
 local intra = ctxt.intraNeumeSpacing
+local punctum = ctxt.glyphPunctumWidth * ctxt.glyphScaling
 local ns = neumes(layout("a(h/g)"))
 assert(#ns == 2, "h/g : deux neumes attendus")
 local slashNominal = ns[2].bounds.x - ns[1].bounds:right()
@@ -95,7 +96,7 @@ local _list_0 = {
   },
   {
     "h g",
-    intra
+    punctum
   },
   {
     "h/!g",

@@ -46,6 +46,10 @@ spaceOf = function(notation, ctxt)
   end
   return value
 end
+local punctum
+punctum = function(ctxt)
+  return ctxt.glyphPunctumWidth * ctxt.glyphScaling
+end
 local measure
 measure = function(syllable)
   local ctxt, score = layout("a(" .. tostring(syllable) .. ")")
@@ -63,13 +67,9 @@ measure = function(syllable)
 end
 local _list_0 = {
   "f/g",
-  "f g",
   "f!/g",
   "fe/g",
-  "fe g",
-  "fe!/g",
-  "f! g",
-  "fe! g"
+  "fe!/g"
 }
 for _index_0 = 1, #_list_0 do
   local syllable = _list_0[_index_0]
@@ -82,18 +82,29 @@ for _index_0 = 1, #_list_0 do
   assert(math.abs(ts - expected) < 1e-9, tostring(syllable) .. " : espace " .. tostring(ts) .. " au lieu de " .. tostring(expected))
   assert(math.abs(gap - (width + expected)) < 1e-6, tostring(syllable) .. " : écart " .. tostring(gap) .. " au lieu de " .. tostring(width + expected))
 end
-local slash = measure("fe/g")
 local _list_1 = {
+  "f g",
   "fe g",
-  "fe!/g",
+  "f! g",
   "fe! g"
 }
 for _index_0 = 1, #_list_1 do
   local syllable = _list_1[_index_0]
-  local m = measure(syllable)
-  assert(math.abs(m.ts - slash.ts) < 1e-9, tostring(syllable) .. " : largeur " .. tostring(m.ts) .. " ≠ / (" .. tostring(slash.ts) .. ")")
-  assert(math.abs(m.gap - slash.gap) < 1e-9, tostring(syllable) .. " : écart " .. tostring(m.gap) .. " ≠ / (" .. tostring(slash.gap) .. ")")
+  local ctxt, ts, gap, width
+  do
+    local _obj_0 = measure(syllable)
+    ctxt, ts, gap, width = _obj_0.ctxt, _obj_0.ts, _obj_0.gap, _obj_0.width
+  end
+  local expected = punctum(ctxt)
+  assert(math.abs(ts - expected) < 1e-9, tostring(syllable) .. " : blanc " .. tostring(ts) .. " au lieu d'une note " .. tostring(expected))
+  assert(math.abs(gap - (width + expected)) < 1e-6, tostring(syllable) .. " : écart " .. tostring(gap) .. " au lieu de " .. tostring(width + expected))
 end
+local slash = measure("fe/g")
+local m = measure("fe!/g")
+assert(math.abs(m.ts - slash.ts) < 1e-9, "fe!/g : largeur " .. tostring(m.ts) .. " ≠ / (" .. tostring(slash.ts) .. ")")
+assert(math.abs(m.gap - slash.gap) < 1e-9, "fe!/g : écart " .. tostring(m.gap) .. " ≠ / (" .. tostring(slash.gap) .. ")")
+local blank = measure("fe g")
+assert(blank.ts > slash.ts + 1e-9, "le blanc (" .. tostring(blank.ts) .. ") n'est pas plus large que / (" .. tostring(slash.ts) .. ")")
 local _list_2 = {
   "f//g",
   "f!//g",
@@ -111,6 +122,14 @@ for _index_0 = 1, #_list_2 do
   assert(math.abs(ts - expected) < 1e-9, tostring(syllable) .. " : espace " .. tostring(ts) .. " au lieu de " .. tostring(expected))
 end
 assert(math.abs(measure("fe/!g").ts - slash.ts) < 1e-9)
+local span
+span = function(syllable)
+  local _, score = layout("a(" .. tostring(syllable) .. ")")
+  local ns = neumes(score)
+  return ns[#ns].bounds:right() - ns[1].bounds.x
+end
+local reserve = 2 * slash.ctxt.intraNeumeSpacing
+assert(math.abs(span("h h") - span("hhh")) <= reserve + 1e-6, "h h (" .. tostring(span("h h")) .. ") et hhh (" .. tostring(span("hhh")) .. ") diffèrent de plus que la réserve d'unisson " .. tostring(reserve))
 local summary
 summary = function(content, breaker)
   local _, score = layout(content, 90, {
@@ -140,10 +159,44 @@ local _list_3 = {
 for _index_0 = 1, #_list_3 do
   local breaker = _list_3[_index_0]
   assert(summary("a(f) b(f/g) c(h) d(i)", breaker) == "0+1|2|3|4", tostring(breaker) .. " : / doit couper entre les notes de b")
-  assert(summary("a(f) b(f g) c(h) d(i)", breaker) == "0+1|2|3|4", tostring(breaker) .. " : le blanc doit couper comme /")
+  local blankExpected
+  if breaker == "greedy" then
+    blankExpected = "0+1|2|3|4"
+  else
+    blankExpected = "0|1|2|3|4"
+  end
+  assert(summary("a(f) b(f g) c(h) d(i)", breaker) == blankExpected, tostring(breaker) .. " : le blanc doit rester un point de coupure (" .. tostring(blankExpected) .. ")")
   assert(summary("a(f) b(f!/g) c(h) d(i)", breaker) == "0|1+2|3|4", tostring(breaker) .. " : !/ ne doit pas couper entre les notes de b")
   assert(summary("a(f) b(f! g) c(h) d(i)", breaker) == "0|1+2|3|4", tostring(breaker) .. " : ! blanc ne doit pas couper entre les notes de b")
   assert(summary("a(f) b(f//g) c(h) d(i)", breaker) ~= "0|1+2|3|4", tostring(breaker) .. " : // doit rester coupable entre les notes de b")
   assert(summary("a(f) b(f!//g) c(h) d(i)", breaker) == "0|1+2|3|4", tostring(breaker) .. " : !// ne doit pas couper entre les notes de b")
 end
+local ctxt, score = layout("a(fe g) b(fe g) c(fe g) d(fe g) e(fe g)", 150, {
+  condensingTolerance = 1
+})
+local intra = ctxt.intraNeumeSpacing
+local seen = 0
+local _list_4 = score.lines
+for _index_0 = 1, #_list_4 do
+  local line = _list_4[_index_0]
+  for k = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 2 do
+    local _continue_0 = false
+    repeat
+      local prev = score.notations[k + 1]
+      local nxt = score.notations[k + 2]
+      if not (prev.isNeume and nxt.isNeume and prev.trailingSpace and type(prev.trailingSpace) == "table" and prev.trailingSpace.code == " ") then
+        _continue_0 = true
+        break
+      end
+      local gap = nxt.bounds.x - prev.bounds:right()
+      seen = seen + 1
+      assert(gap >= intra + (prev.trailingSpace(ctxt) - intra) / 2 - 1e-6, "blanc compressé " .. tostring(gap) .. " sous la moitié de son excédent sur / (" .. tostring(intra) .. ")")
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+end
+assert(seen > 0, "compression : aucun blanc mesuré")
 return print("separation_neumes_spec: ok")

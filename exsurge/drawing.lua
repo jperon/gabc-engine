@@ -714,8 +714,7 @@ local ChantContext = oop.extend(nil, {
       ["/0"] = 0.5,
       ["/!"] = 1,
       ["/"] = 1,
-      ["//"] = 2,
-      [" "] = 1
+      ["//"] = 2
     }
     self.drawGuides = false
     self.drawDebuggingBounds = true

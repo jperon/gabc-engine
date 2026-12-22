@@ -160,7 +160,7 @@ dessin d'un glyphe), soit déjà réglées par une autre option.
 | Constante | Emplacement | Correspondance GregorioTeX | Pourquoi |
 | --- | --- | --- | --- |
 | `staffLineCount = 4` | `exsurge/drawing.moon`, `exsurge/chant.moon` | en-tête GABC `staff-lines` | nombre de lignes, pas une dimension |
-| `neumeSpaceMultipliers = { "/0": 0.5, "/!": 1, "/": 1, "//": 2, " ": 1 }` | `exsurge/drawing.moon` | espaces neumatiques explicites du GABC | pas des barres : les barres ont leurs `bar@...` ci-dessus ; le blanc a la largeur de `/`, `!` ne change que l'insécabilité |
+| `neumeSpaceMultipliers = { "/0": 0.5, "/!": 1, "/": 1, "//": 2 }` | `exsurge/drawing.moon` | espaces neumatiques explicites du GABC | pas des barres : les barres ont leurs `bar@...` ci-dessus ; `!` ne change que l'insécabilité. Le blanc n'y est pas : il vaut une note entière, la largeur d'un punctum (`NeumeSpace`, `exsurge/gabc.moon`), soit deux « / » à `interglyphspace` 0,5 |
 | tailles de texte (lyric 0,9 ; translation 0,75 ; title 3/2 ; annotation 2,93 × staffInterval, proportionnelle à la portée) | `textTypeDefinitions`, `exsurge/drawing.moon` | tailles de police Gregorio | réglées par `text_scale` / la police ; annotation mesurée sur les livres, voir annotation.md |
 | `lineHeight` des paroles (× 1,1) | `exsurge/chantline.moon` | `spacelinestext`/`baselineskip` | interligne du texte, lié à la police |
 | `NabcDimensions` (`interElementSpace` 0,06927 cm, `largerSpace` 0,10938 cm, `aboveLinesRaise` 0,17351 cm, `aboveLinesHeight` 0,3 cm, `belowLinesHeight` 0,6 cm) | `exsurge/drawing.moon` | `nabcinterelementspace`, `nabclargerspace`, `abovelinesnabcraise`, `abovelinesnabcheight`, `belowlinesnabcheight` | dimensions propres au NABC, à exposer séparément |

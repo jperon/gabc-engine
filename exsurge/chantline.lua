@@ -199,8 +199,16 @@ end
 local minimumSpaceBetween
 minimumSpaceBetween = function(ctxt, prev, curr)
   local minimum = 0
-  if prev and prev.trailingSpace and type(prev.trailingSpace) == "table" and prev.trailingSpace.isNeumeSpace then
-    minimum = math.max(minimum, math.min(prev.trailingSpace(ctxt), ctxt.intraNeumeSpacing))
+  local space = prev and prev.trailingSpace
+  if space and type(space) == "table" and space.isNeumeSpace then
+    local width = space(ctxt)
+    local floor
+    if space.code == " " then
+      floor = math.min(width, (width + ctxt.intraNeumeSpacing) / 2)
+    else
+      floor = math.min(width, ctxt.intraNeumeSpacing)
+    end
+    minimum = math.max(minimum, floor)
   end
   if isImplicitUnisonBetween(prev, curr) then
     minimum = math.max(minimum, ctxt.intraNeumeSpacing)

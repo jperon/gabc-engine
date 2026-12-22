@@ -114,6 +114,7 @@ do
 end
 assert(#gaps == 1 and approx(gaps[1], 0), "g!h : joint " .. tostring(gaps[1]) .. " au lieu de 0")
 local intra = ctxt.intraNeumeSpacing
+local punctum = ctxt.glyphPunctumWidth * ctxt.glyphScaling
 local _list_0 = {
   {
     "g/h",
@@ -124,20 +125,12 @@ local _list_0 = {
     2 * intra
   },
   {
-    "g h",
-    intra
-  },
-  {
     "g!/h",
     intra
   },
   {
     "g!//h",
     2 * intra
-  },
-  {
-    "g! h",
-    intra
   }
 }
 for _index_0 = 1, #_list_0 do
@@ -148,14 +141,21 @@ for _index_0 = 1, #_list_0 do
   assert(#m.gaps == 1 and approx(m.gaps[1], expected), tostring(syllable) .. " : écart de notation " .. tostring(m.gaps[1]) .. " au lieu de " .. tostring(expected))
 end
 local _list_1 = {
-  "h/h",
-  "h h",
-  "h!/h",
-  "h!//h",
-  "h! h"
+  "g h",
+  "g! h"
 }
 for _index_0 = 1, #_list_1 do
   local syllable = _list_1[_index_0]
+  local m = notationGapsOf(syllable)
+  assert(#m.gaps == 1 and approx(m.gaps[1], punctum), tostring(syllable) .. " : blanc " .. tostring(m.gaps[1]) .. " au lieu d'une note " .. tostring(punctum))
+end
+local _list_2 = {
+  "h/h",
+  "h!/h",
+  "h!//h"
+}
+for _index_0 = 1, #_list_2 do
+  local syllable = _list_2[_index_0]
   local m = gapsOf(syllable)
   local expected
   if syllable == "h!//h" then
@@ -165,7 +165,16 @@ for _index_0 = 1, #_list_1 do
   end
   assert(#m.gaps == 1 and approx(m.gaps[1], expected), tostring(syllable) .. " : unisson " .. tostring(m.gaps[1]) .. " au lieu de " .. tostring(expected))
 end
-local _list_2 = {
+local _list_3 = {
+  "h h",
+  "h! h"
+}
+for _index_0 = 1, #_list_3 do
+  local syllable = _list_3[_index_0]
+  local m = gapsOf(syllable)
+  assert(#m.gaps == 1 and approx(m.gaps[1], punctum), tostring(syllable) .. " : unisson " .. tostring(m.gaps[1]) .. " au lieu du blanc " .. tostring(punctum))
+end
+local _list_4 = {
   {
     "hh",
     {
@@ -187,8 +196,8 @@ local _list_2 = {
     }
   }
 }
-for _index_0 = 1, #_list_2 do
-  local _des_0 = _list_2[_index_0]
+for _index_0 = 1, #_list_4 do
+  local _des_0 = _list_4[_index_0]
   local syllable, expected
   syllable, expected = _des_0[1], _des_0[2]
   local m = gapsOf(syllable)
@@ -226,9 +235,9 @@ assert(#quilisma.gaps == 1 and approx(quilisma.gaps[1], intra), "hhw : unisson "
 local notesPerLine
 notesPerLine = function(score)
   local out = { }
-  local _list_3 = score.lines
-  for _index_0 = 1, #_list_3 do
-    local line = _list_3[_index_0]
+  local _list_5 = score.lines
+  for _index_0 = 1, #_list_5 do
+    local line = _list_5[_index_0]
     local ns = { }
     for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
       local _continue_0 = false
@@ -238,9 +247,9 @@ notesPerLine = function(score)
           _continue_0 = true
           break
         end
-        local _list_4 = notation.notes
-        for _index_1 = 1, #_list_4 do
-          local note = _list_4[_index_1]
+        local _list_6 = notation.notes
+        for _index_1 = 1, #_list_6 do
+          local note = _list_6[_index_1]
           ns[#ns + 1] = {
             staffPosition = note.staffPosition,
             x = notation.bounds.x + note.bounds.x,
@@ -260,9 +269,9 @@ end
 local unisonGapsIn
 unisonGapsIn = function(score)
   local out = { }
-  local _list_3 = notesPerLine(score)
-  for _index_0 = 1, #_list_3 do
-    local ns = _list_3[_index_0]
+  local _list_5 = notesPerLine(score)
+  for _index_0 = 1, #_list_5 do
+    local ns = _list_5[_index_0]
     for i = 1, #ns - 1 do
       if ns[i].staffPosition == ns[i + 1].staffPosition then
         out[#out + 1] = ns[i + 1].x - ns[i].right
@@ -359,9 +368,9 @@ local bookCtxt, bookScore = layoutSource(readFile("test/fixtures/224-29.gabc"), 
   condensingTolerance = 0.5
 })
 local bookPairGap = nil
-local _list_3 = bookScore.lines
-for _index_0 = 1, #_list_3 do
-  local line = _list_3[_index_0]
+local _list_5 = bookScore.lines
+for _index_0 = 1, #_list_5 do
+  local line = _list_5[_index_0]
   local prev = nil
   for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
     local _continue_0 = false
@@ -397,9 +406,9 @@ local interwordMinimum = wordCtxt.staffInterval * wordCtxt.dimensions.interwords
 assert(interwordMinimum > 0)
 local liTarGap
 liTarGap = function(score)
-  local _list_4 = score.lines
-  for _index_0 = 1, #_list_4 do
-    local line = _list_4[_index_0]
+  local _list_6 = score.lines
+  for _index_0 = 1, #_list_6 do
+    local line = _list_6[_index_0]
     local prev = nil
     local lastLyric = nil
     for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
@@ -441,9 +450,9 @@ _, noXScore = layoutSource(wordSource:gsub("li%(ixjjvIG'%)", "li(ijjvIG')"), 500
 local withoutX = liTarGap(noXScore)
 assert(withoutX ~= nil, "224-29 sans x : frontière li/tar introuvable")
 assert(withoutX > withX + 1e-6, "sans x, li->tar " .. tostring(withoutX) .. " devrait dépasser " .. tostring(withX) .. " (le x déclenche la compression)")
-local _list_4 = wordScore.lines
-for _index_0 = 1, #_list_4 do
-  local line = _list_4[_index_0]
+local _list_6 = wordScore.lines
+for _index_0 = 1, #_list_6 do
+  local line = _list_6[_index_0]
   local prev = nil
   for idx = line.notationsStartIndex, line.notationsStartIndex + line.numNotationsOnLine - 1 do
     local notation = wordScore.notations[idx + 1]
@@ -471,15 +480,15 @@ end
 local expected = gapBetweenSources("f/hvGFg", "f/", "hv")
 assert(expected ~= nil, "f/hvGFg : paire f/hv introuvable")
 assert(approx(expected, intra), "f/hvGFg : espace explicite " .. tostring(expected) .. " au lieu de " .. tostring(intra))
-local _list_5 = {
+local _list_7 = {
   "fhvGFg",
   "d!efhvGFg",
   "g_[oh:h]fhvGFgvFE",
   "de'fhvGFgef",
   "g_[oh:h]fhvGFgf"
 }
-for _index_0 = 1, #_list_5 do
-  local syllable = _list_5[_index_0]
+for _index_0 = 1, #_list_7 do
+  local syllable = _list_7[_index_0]
   local gap = gapBetweenSources(syllable, "f", "hv")
   assert(gap ~= nil, tostring(syllable) .. " : paire f/hv introuvable")
   assert(approx(gap, expected), tostring(syllable) .. " : écart implicite f->hv " .. tostring(gap) .. " au lieu de " .. tostring(expected) .. " (espace de /)")

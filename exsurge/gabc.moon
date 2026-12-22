@@ -1806,13 +1806,20 @@ TrailingSpaceMultiple = (multiplier) -> (ctxt) -> ctxt.intraNeumeSpacing * multi
 -- Espace neumatique explicite (« / », « // », blanc, « /0 », « /! ») : fonction
 -- appelable étiquetée, pour que la mise en page reconnaisse ces écarts (largeur
 -- minimale non compressible) sans dépendre de leur valeur.
+-- Le blanc vaut une note entière : la largeur d'un punctum, pas un multiple de
+-- « / » (il ne suit donc pas interglyphspace). Voir docs/agents/dimensions.md.
 NeumeSpace = (code, factor) ->
   factor = 1 if factor == nil
   space = {
     isNeumeSpace: true
     code: code
     factor: factor
-    __call: (_, ctxt) -> ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers[code] * factor
+    __call: (_, ctxt) ->
+      width = if code == " "
+        ctxt.glyphPunctumWidth * ctxt.glyphScaling
+      else
+        ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers[code]
+      width * factor
   }
   setmetatable space, space
 

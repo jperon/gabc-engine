@@ -177,14 +177,21 @@ isImplicitUnisonBetween = (prev, next) ->
 -- entre deux éléments) garde au moins l'espace interneumatique ordinaire
 -- (intraNeumeSpacing) : une coupure ne se comprime jamais sous la séparation
 -- visuelle de deux neumes accolés de la même syllabe. Un « /0 » plus étroit
--- que cela garde sa largeur propre (on ne l'élargit pas). La réserve d'unisson
--- (frontière implicite entre deux notes de même hauteur, même métrique que la
--- distropha) vaut aussi intraNeumeSpacing. nil quand l'écart peut se refermer
--- entièrement.
+-- que cela garde sa largeur propre (on ne l'élargit pas). Le blanc vaut une
+-- note entière : il garde la moitié de son excédent sur « / », pour ne jamais
+-- finir à la largeur d'un « / ». La réserve d'unisson (frontière implicite
+-- entre deux notes de même hauteur, même métrique que la distropha) vaut
+-- aussi intraNeumeSpacing. nil quand l'écart peut se refermer entièrement.
 minimumSpaceBetween = (ctxt, prev, curr) ->
   minimum = 0
-  if prev and prev.trailingSpace and type(prev.trailingSpace) == "table" and prev.trailingSpace.isNeumeSpace
-    minimum = math.max minimum, math.min(prev.trailingSpace(ctxt), ctxt.intraNeumeSpacing)
+  space = prev and prev.trailingSpace
+  if space and type(space) == "table" and space.isNeumeSpace
+    width = space(ctxt)
+    floor = if space.code == " "
+      math.min width, (width + ctxt.intraNeumeSpacing) / 2
+    else
+      math.min width, ctxt.intraNeumeSpacing
+    minimum = math.max minimum, floor
   if isImplicitUnisonBetween prev, curr
     minimum = math.max minimum, ctxt.intraNeumeSpacing
   minimum > 0 and minimum or nil

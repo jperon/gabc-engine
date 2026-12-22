@@ -2874,7 +2874,13 @@ NeumeSpace = function(code, factor)
     code = code,
     factor = factor,
     __call = function(_, ctxt)
-      return ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers[code] * factor
+      local width
+      if code == " " then
+        width = ctxt.glyphPunctumWidth * ctxt.glyphScaling
+      else
+        width = ctxt.intraNeumeSpacing * ctxt.neumeSpaceMultipliers[code]
+      end
+      return width * factor
     end
   }
   return setmetatable(space, space)

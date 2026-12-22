@@ -86,24 +86,33 @@ assert #gaps == 1 and approx(gaps[1], 0),
 
 -- 2. Coupures explicites et formes insécables : NeumeSpace, jamais plus.
 intra = ctxt.intraNeumeSpacing
+punctum = ctxt.glyphPunctumWidth * ctxt.glyphScaling
 for { syllable, expected } in *{
   { "g/h", intra }
   { "g//h", 2 * intra }
-  { "g h", intra }
   { "g!/h", intra }
   { "g!//h", 2 * intra }
-  { "g! h", intra }
 }
   m = notationGapsOf syllable
   assert #m.gaps == 1 and approx(m.gaps[1], expected),
     "#{syllable} : écart de notation #{m.gaps[1]} au lieu de #{expected}"
+-- Le blanc vaut une note entière (largeur du punctum), insécable avec « ! ».
+for syllable in *{ "g h", "g! h" }
+  m = notationGapsOf syllable
+  assert #m.gaps == 1 and approx(m.gaps[1], punctum),
+    "#{syllable} : blanc #{m.gaps[1]} au lieu d'une note #{punctum}"
 
 -- Un séparateur devant une note de même hauteur ne double pas la réserve.
-for syllable in *{ "h/h", "h h", "h!/h", "h!//h", "h! h" }
+for syllable in *{ "h/h", "h!/h", "h!//h" }
   m = gapsOf syllable
   expected = if syllable == "h!//h" then 2 * intra else intra
   assert #m.gaps == 1 and approx(m.gaps[1], expected),
     "#{syllable} : unisson #{m.gaps[1]} au lieu de #{expected}"
+-- Le blanc, plus large que la réserve d'unisson, garde sa largeur.
+for syllable in *{ "h h", "h! h" }
+  m = gapsOf syllable
+  assert #m.gaps == 1 and approx(m.gaps[1], punctum),
+    "#{syllable} : unisson #{m.gaps[1]} au lieu du blanc #{punctum}"
 
 -- 3. Unisson : la réserve de la distropha (intraNeumeSpacing). Les autres
 -- joints de la séquence restent ceux de leur neume (clivis : 0).

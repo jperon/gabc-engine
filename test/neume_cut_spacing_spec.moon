@@ -5,7 +5,7 @@
 -- descend jamais sous l'espace interneumatique ordinaire
 -- (intraNeumeSpacing), même quand la ligne se comprime (condensingTolerance)
 -- ou que keepWithinStaffRight rabat le bord droit. Les largeurs nominales
--- restent celles d'exsurge : / = intra, // = 2 intra, blanc = intra,
+-- restent celles d'exsurge : / = intra, // = 2 intra, blanc = un punctum,
 -- /0 = intra / 2.
 
 E = require "exsurge.init"
@@ -61,6 +61,7 @@ endsWithMora = (notation) ->
 -- ordinaire d'exsurge.
 ctxt = layout "a(iji/hih/ghFE.)"
 intra = ctxt.intraNeumeSpacing
+punctum = ctxt.glyphPunctumWidth * ctxt.glyphScaling
 ns = neumes layout "a(h/g)"
 assert #ns == 2, "h/g : deux neumes attendus"
 slashNominal = ns[2].bounds.x - ns[1].bounds\right!
@@ -68,7 +69,7 @@ assert approx(slashNominal, intra), "h/g : coupure #{slashNominal} au lieu de #{
 
 for { syllable, expected } in *{
   { "h//g", 2 * intra }
-  { "h g", intra }
+  { "h g", punctum }
   { "h/!g", intra }
   { "h!//g", 2 * intra }
   { "h/0g", intra / 2 }

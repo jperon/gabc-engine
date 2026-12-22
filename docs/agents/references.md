@@ -17,10 +17,11 @@ que le chemin oracle n'a pas changé.
   depuis le port Lua : `GABC_BLESS_REFERENCE=1 sh test/run.sh svg_spec.lua`,
   puis vérification en relançant `svg_spec` sans la variable. Le message de
   commit doit justifier chaque écart à l'oracle.
-- Dernière régénération : 22 décembre 2026, 5 fichiers, après `8206c23`
-  (le numéro de verset qui suit ℣./℟. est coloré comme le signe) : seul le
-  `<tspan>` du numéro gagne `class="rubric"` et `fill: #d00`, aucun dessin ne
-  bouge.
+- Dernière régénération : 22 décembre 2026, 8 fichiers, le blanc neumatique
+  vaut une note (section « Passe du 22 décembre 2026 »). La passe précédente
+  (5 fichiers, après `8206c23`) colorait le numéro de verset qui suit ℣./℟.
+  comme le signe : seul le `<tspan>` du numéro gagne `class="rubric"` et
+  `fill: #d00`, aucun dessin ne bouge.
 
 ## Épinglages d'oracle
 
@@ -32,6 +33,18 @@ rendu : `unisonBreakBehavior = "breakable"`, `avoidFinalWidow = false`,
 épinglages s'appliquent aussi à la bénédiction : une référence régénérée
 reflète le port **avec** ces options, pas ses défauts nus. Ne les retirer que
 si l'oracle JS ne les justifie plus.
+
+## Passe du 22 décembre 2026 (8 fichiers)
+
+Le blanc neumatique (` `) vaut une note entière, la largeur d'un punctum
+(`NeumeSpace`, `exsurge/gabc.moon`), au lieu d'un « / » : chaque élément qui
+suit un blanc se décale vers la droite, sans autre changement de dessin.
+
+- `braces`, `christus-factus-est-optimal`, `episema-tuning`,
+  `fusion-automatic`, `gregorio-spacing-codes`, `ledger-line-episemata`,
+  `ledger-line-settings`, `neume-spacing` : ces 8 sources sont exactement
+  celles du corpus qui contiennent un blanc dans une notation ; les 109 autres
+  références sont identiques octet pour octet.
 
 ## Passe du 20 décembre 2026 (13 fichiers)
 
