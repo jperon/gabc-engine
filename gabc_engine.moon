@@ -666,39 +666,9 @@ M.set_base_sizes = (staff, text) ->
   M.base_staff = staff
   M.base_text = text
 
--- Le moteur grave à la largeur utile de l'écran (hors marges), avec la mesure
--- FreeType de la police que MuPDF dessine (famille serif = Times/Nimbus
--- Roman). `render_opts.mode` sert de repli quand l'en-tête n'a pas de mode
--- (l'API render_png y passe chants.mode).
-render = (source, w, render_opts) ->
-  render_opts = {} unless render_opts
-  -- Normalisation unique des fins de ligne à l'entrée : exsurge découpe
-  -- l'en-tête sur "\n" et ne tolère pas le "\r" final d'une ligne CRLF, ce
-  -- qui perdrait annotation, lignes NABC et mode. CRLF et CR isolé → LF.
-  source = source\gsub "\r\n?", "\n"
-  deps = env.get!
-  -- Refus avant toute charge de police : un GABC sans note n'a pas à être gravé.
-  unless has_note_group source
-    return nil, nil, (deps.tr) "GABC invalide : aucune note dans le GABC"
-  original_source = source
-  orthography = render_opts.orthography_1962
-  orthography = M.orthography_1962 if orthography == nil
-  source = Gabc_ortho.apply source if orthography
-  source, nabc_added = with_nabc_header source
-  Exsurge = require "exsurge.init" unless Exsurge
-  -- La police demandée (office cum cantu) est mesurée ET dessinée par le
-  -- même fichier ; sans elle, la police que MuPDF dessine (Times/Nimbus).
-  font = deps.load_font render_opts.text_font
-  -- Tailles de référence en dp : KOReader les convertit avec
-  -- Device.screen:scaleBySize (facteur lié à la taille de l'écran, ou au DPI
-  -- s'il est forcé), pour que 100 % garde une taille physique comparable.
-  -- Hors KOReader l'adaptateur pur fournit 12/18 et une échelle identité.
-  staff_interval = M.base_staff
-  text_size = M.base_text
-  unless staff_interval
-    staff_interval, text_size = deps.font_sizes!
-    staff_interval = deps.scale staff_interval
-    text_size = deps.scale text_size
+-- Options de base du contexte exsurge : polices, tailles et extensions
+-- activées par le portage.
+base_opts = (font, staff_interval, text_size) ->
   opts = {
     font: font.dictionary.Regular
     font_family: font.family
@@ -724,6 +694,10 @@ render = (source, w, render_opts) ->
     -- réelle compte dans le bord droit et dans la compression.
     keepLyricsWithinStaffRight: true
   }
+  opts
+
+-- Réglages de l'hôte, lettrine et annotation, posés sur la table d'options.
+configure_opts = (opts, source, render_opts, deps, nabc_added) ->
   -- L'option de rendu prime sur le réglage mémorisé par le visualiseur. Le
   -- noir est transmis aussi : les lignes gardent leur défaut, mais
   -- l'annotation s'aligne sur la couleur demandée.
@@ -829,6 +803,11 @@ render = (source, w, render_opts) ->
   -- on vient de l'ajouter au vu des notes.
   if nabc_added or (source\match "nabc%-lines%s*:%s*[1-9]")
     opts.nabcFont = nabc_font_for source
+  opts
+
+-- Rendu du score : nominal, ou sonde/recherche du nombre de systèmes.
+-- Renseigne les champs M.* du résultat ; renvoie svg, lines et l'erreur.
+render_score = (source, w, opts, render_opts, original_source) ->
   svg, lines = nil, nil
   M.targetlines_series = nil
   targets = normalize_targetlines render_opts.targetlines
@@ -894,6 +873,11 @@ render = (source, w, render_opts) ->
     M.lyric_width_scale = math.max bound_lo, math.min bound_hi, requested_scale
     M.targetlines_achieved = false
     M.targetlines_passes = 0
+  svg, lines
+
+-- Retouches finales du SVG : styles de texte en ligne, puis texte en
+  -- tracés quand une police non générique est demandée.
+finish_svg = (svg, opts, render_opts, deps, font) ->
   svg = inline_text_styles svg, opts.font_family
   -- MuPDF ne sait dessiner que les polices génériques (Times, Helvetica,
   -- Courier) d'un SVG : quand une autre police est demandée, le texte est
@@ -906,6 +890,46 @@ render = (source, w, render_opts) ->
       svg = outlined
     else
       deps.log.warn "gabc: texte gravé sans la police demandée : " .. tostring outlined
+  svg
+
+-- Le moteur grave à la largeur utile de l'écran (hors marges), avec la mesure
+-- FreeType de la police que MuPDF dessine (famille serif = Times/Nimbus
+-- Roman). `render_opts.mode` sert de repli quand l'en-tête n'a pas de mode
+-- (l'API render_png y passe chants.mode).
+render = (source, w, render_opts) ->
+  render_opts = {} unless render_opts
+  -- Normalisation unique des fins de ligne à l'entrée : exsurge découpe
+  -- l'en-tête sur "\n" et ne tolère pas le "\r" final d'une ligne CRLF, ce
+  -- qui perdrait annotation, lignes NABC et mode. CRLF et CR isolé → LF.
+  source = source\gsub "\r\n?", "\n"
+  deps = env.get!
+  -- Refus avant toute charge de police : un GABC sans note n'a pas à être gravé.
+  unless has_note_group source
+    return nil, nil, (deps.tr) "GABC invalide : aucune note dans le GABC"
+  original_source = source
+  orthography = render_opts.orthography_1962
+  orthography = M.orthography_1962 if orthography == nil
+  source = Gabc_ortho.apply source if orthography
+  source, nabc_added = with_nabc_header source
+  Exsurge = require "exsurge.init" unless Exsurge
+  -- La police demandée (office cum cantu) est mesurée ET dessinée par le
+  -- même fichier ; sans elle, la police que MuPDF dessine (Times/Nimbus).
+  font = deps.load_font render_opts.text_font
+  -- Tailles de référence en dp : KOReader les convertit avec
+  -- Device.screen:scaleBySize (facteur lié à la taille de l'écran, ou au DPI
+  -- s'il est forcé), pour que 100 % garde une taille physique comparable.
+  -- Hors KOReader l'adaptateur pur fournit 12/18 et une échelle identité.
+  staff_interval = M.base_staff
+  text_size = M.base_text
+  unless staff_interval
+    staff_interval, text_size = deps.font_sizes!
+    staff_interval = deps.scale staff_interval
+    text_size = deps.scale text_size
+  opts = base_opts font, staff_interval, text_size
+  configure_opts opts, source, render_opts, deps, nabc_added
+  svg, lines, err = render_score source, w, opts, render_opts, original_source
+  return nil, nil, err if err
+  svg = finish_svg svg, opts, render_opts, deps, font
   svg, lines, nil
 
 M.render = render

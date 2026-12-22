@@ -900,37 +900,8 @@ M.set_base_sizes = function(staff, text)
   M.base_staff = staff
   M.base_text = text
 end
-local render
-render = function(source, w, render_opts)
-  if not (render_opts) then
-    render_opts = { }
-  end
-  source = source:gsub("\r\n?", "\n")
-  local deps = env.get()
-  if not (has_note_group(source)) then
-    return nil, nil, (deps.tr)("GABC invalide : aucune note dans le GABC")
-  end
-  local original_source = source
-  local orthography = render_opts.orthography_1962
-  if orthography == nil then
-    orthography = M.orthography_1962
-  end
-  if orthography then
-    source = Gabc_ortho.apply(source)
-  end
-  local nabc_added
-  source, nabc_added = with_nabc_header(source)
-  if not (Exsurge) then
-    Exsurge = require("exsurge.init")
-  end
-  local font = deps.load_font(render_opts.text_font)
-  local staff_interval = M.base_staff
-  local text_size = M.base_text
-  if not (staff_interval) then
-    staff_interval, text_size = deps.font_sizes()
-    staff_interval = deps.scale(staff_interval)
-    text_size = deps.scale(text_size)
-  end
+local base_opts
+base_opts = function(font, staff_interval, text_size)
   local opts = {
     font = font.dictionary.Regular,
     font_family = font.family,
@@ -945,6 +916,10 @@ render = function(source, w, render_opts)
     explicitSpanSpaces = true,
     keepLyricsWithinStaffRight = true
   }
+  return opts
+end
+local configure_opts
+configure_opts = function(opts, source, render_opts, deps, nabc_added)
   local staff_color = render_opts.staff_line_color or M.staff_line_color
   if staff_color then
     opts.staff_line_color = staff_color
@@ -1074,6 +1049,10 @@ render = function(source, w, render_opts)
   if nabc_added or (source:match("nabc%-lines%s*:%s*[1-9]")) then
     opts.nabcFont = nabc_font_for(source)
   end
+  return opts
+end
+local render_score
+render_score = function(source, w, opts, render_opts, original_source)
   local svg, lines = nil, nil
   M.targetlines_series = nil
   local targets = normalize_targetlines(render_opts.targetlines)
@@ -1154,6 +1133,10 @@ render = function(source, w, render_opts)
     M.targetlines_achieved = false
     M.targetlines_passes = 0
   end
+  return svg, lines
+end
+local finish_svg
+finish_svg = function(svg, opts, render_opts, deps, font)
   svg = inline_text_styles(svg, opts.font_family)
   if render_opts.text_font and font.outline then
     local ok, outlined = pcall(font.outline, svg)
@@ -1163,6 +1146,46 @@ render = function(source, w, render_opts)
       deps.log.warn("gabc: texte gravé sans la police demandée : " .. tostring(outlined))
     end
   end
+  return svg
+end
+local render
+render = function(source, w, render_opts)
+  if not (render_opts) then
+    render_opts = { }
+  end
+  source = source:gsub("\r\n?", "\n")
+  local deps = env.get()
+  if not (has_note_group(source)) then
+    return nil, nil, (deps.tr)("GABC invalide : aucune note dans le GABC")
+  end
+  local original_source = source
+  local orthography = render_opts.orthography_1962
+  if orthography == nil then
+    orthography = M.orthography_1962
+  end
+  if orthography then
+    source = Gabc_ortho.apply(source)
+  end
+  local nabc_added
+  source, nabc_added = with_nabc_header(source)
+  if not (Exsurge) then
+    Exsurge = require("exsurge.init")
+  end
+  local font = deps.load_font(render_opts.text_font)
+  local staff_interval = M.base_staff
+  local text_size = M.base_text
+  if not (staff_interval) then
+    staff_interval, text_size = deps.font_sizes()
+    staff_interval = deps.scale(staff_interval)
+    text_size = deps.scale(text_size)
+  end
+  local opts = base_opts(font, staff_interval, text_size)
+  configure_opts(opts, source, render_opts, deps, nabc_added)
+  local svg, lines, err = render_score(source, w, opts, render_opts, original_source)
+  if err then
+    return nil, nil, err
+  end
+  svg = finish_svg(svg, opts, render_opts, deps, font)
   return svg, lines, nil
 end
 M.render = render
