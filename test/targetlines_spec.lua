@@ -143,7 +143,7 @@ local listSvg, listLines = render({
 })
 assert(#listLines == baseCount - 1, "liste : mauvaise cible choisie")
 assert(Engine.targetlines_achieved, "liste : cible atteinte non signalée")
-local wideWidth = 300
+local wideWidth = 320
 local wideBase
 _, wideBase = Engine.render(source, wideWidth, { })
 local wideOpts = {

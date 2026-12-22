@@ -170,6 +170,28 @@ Référence GR 1961 (`graduale1961.pdf`, page 78 du PDF, 300 dpi) : interligne
 interligne) : le défaut signalé venait de la compression, pas d'une largeur
 fixe trop faible, et il n'y a pas lieu d'élargir les largeurs d'exsurge.
 
+## Écarts minimaux après compression
+
+`minLyricWordSpacing` (une espace de mots) et `minimumDividerSpace`
+(l'espace `bar@...` d'une barre) sont des planchers de la mise en page
+finale, pas seulement de la condensation :
+
+- `centerDividers` ne reprend jamais l'espace minimal d'une barre ni
+  l'espace minimal entre deux mots, y compris dans la cascade qui dégage la
+  place de l'astérisque de chœur : la première parole du bloc déplacé est
+  protégée même quand une barre ou un custos la sépare de la précédente ;
+- `keepWithinStaffRight` plafonne la reprise d'une barre à son espace
+  minimal et reporte le trop-plein sur les autres écarts : la répartition
+  ordinaire ne change que si une barre aurait franchi son minimum.
+
+Si la place manque, l'astérisque se décale dans la portée ; si le
+recouvrement demeure, le mot précédent, depuis son début, ouvre le système
+suivant : la ligne se coupe plus tôt et le compte de systèmes peut changer.
+
+`test/compression_minimums_spec` vérifie les deux planchers sur chaque
+système des pièces 115 (« Loquebar ») et 476 (« Pro omnibus ») gravées à
+échelle réduite.
+
 ## Veuve finale
 
 Quand le dernier système d'une pièce ne porte qu'un reliquat avant la barre

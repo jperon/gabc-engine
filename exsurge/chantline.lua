@@ -75,6 +75,16 @@ local startsWordWithLyrics
 startsWordWithLyrics = function(notation)
   return notation:hasLyrics() and (notation.lyrics[1].lyricType == LyricType.BeginningSyllable or notation.lyrics[1].lyricType == LyricType.SingleSyllable)
 end
+local wordStartIndex
+wordStartIndex = function(score, index, lineStart)
+  for k = index, lineStart + 1, -1 do
+    local notation = score.notations[k]
+    if notation and startsWordWithLyrics(notation) then
+      return k
+    end
+  end
+  return nil
+end
 local hasLyricPrefix
 hasLyricPrefix = function(ctxt, lyric)
   if lyric:shownVerseNumber() then
@@ -1997,6 +2007,48 @@ ChantLine.centerDividers = function(self, ctxt)
   else
     lastIndex = self.extraTextOnlyIndex
   end
+  local limitBetween
+  limitBetween = function(k, lastMoved)
+    local notations = self.score.notations
+    local notation = notations[k + 1]
+    local limit = math.max(0, notation.bounds.x - notations[k].bounds:right())
+    local minimum = minimumSpaceBetween(ctxt, notations[k], notation)
+    if minimum then
+      limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - minimum))
+    end
+    if notation.isDivider then
+      limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - minimumDividerSpace(ctxt, notation)))
+    end
+    local moved = nil
+    for m = k + 1, lastMoved do
+      if notations[m]:hasLyrics() then
+        moved = notations[m]
+        break
+      end
+    end
+    if moved then
+      local prevLyric = nil
+      local j = k - 1
+      while j >= self.notationsStartIndex do
+        if notations[j + 1]:hasLyrics() then
+          prevLyric = notations[j + 1].lyrics[1]
+          break
+        end
+        j = j - 1
+      end
+      if prevLyric then
+        local wordBoundary = not continuesWord(prevLyric, moved.lyrics[1])
+        local required
+        if wordBoundary or not prevLyric:allowsConnector() then
+          required = ctxt.minLyricWordSpacing
+        else
+          required = ctxt.hyphenWidth
+        end
+        limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric:getRight() - required))
+      end
+    end
+    return limit
+  end
   for i = self.notationsStartIndex, lastIndex - 1 do
     local curr = self.score.notations[i + 1]
     if curr and curr.isDivider then
@@ -2174,31 +2226,7 @@ ChantLine.centerDividers = function(self, ctxt)
             while over > 0.0001 and k >= self.notationsStartIndex do
               local notation = self.score.notations[k + 1]
               if k > self.notationsStartIndex then
-                local limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
-                local minimum = minimumSpaceBetween(ctxt, self.score.notations[k], notation)
-                if minimum then
-                  limit = math.min(limit, math.max(0, notation.bounds.x - self.score.notations[k].bounds:right() - minimum))
-                end
-                if notation:hasLyrics() then
-                  local prevLyric = nil
-                  local j = k - 1
-                  while j >= self.notationsStartIndex do
-                    if self.score.notations[j + 1]:hasLyrics() then
-                      prevLyric = self.score.notations[j + 1].lyrics[1]
-                      break
-                    end
-                    j = j - 1
-                  end
-                  if prevLyric then
-                    local required
-                    if prevLyric:allowsConnector() then
-                      required = ctxt.hyphenWidth
-                    else
-                      required = ctxt.minLyricWordSpacing
-                    end
-                    limit = math.min(limit, math.max(0, LyricArray.getLeft(notation.lyrics) - prevLyric:getRight() - required))
-                  end
-                end
+                local limit = limitBetween(k, i + 1)
                 local take = math.min(over, limit)
                 if take > 0.0001 then
                   for m = k + 1, i + 1 do
@@ -2266,44 +2294,7 @@ ChantLine.centerDividers = function(self, ctxt)
                       end
                     end
                   else
-                    limit = math.max(0, notation.bounds.x - self.score.notations[k].bounds:right())
-                    local minimum = minimumSpaceBetween(ctxt, self.score.notations[k], notation)
-                    if minimum then
-                      limit = math.min(limit, math.max(0, notation.bounds.x - self.score.notations[k].bounds:right() - minimum))
-                    end
-                    local moved = nil
-                    for m = k + 1, prevIndex do
-                      if self.score.notations[m]:hasLyrics() then
-                        moved = self.score.notations[m]
-                        break
-                      end
-                    end
-                    if moved then
-                      local prevLyric = nil
-                      j = k - 1
-                      while j >= self.notationsStartIndex do
-                        if self.score.notations[j + 1]:hasLyrics() then
-                          prevLyric = self.score.notations[j + 1].lyrics[1]
-                          break
-                        end
-                        j = j - 1
-                      end
-                      if prevLyric then
-                        local wordBoundary = not continuesWord(prevLyric, moved.lyrics[1])
-                        local required
-                        if wordBoundary or not prevLyric:allowsConnector() then
-                          required = ctxt.minLyricWordSpacing
-                        else
-                          required = ctxt.hyphenWidth
-                        end
-                        local floor = required
-                        if wordBoundary then
-                          local interverbal = ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
-                          floor = math.max(interverbal, required / 2)
-                        end
-                        limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric:getRight() - floor))
-                      end
-                    end
+                    limit = limitBetween(k, prevIndex)
                   end
                   local take = math.min(need, limit)
                   if take > 0.0001 then
@@ -2318,6 +2309,12 @@ ChantLine.centerDividers = function(self, ctxt)
                 if need > 0.0001 then
                   local maxShift = math.max(0, self.staffRight - (curr.bounds.x + lyric.bounds.x + lyric.bounds.width))
                   lyric.bounds.x = lyric.bounds.x + math.min(need, maxShift)
+                end
+                if prevIndex and LyricArray.getLeft(curr.lyrics) < prevLyricRight + ctxt.minLyricWordSpacing - 0.0001 then
+                  local wordStart = wordStartIndex(self.score, prevIndex, self.notationsStartIndex)
+                  if wordStart then
+                    self.reflowBefore = wordStart
+                  end
                 end
               end
             end
@@ -2457,10 +2454,14 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
   end
   local limits = { }
   local sumLimits = 0
+  local dividerCaps = { }
   local k = overIndex
   local guard = nil
   while k > firstIndex do
     local gap = math.max(0, notations[k].bounds.x - notations[k - 1].bounds:right())
+    if notations[k].isDivider then
+      dividerCaps[k] = math.max(0, gap - minimumDividerSpace(ctxt, notations[k]))
+    end
     local minimum = minimumSpaceBetween(ctxt, notations[k - 1], notations[k]) or 0
     if startsWordWithLyrics(notations[k]) then
       minimum = math.max(minimum, ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
@@ -2515,15 +2516,50 @@ ChantLine.keepWithinStaffRight = function(self, ctxt)
   end
   local total = math.min(excess, sumLimits)
   local factor = total / sumLimits
+  local takes = { }
+  for i = firstIndex + 1, overIndex do
+    takes[i] = (limits[i] or 0) * factor
+  end
+  local remaining = 0
+  for i = firstIndex + 1, overIndex do
+    local cap = dividerCaps[i]
+    if cap and takes[i] > cap + 1e-9 then
+      remaining = remaining + (takes[i] - cap)
+      takes[i] = cap
+    end
+  end
+  local roomAt
+  roomAt = function(i)
+    local room = (limits[i] or 0) - takes[i]
+    if dividerCaps[i] then
+      room = math.min(room, dividerCaps[i] - takes[i])
+    end
+    return math.max(0, room)
+  end
+  while remaining > 1e-9 do
+    local capacity = 0
+    for i = firstIndex + 1, overIndex do
+      capacity = capacity + roomAt(i)
+    end
+    if capacity <= 1e-9 then
+      break
+    end
+    local add = math.min(remaining, capacity)
+    for i = firstIndex + 1, overIndex do
+      local _update_0 = i
+      takes[_update_0] = takes[_update_0] + (roomAt(i) * add / capacity)
+    end
+    remaining = remaining - add
+  end
   local shift = 0
   for i = firstIndex + 1, overIndex do
-    shift = shift + ((limits[i] or 0) * factor)
+    shift = shift + (takes[i] or 0)
     local _update_0 = i
     notations[_update_0].bounds.x = notations[_update_0].bounds.x - shift
   end
   for i = overIndex + 1, lastIndex do
     local _update_0 = i
-    notations[_update_0].bounds.x = notations[_update_0].bounds.x - total
+    notations[_update_0].bounds.x = notations[_update_0].bounds.x - shift
   end
 end
 ChantLine.isSoftAccidentalVisible = function(self, index)

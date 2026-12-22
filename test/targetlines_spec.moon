@@ -114,9 +114,10 @@ listSvg, listLines = render { targetlines: { baseCount - 2, baseCount - 1 } }
 assert #listLines == baseCount - 1, "liste : mauvaise cible choisie"
 assert Engine.targetlines_achieved, "liste : cible atteinte non signalée"
 
--- Cible n+1 : atteinte par dilatation (borne haute > 1). À 300 unités, le
--- rendu de référence a 9 systèmes et 1,1 en donne 10.
-wideWidth = 300
+-- Cible n+1 : atteinte par dilatation (borne haute > 1). À 320 unités, le
+-- rendu de référence a 8 systèmes et 1,1 en donne 9 (à 300, les planchers de
+-- compression ajoutent un système et la dilatation ne suffit plus).
+wideWidth = 320
 _, wideBase = Engine.render source, wideWidth, {}
 wideOpts = {
   targetlines: #wideBase + 1
