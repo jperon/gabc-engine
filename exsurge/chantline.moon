@@ -1598,7 +1598,22 @@ ChantLine.centerDividers = (self, ctxt) ->
                 if minimum
                   limit = math.min limit,
                     math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimum)
-                if notation\hasLyrics!
+                -- Une barre ne se rapproche jamais de ce qui la précède sous
+                -- son espace minimal, même quand c'est l'astérisque qui
+                -- réclame de la place (voir minimumDividerSpace).
+                if notation.isDivider
+                  limit = math.min limit,
+                    math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
+                -- La première parole du bloc déplacé est la seule dont
+                -- l'écart avec la parole précédente diminue : c'est elle
+                -- qu'il faut protéger, même si les notations entre les deux
+                -- n'ont pas de paroles (barre, custos, texte).
+                moved = nil
+                for m = k + 1, i + 1
+                  if self.score.notations[m]\hasLyrics!
+                    moved = self.score.notations[m]
+                    break
+                if moved
                   prevLyric = nil
                   j = k - 1
                   while j >= self.notationsStartIndex
@@ -1609,7 +1624,7 @@ ChantLine.centerDividers = (self, ctxt) ->
                   if prevLyric
                     required = if prevLyric\allowsConnector! then ctxt.hyphenWidth else ctxt.minLyricWordSpacing
                     limit = math.min limit,
-                      math.max(0, LyricArray.getLeft(notation.lyrics) - prevLyric\getRight! - required)
+                      math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
                 take = math.min over, limit
                 if take > 0.0001
                   for m = k + 1, i + 1
@@ -1688,13 +1703,14 @@ ChantLine.centerDividers = (self, ctxt) ->
                     if minimum
                       limit = math.min limit,
                         math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimum)
-                    -- Ne jamais pousser une parole sur la précédente ; entre
-                    -- deux mots, une très légère compression reste permise
-                    -- quand l'astérisque ne tient pas autrement. Seul l'écart
-                    -- k -> k+1 se resserre : le reste de la plage recule en
-                    -- bloc et garde ses écarts internes, donc seule la
-                    -- première parole déplacée peut se rapprocher de la
-                    -- précédente.
+                    -- Même règle que dans la cascade ordinaire : une barre
+                    -- garde son espace minimal.
+                    if notation.isDivider
+                      limit = math.min limit,
+                        math.max(0, notation.bounds.x - self.score.notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
+                    -- Seul l'écart entre la première parole déplacée et la
+                    -- précédente se resserre : il ne descend jamais sous
+                    -- l'espace minimal de mot.
                     moved = nil
                     for m = k + 1, prevIndex
                       if self.score.notations[m]\hasLyrics!
@@ -1714,16 +1730,8 @@ ChantLine.centerDividers = (self, ctxt) ->
                           ctxt.minLyricWordSpacing
                         else
                           ctxt.hyphenWidth
-                        floor = required
-                        if wordBoundary
-                          -- Compression des espaces entre mots, bornée :
-                          -- l'écart final garde au moins la moitié de
-                          -- l'espace de mot et jamais moins que l'espace
-                          -- inter-verbal du moteur.
-                          interverbal = ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
-                          floor = math.max interverbal, required / 2
                         limit = math.min limit,
-                          math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - floor)
+                          math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
                   take = math.min need, limit
                   if take > 0.0001
                     for m = k + 1, prevIndex
@@ -1736,6 +1744,12 @@ ChantLine.centerDividers = (self, ctxt) ->
                   maxShift = math.max 0,
                     self.staffRight - (curr.bounds.x + lyric.bounds.x + lyric.bounds.width)
                   lyric.bounds.x += math.min need, maxShift
+                -- S'il reste un recouvrement avec la parole précédente, la
+                -- ligne ne tient pas sous les minima : le mot précédent ouvrira
+                -- le système suivant (ChantScore.layoutChantLines).
+                if prevIndex and
+                    LyricArray.getLeft(curr.lyrics) < prevLyricRight + ctxt.minLyricWordSpacing - 0.0001
+                  self.reflowBefore = prevIndex
 
 -- Dernier garde-fou : aucun élément gravé ne dépasse le bord droit du système.
 -- La justification répartit l'espace disponible et la compression absorbe un
@@ -1828,6 +1842,10 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
   -- seules espaces de droite.
   limits = {}
   sumLimits = 0
+  -- Plafond propre à chaque barre : l'écart minimal « // » doit survivre au
+  -- rabattement du bord droit. Il n'entre pas dans sumLimits : la
+  -- répartition ordinaire reste identique tant qu'aucune barre ne l'atteint.
+  dividerCaps = {}
   k = overIndex
   -- Marge encore disponible entre les deux paroles encadrantes : les prises
   -- d'espace dans les notations sans parole (barre, texte) décalent aussi la
@@ -1835,6 +1853,8 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
   guard = nil
   while k > firstIndex
     gap = math.max 0, notations[k].bounds.x - notations[k - 1].bounds\right!
+    if notations[k].isDivider
+      dividerCaps[k] = math.max 0, gap - minimumDividerSpace(ctxt, notations[k])
     -- Ne pas retirer les minima typographiques : espace neumatique explicite,
     -- réserve d'unisson (frontière implicite entre deux notes de même
     -- hauteur, même métrique que la distropha) et espace inter-verbal au
@@ -1878,12 +1898,39 @@ ChantLine.keepWithinStaffRight = (self, ctxt) ->
   -- voisines gardent 3 à 7 fois plus).
   total = math.min excess, sumLimits
   factor = total / sumLimits
+  takes = {}
+  for i = firstIndex + 1, overIndex
+    takes[i] = (limits[i] or 0) * factor
+  -- Une barre ne descend jamais sous son espace minimal : ce qui aurait dû
+  -- lui être pris est reporté sur les écarts qui ont encore de la place. Sans
+  -- barre concernée, takes reste exactement la répartition ci-dessus.
+  remaining = 0
+  for i = firstIndex + 1, overIndex
+    cap = dividerCaps[i]
+    if cap and takes[i] > cap + 1e-9
+      remaining += takes[i] - cap
+      takes[i] = cap
+  while remaining > 1e-9
+    capacity = 0
+    for i = firstIndex + 1, overIndex
+      room = (limits[i] or 0) - takes[i]
+      room = math.min room, dividerCaps[i] - takes[i] if dividerCaps[i]
+      room = math.max 0, room
+      capacity += room
+    break if capacity <= 1e-9
+    add = math.min remaining, capacity
+    for i = firstIndex + 1, overIndex
+      room = (limits[i] or 0) - takes[i]
+      room = math.min room, dividerCaps[i] - takes[i] if dividerCaps[i]
+      room = math.max 0, room
+      takes[i] += room * add / capacity
+    remaining -= add
   shift = 0
   for i = firstIndex + 1, overIndex
-    shift += (limits[i] or 0) * factor
+    shift += takes[i] or 0
     notations[i].bounds.x -= shift
   for i = overIndex + 1, lastIndex
-    notations[i].bounds.x -= total
+    notations[i].bounds.x -= shift
 
 -- ChantLine.ts:1819
 ChantLine.isSoftAccidentalVisible = (self, index) ->

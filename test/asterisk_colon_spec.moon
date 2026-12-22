@@ -12,6 +12,10 @@
 -- livre le montre aussi). Le correctif comprime très légèrement les espaces
 -- entre mots de la ligne, chacun jusqu'à la moitié de sa largeur au plus et
 -- jamais sous l'espace inter-verbal du moteur (réserve d'unisson comprise).
+-- Depuis les planchers de compression (minLyricWordSpacing,
+-- minimumDividerSpace), ce cas ne se résout plus en comprimant les mots :
+-- quand l'astérisque ne peut pas être logé sans écraser la parole précédente,
+-- le mot précédent ouvre le système suivant (ChantScore.layoutChantLines).
 
 E = require "exsurge.init"
 D = require "exsurge.drawing"

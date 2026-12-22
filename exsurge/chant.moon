@@ -737,6 +737,18 @@ ChantScore = oop.extend nil, {
         line.plannedEnd = lineBreaker\plannedEnd(#self.lines, currIndex) if lineBreaker
         line\buildFromChantNotationIndex ctxt, currIndex, width
         line\performLayout ctxt
+        -- Astérisque impossible à loger sans écraser deux mots : le mot
+        -- précédent ouvre le système suivant (une barre ne commence jamais un
+        -- système) plutôt que de graver une ligne sous les minima.
+        attempts = 0
+        while line.reflowBefore and line.reflowBefore > startIndex + 1 and attempts < 4
+          attempts += 1
+          target = line.reflowBefore
+          restoreLineStart ctxt, lineStart
+          line = need("exsurge.chantline").ChantLine.new self
+          line.plannedEnd = target - 1
+          line\buildFromChantNotationIndex ctxt, startIndex, width
+          line\performLayout ctxt
         self\recordLineLayout ctxt, line, startIndex, clef, extent if settings
       currIndex = line.notationsStartIndex + line.numNotationsOnLine
       line.elementIndex = #self.lines

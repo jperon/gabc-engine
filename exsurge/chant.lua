@@ -1045,6 +1045,16 @@ local ChantScore = oop.extend(nil, {
         end
         line:buildFromChantNotationIndex(ctxt, currIndex, width)
         line:performLayout(ctxt)
+        local attempts = 0
+        while line.reflowBefore and line.reflowBefore > startIndex + 1 and attempts < 4 do
+          attempts = attempts + 1
+          local target = line.reflowBefore
+          restoreLineStart(ctxt, lineStart)
+          line = need("exsurge.chantline").ChantLine.new(self)
+          line.plannedEnd = target - 1
+          line:buildFromChantNotationIndex(ctxt, startIndex, width)
+          line:performLayout(ctxt)
+        end
         if settings then
           self:recordLineLayout(ctxt, line, startIndex, clef, extent)
         end
