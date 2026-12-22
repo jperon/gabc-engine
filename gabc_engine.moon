@@ -13,7 +13,6 @@ Gabc_ortho = require "gabc_ortho"
 Exsurge = nil
 Mupdf = nil
 DrawContext = nil
-Gabc_font = nil
 
 load_mupdf = ->
   unless Mupdf

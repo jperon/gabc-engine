@@ -574,10 +574,6 @@ copy = (t) ->
     out[k] = v
   out
 
--- Ordered object: an array of {key, value} pairs, preserving insertion order
--- where the JavaScript code iterates object keys.
-order_entries = (t) -> t
-
 return {
   :numstr, :exact_decimal, :tofixed, :jsmod, :jsround, :jstrunc, :parseint, :parsefloat, :jssign, :jshypot, :jscbrt
   :jsmin, :jsmax, :truthy, :jsor

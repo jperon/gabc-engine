@@ -822,10 +822,6 @@ copy = function(t)
   end
   return out
 end
-local order_entries
-order_entries = function(t)
-  return t
-end
 return {
   numstr = numstr,
   exact_decimal = exact_decimal,

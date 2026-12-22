@@ -208,17 +208,6 @@ is_vowel = function(c)
   end
   return false
 end
-local contains_vowel
-contains_vowel = function(s)
-  local _list_0 = chars_of(s)
-  for _index_0 = 1, #_list_0 do
-    local c = _list_0[_index_0]
-    if is_vowel(c) then
-      return true
-    end
-  end
-  return false
-end
 latin.is_vowel = is_vowel
 local is_letter
 is_letter = function(c)

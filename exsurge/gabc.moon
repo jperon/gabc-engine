@@ -247,8 +247,6 @@ punctuationRegex = R.compile [==[^[!-/:-@[-`{-~\u00a1-\u00bf\u2010-\u205e]]==], 
 styleTagRegex = R.compile [==[<v>[\s\S]*?<\/v>|<sp>[^<]*?<\/sp>|<(\/)?(i|b|tt|sc|ul|c)>]==], "g"
 closingStyleTagsRegex = R.compile [==[<\/(?:i|b|tt|sc|ul|c)>]==], "g"
 wordEndRegex = R.compile [==[(<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|<sp>[^<]*?<\/sp>)|\)((?:<\/(?:eu|nlba|i|b|tt|sc|ul|c)>)*)\s(?=[^\)]*(?:\(|$))]==], "g"
-splitContextRegex = R.compile [==[[\s()<>%$\uFEFF]]==], ""
-splitAfterRegex = R.compile [==[[)<>%$]]==], ""
 carriedStyles = { "i", "b", "tt", "sc", "ul", "c" }
 romanModeNumbers = { "i", "ii", "iii", "iv", "v", "vi", "vii", "viii" }
 
@@ -489,9 +487,6 @@ replaceLyricTies = (ctxt, text) ->
     inner = R.replace (R.compile [==[(<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|\[[^\]]*\])|~]==], "g"), main, (im) ->
       if im[1] then R.replace((R.compile [==[~]==], "g"), im[1], " ") else lyricTie
     pre .. inner .. post
-
--- Gabc.ts:546
-headerLinesFor = headerLines
 
 -- Gabc.ts:1591
 readSource = (gabcSource) ->

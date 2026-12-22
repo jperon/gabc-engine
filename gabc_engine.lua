@@ -3,7 +3,6 @@ local Gabc_ortho = require("gabc_ortho")
 local Exsurge = nil
 local Mupdf = nil
 local DrawContext = nil
-local Gabc_font = nil
 local load_mupdf
 load_mupdf = function()
   if not (Mupdf) then

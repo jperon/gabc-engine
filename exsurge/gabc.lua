@@ -386,8 +386,6 @@ punctuationRegex = R.compile([==[^[!-/:-@[-`{-~\u00a1-\u00bf\u2010-\u205e]]==], 
 local styleTagRegex = R.compile([==[<v>[\s\S]*?<\/v>|<sp>[^<]*?<\/sp>|<(\/)?(i|b|tt|sc|ul|c)>]==], "g")
 local closingStyleTagsRegex = R.compile([==[<\/(?:i|b|tt|sc|ul|c)>]==], "g")
 local wordEndRegex = R.compile([==[(<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|<sp>[^<]*?<\/sp>)|\)((?:<\/(?:eu|nlba|i|b|tt|sc|ul|c)>)*)\s(?=[^\)]*(?:\(|$))]==], "g")
-local splitContextRegex = R.compile([==[[\s()<>%$\uFEFF]]==], "")
-local splitAfterRegex = R.compile([==[[)<>%$]]==], "")
 local carriedStyles = {
   "i",
   "b",
@@ -777,7 +775,6 @@ replaceLyricTies = function(ctxt, text)
     return pre .. inner .. post
   end)
 end
-local headerLinesFor = headerLines
 readSource = function(gabcSource)
   local headerLength = GabcHeader.getLength(gabcSource)
   return {

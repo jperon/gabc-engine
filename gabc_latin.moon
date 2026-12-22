@@ -150,11 +150,6 @@ is_vowel = (c) ->
         return true if c == v
     false
 
-contains_vowel = (s) ->
-    for c in *chars_of s
-        return true if is_vowel c
-    false
-
 latin.is_vowel = is_vowel
 
 is_letter = (c) ->
