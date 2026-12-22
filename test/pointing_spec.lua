@@ -1,4 +1,10 @@
--- Comparaison exacte du texte pointé à jgabc (Psalm Tone Tool, commit ae42fa8).
+-- Comparaison du texte pointé à jgabc (Psalm Tone Tool, commit ae42fa8).
+-- Elle est exacte, sauf pour les trois vecteurs du ton 6 (`6-ps109`,
+-- `6-ps4`, `6-ps25`) : jgabc y pointe la médiante à 2 accents, alors que le
+-- moteur retient volontairement celle à 1 accent + 1 préparation (Vaticana
+-- VI, GregoBase 18360 ; `gabc_tones.moon` med_cad, variante à 2 accents
+-- conservée dans `mediant_alt`) ; leur `med` et leurs rôles sont ajustés en
+-- conséquence.
 --
 -- Les 34 vecteurs de `fixtures/pointing_vectors.lua` ont été relevés en
 -- exécutant `psalmtone.js` sous Node (vm + hypher + patterns/la-hypher.js),

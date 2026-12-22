@@ -114,21 +114,27 @@ return {
    term={accents=2, prep=0, after=0},
    html="Magnificátus est Rex pa<b>cí</b>ficus * super omnes reges universa<b>e</b> ter<b>ra</b>e.",
    segments={{text="Ma", role=nil}, {text="gni", role=nil}, {text="fi", role=nil}, {text="cá", role=nil}, {text="tus ", role=nil}, {text="est ", role=nil}, {text="Rex ", role=nil}, {text="pa", role=nil}, {text="cí", role="accent"}, {text="fi", role=nil}, {text="cus * ", role=nil}, {text="su", role=nil}, {text="per ", role=nil}, {text="om", role=nil}, {text="nes ", role=nil}, {text="re", role=nil}, {text="ges ", role=nil}, {text="u", role=nil}, {text="ni", role=nil}, {text="ver", role=nil}, {text="sa", role=nil}, {text="e ", role="accent"}, {text="ter", role=nil}, {text="ra", role="accent"}, {text="e.", role=nil}}},
+  -- Ton 6 : jgabc pointe la médiante à 2 accents, mais le moteur retient
+  -- celle à 1 accent + 1 préparation (Vaticana VI, GregoBase 18360 ;
+  -- gabc_tones.moon med_cad, variante à 2 accents conservée dans
+  -- mediant_alt). Pour ces trois vecteurs, le premier accent de la médiante
+  -- n'est donc plus marqué et la syllabe qui précède le dernier accent
+  -- devient préparation.
   {id="6-ps109", tone="6f", text="Dixit Dóminus Dómino meo * Sede a dextris meis:",
-   med={accents=2, prep=0, after=0},
+   med={accents=1, prep=1, after=0},
    term={accents=1, prep=2, after=0},
-   html="Dixit Dóminus <b>Dó</b>mino <b>me</b>o * Sede a <i>dex</i><i>tris</i> <b>me</b>is:",
-   segments={{text="Di", role=nil}, {text="xit ", role=nil}, {text="Dó", role=nil}, {text="mi", role=nil}, {text="nus ", role=nil}, {text="Dó", role="accent"}, {text="mi", role=nil}, {text="no ", role=nil}, {text="me", role="accent"}, {text="o * ", role=nil}, {text="Se", role=nil}, {text="de ", role=nil}, {text="a ", role=nil}, {text="dex", role="prep"}, {text="tris ", role="prep"}, {text="me", role="accent"}, {text="is:", role=nil}}},
+   html="Dixit Dóminus Dómi<i>no</i> <b>me</b>o * Sede a <i>dex</i><i>tris</i> <b>me</b>is:",
+   segments={{text="Di", role=nil}, {text="xit ", role=nil}, {text="Dó", role=nil}, {text="mi", role=nil}, {text="nus ", role=nil}, {text="Dó", role=nil}, {text="mi", role=nil}, {text="no ", role="prep"}, {text="me", role="accent"}, {text="o * ", role=nil}, {text="Se", role=nil}, {text="de ", role=nil}, {text="a ", role=nil}, {text="dex", role="prep"}, {text="tris ", role="prep"}, {text="me", role="accent"}, {text="is:", role=nil}}},
   {id="6-ps4", tone="6f", text="Irascímini, et nolíte peccáre * quę dícitis in córdibus vestris, in cubílibus vestris compungímini.",
-   med={accents=2, prep=0, after=0},
+   med={accents=1, prep=1, after=0},
    term={accents=1, prep=2, after=0},
-   html="Irascímini, et no<b>lí</b>te pec<b>cá</b>re * quę dícitis in córdibus vestris, in cubílibus vestris <i>com</i><i>pun</i><b>gí</b>mini.",
-   segments={{text="I", role=nil}, {text="ra", role=nil}, {text="scí", role=nil}, {text="mi", role=nil}, {text="ni, ", role=nil}, {text="et ", role=nil}, {text="no", role=nil}, {text="lí", role="accent"}, {text="te ", role=nil}, {text="pec", role=nil}, {text="cá", role="accent"}, {text="re * ", role=nil}, {text="quę ", role=nil}, {text="dí", role=nil}, {text="ci", role=nil}, {text="tis ", role=nil}, {text="in ", role=nil}, {text="cór", role=nil}, {text="di", role=nil}, {text="bus ", role=nil}, {text="ves", role=nil}, {text="tris, ", role=nil}, {text="in ", role=nil}, {text="cu", role=nil}, {text="bí", role=nil}, {text="li", role=nil}, {text="bus ", role=nil}, {text="ves", role=nil}, {text="tris ", role=nil}, {text="com", role="prep"}, {text="pun", role="prep"}, {text="gí", role="accent"}, {text="mi", role=nil}, {text="ni.", role=nil}}},
+   html="Irascímini, et nolíte <i>pec</i><b>cá</b>re * quę dícitis in córdibus vestris, in cubílibus vestris <i>com</i><i>pun</i><b>gí</b>mini.",
+   segments={{text="I", role=nil}, {text="ra", role=nil}, {text="scí", role=nil}, {text="mi", role=nil}, {text="ni, ", role=nil}, {text="et ", role=nil}, {text="no", role=nil}, {text="lí", role=nil}, {text="te ", role=nil}, {text="pec", role="prep"}, {text="cá", role="accent"}, {text="re * ", role=nil}, {text="quę ", role=nil}, {text="dí", role=nil}, {text="ci", role=nil}, {text="tis ", role=nil}, {text="in ", role=nil}, {text="cór", role=nil}, {text="di", role=nil}, {text="bus ", role=nil}, {text="ves", role=nil}, {text="tris, ", role=nil}, {text="in ", role=nil}, {text="cu", role=nil}, {text="bí", role=nil}, {text="li", role=nil}, {text="bus ", role=nil}, {text="ves", role=nil}, {text="tris ", role=nil}, {text="com", role="prep"}, {text="pun", role="prep"}, {text="gí", role="accent"}, {text="mi", role=nil}, {text="ni.", role=nil}}},
   {id="6-ps25", tone="6f", text="Dómine, dilexi decórem domus tuae * et locum habitatiónis glóriae tuae.",
-   med={accents=2, prep=0, after=0},
+   med={accents=1, prep=1, after=0},
    term={accents=1, prep=2, after=0},
-   html="Dómine, dilexi decórem <b>do</b>mus tu<b>a</b>e * et locum habitatiónis glória<i>e</i> <i>tu</i><b>a</b>e.",
-   segments={{text="Dó", role=nil}, {text="mi", role=nil}, {text="ne, ", role=nil}, {text="di", role=nil}, {text="le", role=nil}, {text="xi ", role=nil}, {text="de", role=nil}, {text="có", role=nil}, {text="rem ", role=nil}, {text="do", role="accent"}, {text="mus ", role=nil}, {text="tu", role=nil}, {text="a", role="accent"}, {text="e * ", role=nil}, {text="et ", role=nil}, {text="lo", role=nil}, {text="cum ", role=nil}, {text="ha", role=nil}, {text="bi", role=nil}, {text="ta", role=nil}, {text="ti", role=nil}, {text="ó", role=nil}, {text="nis ", role=nil}, {text="gló", role=nil}, {text="ri", role=nil}, {text="a", role=nil}, {text="e ", role="prep"}, {text="tu", role="prep"}, {text="a", role="accent"}, {text="e.", role=nil}}},
+   html="Dómine, dilexi decórem domus <i>tu</i><b>a</b>e * et locum habitatiónis glória<i>e</i> <i>tu</i><b>a</b>e.",
+   segments={{text="Dó", role=nil}, {text="mi", role=nil}, {text="ne, ", role=nil}, {text="di", role=nil}, {text="le", role=nil}, {text="xi ", role=nil}, {text="de", role=nil}, {text="có", role=nil}, {text="rem ", role=nil}, {text="do", role=nil}, {text="mus ", role=nil}, {text="tu", role="prep"}, {text="a", role="accent"}, {text="e * ", role=nil}, {text="et ", role=nil}, {text="lo", role=nil}, {text="cum ", role=nil}, {text="ha", role=nil}, {text="bi", role=nil}, {text="ta", role=nil}, {text="ti", role=nil}, {text="ó", role=nil}, {text="nis ", role=nil}, {text="gló", role=nil}, {text="ri", role=nil}, {text="a", role=nil}, {text="e ", role="prep"}, {text="tu", role="prep"}, {text="a", role="accent"}, {text="e.", role=nil}}},
   {id="7-ps25", tone="7a", text="Dómine, dilexi decórem domus tuae * et locum habitatiónis glóriae tuae.",
    med={accents=2, prep=0, after=0},
    term={accents=2, prep=0, after=0},
