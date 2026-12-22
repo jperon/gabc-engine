@@ -115,6 +115,13 @@ verseSignSpan = (ctxt, lyric) ->
         return span if prop[1] == "font-family" and prop[2] == pair[2]
   nil
 
+-- La première parole de `notation` commence-t-elle par un signe de verset
+-- (℣./℟.) ? Le signe se colle à la barre qui le précède (GR 1961) : une
+-- coupure de ligne entre les deux n'est jamais préférée.
+hasVerseSign = (ctxt, notation) ->
+  return false unless notation and notation\hasLyrics!
+  verseSignSpan(ctxt, notation.lyrics[1]) != nil
+
 -- ChantLine.ts:78
 isClefLineBreak = (notations, index) ->
   js.truthy(notations[index + 1].isClef) and not notations[index + 1]\hasLyrics! and
@@ -1218,7 +1225,7 @@ ChantLine = oop.extend ChantLayoutElement, {
         if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and
             i < lastNotationIndex and nextNotation and
             not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and
-            not nextNotation.isDivider and
+            not nextNotation.isDivider and not hasVerseSign(ctxt, nextNotation) and
             (nextNotation.isNeume or nextNotation.isAccidental or
               (isClass(nextNotation, TextOnly) and nextNotation\hasLyrics!))
           -- Même fin de ligne qu'une coupure ordinaire : self.justify garde sa
@@ -3081,4 +3088,5 @@ return {
   :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore
   :copyBeginningLyrics, :resetNotation, :hasBackspace, :shrinkConnector, :sumCondensable
   :breakableSpaceRegex, :isUnbreakableBefore, :noteCounts, :splitCandidates
+  :hasVerseSign
 }

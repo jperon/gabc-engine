@@ -21,7 +21,7 @@ CL = require "exsurge.chantline"
 { :ChantLine, :allowsCustosBefore, :copyBeginningLyrics, :goesBelowLyrics
   :isClefLineBreak, :isHiddenAccidental, :isTextOnlyBeforeDivider, :resetNotation
   :startsTextOnlyLine, :startsWordWithLyrics, :breakableSpaceRegex
-  :isUnbreakableBefore, :noteCounts, :splitCandidates } = CL
+  :isUnbreakableBefore, :noteCounts, :splitCandidates, :hasVerseSign } = CL
 { :LyricArray } = D
 
 isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
@@ -684,7 +684,12 @@ LineBreaker.getPenalty = (self, index, translationStart) ->
       (prev.keepWithNext and not prev.allowLineBreakBeforeNext)
     return infinitePenalty
   return penalties.clefChange if next.isClef
-  return barBreakPenalty(self.ctxt, prev) if prev.isDivider
+  if prev.isDivider
+    -- Un signe de verset suit la barre : pas de préférence de coupure entre
+    -- eux (le ℣ se colle à la barre, GR 1961), la coupure reste possible
+    -- mais au prix ordinaire d'une fin d'élément.
+    return penalties.endOfElement if hasVerseSign self.ctxt, next
+    return barBreakPenalty self.ctxt, prev
   if next.firstOfParentheses
     return if self\startsWord index then penalties.endOfWord else penalties.endOfSyllable
   lastNote = prev.notes and prev.notes[#prev.notes]

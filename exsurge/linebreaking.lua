@@ -14,8 +14,8 @@ local S = require("exsurge.signs")
 local Custos
 Custos = S.Custos
 local CL = require("exsurge.chantline")
-local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates
-ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore, CL.noteCounts, CL.splitCandidates
+local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates, hasVerseSign
+ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates, hasVerseSign = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore, CL.noteCounts, CL.splitCandidates, CL.hasVerseSign
 local LyricArray
 LyricArray = D.LyricArray
 local isClass
@@ -965,6 +965,9 @@ LineBreaker.getPenalty = function(self, index, translationStart)
     return penalties.clefChange
   end
   if prev.isDivider then
+    if hasVerseSign(self.ctxt, next) then
+      return penalties.endOfElement
+    end
     return barBreakPenalty(self.ctxt, prev)
   end
   if next.firstOfParentheses then

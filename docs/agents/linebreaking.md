@@ -36,7 +36,11 @@ est traitée comme `0`. Les poids sont définis une seule fois dans
 La pénalité `afterBar` vaut `-200 × (1 + préférence × (poids − 1))`. À `1`,
 une virgula garde `-200`, une minor vaut `-400`, une maior `-600` et une
 finalis `-800` : les grandes barres attirent la coupure, les petites la
-laissent au mot suivant.
+laissent au mot suivant. Exception : quand la notation qui suit la barre
+commence par un signe de verset (℣./℟., `hasVerseSign`), la pénalité retombe
+au prix ordinaire d'une fin d'élément (`endOfElement`) : le signe se colle à
+la barre (GR 1961, Alleluia : le verset suit la double barre du jubilus sur le
+même système).
 
 ### Découpeur glouton
 
@@ -47,7 +51,9 @@ portée. À `1` : minor 10 %, maior 20 %, finalis 30 % ; virgula, minimis et
 minima ne coupent jamais (poids < 2). À `0`, le seuil est nul : comportement
 historique exact. La coupure n'a pas lieu après la toute dernière notation,
 ni avant un custos, un saut de ligne ou une autre barre, ni si la ligne
-suivante serait vide. `self.justify` garde la règle d'une coupure ordinaire
+suivante serait vide, ni quand la notation qui suit la barre commence par un
+signe de verset (℣./℟., `hasVerseSign`) : le signe reste sur le même système
+que la barre (GR 1961). `self.justify` garde la règle d'une coupure ordinaire
 (la ligne n'est pas la dernière) : rien n'est étiré au-delà.
 
 ## Justification entre syllabes

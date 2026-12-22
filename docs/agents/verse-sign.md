@@ -8,6 +8,18 @@ voyelle de la syllabe le rejette à gauche de la note, et après une barre ou
 une clé suivie d'un note espacée par la justification il laisse un blanc
 important entre la barre et le signe.
 
+## Jamais de coupure de ligne entre la barre et le signe
+
+`hasVerseSign` (`exsurge/chantline.moon`) reconnaît le signe en tête de la
+première parole d'une notation. Les deux découpeurs l'utilisent pour ne pas
+préférer une coupure après la barre qui le précède : en glouton, la préférence
+de barre (`barBreakPreference`, seuil proportionnel au poids) est ignorée ; en
+optimal, la pénalité de barre retombe au prix ordinaire d'une fin d'élément.
+Le signe peut donc suivre la barre sur le même système (GR 1961 : le ℣ de
+l'Alleluia suit la double barre du jubilus), et la coupure suivante tombe à la
+barre pleine d'après. Sans cela, une double barre en fin de système captait
+toute la préférence et le verset ouvrait le système suivant.
+
 ## Recul
 
 `ChantLine.retreatVerseSigns` (`exsurge/chantline.moon`, appelée après

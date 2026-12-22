@@ -132,6 +132,13 @@ verseSignSpan = function(ctxt, lyric)
   end
   return nil
 end
+local hasVerseSign
+hasVerseSign = function(ctxt, notation)
+  if not (notation and notation:hasLyrics()) then
+    return false
+  end
+  return verseSignSpan(ctxt, notation.lyrics[1]) ~= nil
+end
 local isClefLineBreak
 isClefLineBreak = function(notations, index)
   return js.truthy(notations[index + 1].isClef) and not notations[index + 1]:hasLyrics() and index + 1 < #notations - 1 and isClass(notations[index + 2], ChantLineBreak) and not notations[index + 2]:hasLyrics()
@@ -1675,7 +1682,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
           local threshold = preference * barBreakGreedyFactor * (weight - 1) * (self.staffRight - self.staffLeft)
           local nextNotation = notations[i + 2]
           local remaining = self:getWhitespaceOnRight(ctxt)
-          if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and i < lastNotationIndex and nextNotation and not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and not nextNotation.isDivider and (nextNotation.isNeume or nextNotation.isAccidental or (isClass(nextNotation, TextOnly) and nextNotation:hasLyrics())) then
+          if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and i < lastNotationIndex and nextNotation and not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and not nextNotation.isDivider and not hasVerseSign(ctxt, nextNotation) and (nextNotation.isNeume or nextNotation.isAccidental or (isClass(nextNotation, TextOnly) and nextNotation:hasLyrics())) then
             self:findNeumesToJustify(prevLyrics)
             break
           end
@@ -4362,5 +4369,6 @@ return {
   breakableSpaceRegex = breakableSpaceRegex,
   isUnbreakableBefore = isUnbreakableBefore,
   noteCounts = noteCounts,
-  splitCandidates = splitCandidates
+  splitCandidates = splitCandidates,
+  hasVerseSign = hasVerseSign
 }
