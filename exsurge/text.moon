@@ -423,57 +423,6 @@ VowelRulesLanguage = oop.extend Language, {
     { found: false, startIndex: -1, length: -1 }
 }
 
--- Text.ts:751
-VowelRulesLanguage.fromVowelFile = (text) ->
-  rules = {}
-  aliases = {}
-  current = nil
-  reComment = R.compile [[#[^\n\r]*]], "g"
-  statements = R.split (R.compile [[;]], ""), (R.replace reComment, text, "")
-  reStatement = R.compile [[^\s*(\w+)([\s\S]*)$]], ""
-  reName = R.compile "\\[([^\\]]+)\\]", "g"
-  reSplit = R.compile [[[\s,]+]], ""
-  for statement in *statements
-    match = R.exec_at reStatement, statement, 0
-    continue unless match
-    keyword = match[1]
-    rest = match[2]
-    names = {}
-    for m in *R.exec_all(reName, rest)
-      names[#names + 1] = m[1]
-    strings = {}
-    for part in *R.split(reSplit, rest)
-      strings[#strings + 1] = part if part != ""
-    if keyword == "language" and #names > 0
-      current = rules[names[1]]
-      unless current
-        current = { vowels: "", prefixes: {}, suffixes: {}, secondary: {} }
-        rules[names[1]] = current
-    elseif keyword == "alias" and #names == 2
-      aliases[names[1]] = names[2]
-    elseif current and keyword == "vowel"
-      for s in *strings
-        current.vowels = current.vowels .. s
-    elseif current and (keyword == "prefix" or keyword == "suffix")
-      target = if keyword == "prefix" then current.prefixes else current.suffixes
-      for s in *strings
-        target[#target + 1] = s
-    elseif current and keyword == "secondary"
-      for s in *strings
-        current.secondary[#current.secondary + 1] = s
-  languages = {}
-  for name, rule in pairs rules
-    languages[name] = VowelRulesLanguage.new name, rule
-  for alias, target in pairs aliases
-    name = target
-    i = 0
-    while i < 10 and not languages[name] and aliases[name]
-      name = aliases[name]
-      i += 1
-    if languages[name] and not languages[alias]
-      languages[alias] = languages[name]
-  languages
-
 -- Text.ts:877
 ChurchSlavonic = oop.extend VowelRulesLanguage, {
   init: (self) ->

@@ -3067,29 +3067,6 @@ ChantLine.repeatVerseNumbers = (self, ctxt, index) ->
 ChantLine.lyricRow = (self, index) ->
   if index < #self.lyricRows then self.lyricRows[index + 1] else self.numLyricLines
 
--- ChantLine.ts:3136
-ChantLine.bisectNotationAtX = (self, x, useMidpoint) ->
-  useMidpoint = true if useMidpoint == nil
-  minIndex = -1
-  maxIndex = math.min self.numNotationsOnLine, math.huge
-  curIndex = minIndex + half(maxIndex - minIndex)
-  startIndex = self.notationsStartIndex
-  length = math.max 0, math.min(self.numNotationsOnLine, #self.score.notations - startIndex)
-  notationAt = (index) ->
-    if index >= 0 and index < length then self.score.notations[startIndex + index + 1] else nil
-  while minIndex < curIndex
-    notation = notationAt curIndex
-    notationX = notation.bounds.x
-    if notationX > x then maxIndex = curIndex else minIndex = curIndex
-    curIndex = minIndex + half(maxIndex - minIndex)
-  notation = notationAt curIndex
-  if useMidpoint and notation and notation.bounds.width == 0 and curIndex + 1 < length
-    nextNotation = notationAt curIndex + 1
-    closenessToLeft = x - notation.bounds.x
-    closenessToRight = nextNotation.bounds.x - x
-    curIndex += 1 if nextNotation.bounds.width == 0 and closenessToRight < closenessToLeft
-  notationAt curIndex
-
 return {
   :ChantLine, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
   :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore

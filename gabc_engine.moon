@@ -667,11 +667,13 @@ M.set_sizes = (note, text, nabc) ->
 -- Couleur des lignes de portée (et des lignes supplémentaires) ; nil garde
 -- le noir du contexte exsurge. Les neumes et les clés restent noirs ; les
 -- accents rouges (rubriques, astérisques, annotation) suivent cette couleur.
+-- Appelé par le greffon KOReader.
 M.set_staff_line_color = (color) ->
   M.staff_line_color = color
 
 -- Orthographe des livres de 1962 à l'affichage (activée par défaut) : le
 -- texte des syllabes est converti, jamais le GABC sur disque ni la base.
+-- Appelé par le greffon KOReader.
 M.set_orthography_1962 = (enabled) ->
   M.orthography_1962 = enabled != false
 

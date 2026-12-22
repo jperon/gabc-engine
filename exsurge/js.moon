@@ -431,42 +431,9 @@ trim16 = (s) ->
     out[#out + 1] = u[i]
   from_u16 out
 
-trimstart16 = (s) ->
-  u = to_u16 s
-  a = 1
-  while a <= #u and is_space_cp u[a]
-    a += 1
-  out = {}
-  for i = a, #u
-    out[#out + 1] = u[i]
-  from_u16 out
-
-trimend16 = (s) ->
-  u = to_u16 s
-  b = #u
-  while b >= 1 and is_space_cp u[b]
-    b -= 1
-  out = {}
-  for i = 1, b
-    out[#out + 1] = u[i]
-  from_u16 out
-
 -- ASCII case conversion (the port only lower/upper-cases ASCII data).
 lower = (s) -> s\gsub "[A-Z]", (c) -> c\lower!
 upper = (s) -> s\gsub "[a-z]", (c) -> c\upper!
-
-repeat16 = (s, n) -> string.rep s, n
-
-padstart16 = (s, target, pad) ->
-  pad = " " if pad == nil
-  l = length16 s
-  return s if l >= target
-  p = if #pad > 0 then pad else " "
-  out = ""
-  while length16(out) < target - l
-    out = out .. p
-  out = slice16 out, 0, target - l
-  out .. s
 
 -- Literal (non-regex) helpers, with JavaScript index semantics on UTF-16.
 includes16 = (s, needle, pos0) -> indexof16(s, needle, pos0) >= 0
@@ -583,7 +550,7 @@ return {
   :numstr, :exact_decimal, :tofixed, :jsmod, :jsround, :jstrunc, :parseint, :parsefloat, :jssign, :jshypot, :jscbrt
   :jsmin, :jsmax, :truthy, :jsor
   :to_u16, :from_u16, :length16, :substring16, :slice16, :charat16, :char_code_at16
-  :indexof16, :lastindexof16, :is_space_cp, :trim16, :trimstart16, :trimend16
-  :lower, :upper, :repeat16, :padstart16, :includes16, :startswith16, :endswith16
+  :indexof16, :lastindexof16, :is_space_cp, :trim16
+  :lower, :upper, :includes16, :startswith16, :endswith16
   :split16, :replace_literal, :isa, :copy, :jsstring, :is_callable, :chars, :arr_includes, :arr_indexof
 }

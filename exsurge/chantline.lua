@@ -4322,44 +4322,6 @@ ChantLine.lyricRow = function(self, index)
     return self.numLyricLines
   end
 end
-ChantLine.bisectNotationAtX = function(self, x, useMidpoint)
-  if useMidpoint == nil then
-    useMidpoint = true
-  end
-  local minIndex = -1
-  local maxIndex = math.min(self.numNotationsOnLine, math.huge)
-  local curIndex = minIndex + half(maxIndex - minIndex)
-  local startIndex = self.notationsStartIndex
-  local length = math.max(0, math.min(self.numNotationsOnLine, #self.score.notations - startIndex))
-  local notationAt
-  notationAt = function(index)
-    if index >= 0 and index < length then
-      return self.score.notations[startIndex + index + 1]
-    else
-      return nil
-    end
-  end
-  while minIndex < curIndex do
-    local notation = notationAt(curIndex)
-    local notationX = notation.bounds.x
-    if notationX > x then
-      maxIndex = curIndex
-    else
-      minIndex = curIndex
-    end
-    curIndex = minIndex + half(maxIndex - minIndex)
-  end
-  local notation = notationAt(curIndex)
-  if useMidpoint and notation and notation.bounds.width == 0 and curIndex + 1 < length then
-    local nextNotation = notationAt(curIndex + 1)
-    local closenessToLeft = x - notation.bounds.x
-    local closenessToRight = nextNotation.bounds.x - x
-    if nextNotation.bounds.width == 0 and closenessToRight < closenessToLeft then
-      curIndex = curIndex + 1
-    end
-  end
-  return notationAt(curIndex)
-end
 return {
   ChantLine = ChantLine,
   isHiddenAccidental = isHiddenAccidental,

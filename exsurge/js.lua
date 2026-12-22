@@ -582,32 +582,6 @@ trim16 = function(s)
   end
   return from_u16(out)
 end
-local trimstart16
-trimstart16 = function(s)
-  local u = to_u16(s)
-  local a = 1
-  while a <= #u and is_space_cp(u[a]) do
-    a = a + 1
-  end
-  local out = { }
-  for i = a, #u do
-    out[#out + 1] = u[i]
-  end
-  return from_u16(out)
-end
-local trimend16
-trimend16 = function(s)
-  local u = to_u16(s)
-  local b = #u
-  while b >= 1 and is_space_cp(u[b]) do
-    b = b - 1
-  end
-  local out = { }
-  for i = 1, b do
-    out[#out + 1] = u[i]
-  end
-  return from_u16(out)
-end
 local lower
 lower = function(s)
   return s:gsub("[A-Z]", function(c)
@@ -619,32 +593,6 @@ upper = function(s)
   return s:gsub("[a-z]", function(c)
     return c:upper()
   end)
-end
-local repeat16
-repeat16 = function(s, n)
-  return string.rep(s, n)
-end
-local padstart16
-padstart16 = function(s, target, pad)
-  if pad == nil then
-    pad = " "
-  end
-  local l = length16(s)
-  if l >= target then
-    return s
-  end
-  local p
-  if #pad > 0 then
-    p = pad
-  else
-    p = " "
-  end
-  local out = ""
-  while length16(out) < target - l do
-    out = out .. p
-  end
-  out = slice16(out, 0, target - l)
-  return out .. s
 end
 local includes16
 includes16 = function(s, needle, pos0)
@@ -853,12 +801,8 @@ return {
   lastindexof16 = lastindexof16,
   is_space_cp = is_space_cp,
   trim16 = trim16,
-  trimstart16 = trimstart16,
-  trimend16 = trimend16,
   lower = lower,
   upper = upper,
-  repeat16 = repeat16,
-  padstart16 = padstart16,
   includes16 = includes16,
   startswith16 = startswith16,
   endswith16 = endswith16,
