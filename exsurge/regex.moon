@@ -358,10 +358,22 @@ M = {}
 M.new = (re, units) ->
   { re: re, u: units, n: #units }
 
+-- Table vide partagée, rendue par copy_caps quand rien n'est capturé. Elle
+-- n'est jamais modifiée : seul `group` écrit une capture, via set_cap.
+EMPTY_CAPS = {}
+
 M.copy_caps = (caps) ->
+  return EMPTY_CAPS if next(caps) == nil
   out = {}
   for k, v in pairs caps
     out[k] = v
+  out
+
+-- Copie en écriture d'une capture : une table vide (la partagée ou non) est
+-- remplacée par une table neuve, jamais modifiée.
+M.set_cap = (caps, n, v) ->
+  out = if next(caps) == nil then {} else M.copy_caps caps
+  out[n] = v
   out
 
 -- JS clears the captures of the groups inside a repetition at each iteration.
@@ -399,9 +411,7 @@ M.match_node = (m, nd, pos, caps, k) ->
     if nd.n == 0
       return M.match_node m, nd.node, pos, caps, k
     return M.match_node m, nd.node, pos, caps, (p2, c2) ->
-      cc = M.copy_caps c2
-      cc[nd.n] = { pos, p2 }
-      k p2, cc
+      k p2, M.set_cap c2, nd.n, { pos, p2 }
   if t == "look"
     saved = nil
     ok = M.match_node m, nd.node, pos, M.copy_caps(caps), (p2, c2) ->

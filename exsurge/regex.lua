@@ -689,11 +689,25 @@ M.new = function(re, units)
     n = #units
   }
 end
+local EMPTY_CAPS = { }
 M.copy_caps = function(caps)
+  if next(caps) == nil then
+    return EMPTY_CAPS
+  end
   local out = { }
   for k, v in pairs(caps) do
     out[k] = v
   end
+  return out
+end
+M.set_cap = function(caps, n, v)
+  local out
+  if next(caps) == nil then
+    out = { }
+  else
+    out = M.copy_caps(caps)
+  end
+  out[n] = v
   return out
 end
 M.clear_groups = function(caps, groups)
@@ -751,12 +765,10 @@ M.match_node = function(m, nd, pos, caps, k)
       return M.match_node(m, nd.node, pos, caps, k)
     end
     return M.match_node(m, nd.node, pos, caps, function(p2, c2)
-      local cc = M.copy_caps(c2)
-      cc[nd.n] = {
+      return k(p2, M.set_cap(c2, nd.n, {
         pos,
         p2
-      }
-      return k(p2, cc)
+      }))
     end)
   end
   if t == "look" then
