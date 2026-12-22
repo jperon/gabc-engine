@@ -1,0 +1,10 @@
+local R = require("exsurge.regex")
+assert(R.replace(R.compile("o"), "foo", "0") == "f0o")
+assert(R.replace(R.compile("o", "g"), "foo", "0") == "f00")
+assert(R.replace(R.compile("o"), "foo", "$$") == "f$o")
+assert(R.replace(R.compile("(o+)"), "foo", "$1$&") == "foooo")
+assert(R.replace(R.compile("(o)"), "foo", "$2") == "f$2o")
+assert(R.replace(R.compile("o", "g"), "foo", "[$`]") == "f[f][fo]")
+assert(R.replace(R.compile("o", "g"), "foo", "<$'>") == "f<o><>")
+local music = "\240\157\132\158"
+return assert(R.replace(R.compile("o"), music .. "o", "[$`]") == music .. "[" .. music .. "]")

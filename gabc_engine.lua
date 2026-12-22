@@ -877,9 +877,7 @@ local M = {
   targetlines_achieved = false,
   targetlines_passes = 0,
   targetlines_series = nil,
-  last_error = nil,
-  font_time = 0,
-  render_time = 0
+  last_error = nil
 }
 M.set_sizes = function(note, text, nabc)
   if note then
@@ -925,9 +923,7 @@ render = function(source, w, render_opts)
   if not (Exsurge) then
     Exsurge = require("exsurge.init")
   end
-  local started = os.clock()
   local font = deps.load_font(render_opts.text_font)
-  M.font_time = os.clock() - started
   local staff_interval = M.base_staff
   local text_size = M.base_text
   if not (staff_interval) then
@@ -935,7 +931,6 @@ render = function(source, w, render_opts)
     staff_interval = deps.scale(staff_interval)
     text_size = deps.scale(text_size)
   end
-  started = os.clock()
   local opts = {
     font = font.dictionary.Regular,
     font_family = font.family,
@@ -1168,7 +1163,6 @@ render = function(source, w, render_opts)
       deps.log.warn("gabc: texte gravé sans la police demandée : " .. tostring(outlined))
     end
   end
-  M.render_time = os.clock() - started
   return svg, lines, nil
 end
 M.render = render

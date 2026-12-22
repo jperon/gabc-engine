@@ -980,7 +980,7 @@ R.expand_replacement = function(m, repl)
           break
         end
         if d == "`" then
-          local u = js.to_u16(m.input)
+          local u = m.input
           local part = { }
           for k = 1, m.index do
             part[#part + 1] = u[k]

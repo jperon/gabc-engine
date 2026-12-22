@@ -565,7 +565,7 @@ R.expand_replacement = (m, repl) ->
         i += 2
         continue
       if d == "`"
-        u = js.to_u16 m.input
+        u = m.input
         part = {}
         for k = 1, m.index
           part[#part + 1] = u[k]

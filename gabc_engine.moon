@@ -641,8 +641,6 @@ M = {
   -- width, height } par compte atteint, triée par nombre de systèmes.
   targetlines_series: nil
   last_error: nil
-  font_time: 0
-  render_time: 0
 }
 
 -- Facteurs transmis à exsurge : 100 % = 1.0.
@@ -688,11 +686,9 @@ render = (source, w, render_opts) ->
   source = Gabc_ortho.apply source if orthography
   source, nabc_added = with_nabc_header source
   Exsurge = require "exsurge.init" unless Exsurge
-  started = os.clock!
   -- La police demandée (office cum cantu) est mesurée ET dessinée par le
   -- même fichier ; sans elle, la police que MuPDF dessine (Times/Nimbus).
   font = deps.load_font render_opts.text_font
-  M.font_time = os.clock! - started
   -- Tailles de référence en dp : KOReader les convertit avec
   -- Device.screen:scaleBySize (facteur lié à la taille de l'écran, ou au DPI
   -- s'il est forcé), pour que 100 % garde une taille physique comparable.
@@ -703,7 +699,6 @@ render = (source, w, render_opts) ->
     staff_interval, text_size = deps.font_sizes!
     staff_interval = deps.scale staff_interval
     text_size = deps.scale text_size
-  started = os.clock!
   opts = {
     font: font.dictionary.Regular
     font_family: font.family
@@ -766,11 +761,11 @@ render = (source, w, render_opts) ->
   else
     render_opts.justify_within_words
   opts.justifyBetweenSyllables = justify if justify != nil
-  -- Rubriques implicites (exsurge) : colorées comme <c> à la gravure, défaut
-  -- true ; false les laisse noires (voir docs/agents/rubrics.md).
   -- Césure intra-syllabe (exsurge) : option opt-in, défaut false ; le neume
   -- reste avec la dernière partie du mot, le préfixe finit la ligne précédente.
   opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables if render_opts.hyphenate_within_syllables != nil
+  -- Rubriques implicites (exsurge) : colorées comme <c> à la gravure, défaut
+  -- true ; false les laisse noires (voir docs/agents/rubrics.md).
   opts.rubric_italics = render_opts.rubric_italics if render_opts.rubric_italics != nil
   opts.rubricAltScale = render_opts.rubric_alt_scale if render_opts.rubric_alt_scale != nil
   -- Paroles seulement : condensation/dilatation horizontale des glyphes
@@ -911,7 +906,6 @@ render = (source, w, render_opts) ->
       svg = outlined
     else
       deps.log.warn "gabc: texte gravé sans la police demandée : " .. tostring outlined
-  M.render_time = os.clock! - started
   svg, lines, nil
 
 M.render = render
