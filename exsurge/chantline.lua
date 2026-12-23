@@ -3457,105 +3457,232 @@ ChantLine.handleEndBrace = function(self, ctxt, note, i)
   end
   ctxt.lastStartBrace = nil
 end
+local addLedgerLine
+addLedgerLine = function(self, ctxt, x1, x2, staffPosition)
+  x2 = math.min(x2, self.staffRight)
+  local last = nil
+  local i = #self.ledgerLines
+  while i >= 1 and not last do
+    if self.ledgerLines[i].staffPosition == staffPosition then
+      last = self.ledgerLines[i]
+    end
+    i = i - 1
+  end
+  if last and x1 <= last.x2 and x2 >= last.x1 then
+    last.x1 = math.min(last.x1, x1)
+    last.x2 = math.max(last.x2, x2)
+    return 
+  end
+  if last and x1 > last.x2 and x1 - last.x2 <= ctxt.staffInterval * ctxt.minLedgerSeparation then
+    local halfWidth = (x1 - last.x2) / 2
+    last.x2 = last.x2 + halfWidth
+    x1 = x1 - halfWidth
+  end
+  self.ledgerLines[#self.ledgerLines + 1] = {
+    x1 = x1,
+    x2 = x2,
+    staffPosition = staffPosition
+  }
+end
+local processElementForLedgerLine
+processElementForLedgerLine = function(self, ctxt, line)
+  local offsetX = line.element.neume.bounds.x
+  local overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
+  local x1
+  if line.x1 == nil then
+    x1 = line.element.bounds.x
+  else
+    x1 = line.x1
+  end
+  local x2
+  if line.x2 == nil then
+    x2 = line.endElem.bounds:right()
+  else
+    x2 = line.x2
+  end
+  return addLedgerLine(self, ctxt, offsetX + x1 - overhang, offsetX + x2 + overhang, line.staffPosition)
+end
+local processSignForLedgerLine
+processSignForLedgerLine = function(self, ctxt, notation)
+  local lines = { }
+  local overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
+  if notation.isAccidental and not notation.hidden then
+    local _list_0 = {
+      false,
+      true
+    }
+    for _index_0 = 1, #_list_0 do
+      local isAbove = _list_0[_index_0]
+      if hasDrawnLedgerLine(notation, isAbove) then
+        lines[#lines + 1] = {
+          x1 = notation.bounds.x - overhang,
+          x2 = notation.bounds:right() + overhang,
+          isAbove = isAbove
+        }
+      end
+    end
+  elseif isClass(notation, Custos) then
+    local custosOverhang = ctxt.staffInterval * ctxt.dimensions.custosledgerlineoverhang
+    local isAbove = notation.staffPosition >= ledgerLinePosition(ctxt, true)
+    if isAbove or notation.staffPosition <= ledgerLinePosition(ctxt, false) then
+      lines[#lines + 1] = {
+        x1 = notation.bounds.x - custosOverhang,
+        x2 = notation.bounds:right() + ((function()
+          if notation == self.custos then
+            return 0
+          else
+            return custosOverhang
+          end
+        end)()),
+        isAbove = isAbove
+      }
+    end
+  elseif notation.isDivider and notation.ledgerLineExtent then
+    local extent = notation.ledgerLineExtent
+    lines[#lines + 1] = {
+      x1 = notation.bounds.x + extent.x1 - overhang,
+      x2 = notation.bounds.x + extent.x2 + overhang,
+      isAbove = true
+    }
+  end
+  for _index_0 = 1, #lines do
+    local line = lines[_index_0]
+    addLedgerLine(self, ctxt, line.x1, line.x2, ledgerLinePosition(ctxt, line.isAbove))
+  end
+end
+local stackNoteEpisemata
+stackNoteEpisemata = function(self, ctxt, neume, note, episemata)
+  if #note.episemata == 0 then
+    episemata = { }
+  end
+  for k = 1, #note.episemata do
+    local episema = note.episemata[k]
+    if episema.layoutBounds then
+      episema.bounds = episema.layoutBounds:clone()
+    end
+    local spaceBetweenEpisemata = 0
+    if #episemata > 0 then
+      spaceBetweenEpisemata = neume.bounds.x + episema.bounds.x - (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds:right())
+    end
+    if #episemata == 0 or episemata[#episemata].positionHint ~= episema.positionHint or episemata[#episemata].terminating == true or episemata[#episemata].alignment == HorizontalEpisemaAlignment.Left or episemata[#episemata].alignment == HorizontalEpisemaAlignment.Center or episema.alignment == HorizontalEpisemaAlignment.Right or episema.alignment == HorizontalEpisemaAlignment.Center or (spaceBetweenEpisemata > ctxt.intraNeumeSpacing * 2 and note.glyphVisualizer.glyphCode ~= GlyphCode.None) then
+      episemata = {
+        episema
+      }
+    else
+      local newY = nil
+      if episema.positionHint == MarkingPositionHint.Below then
+        newY = math.max(episema.bounds.y, episemata[#episemata].bounds.y)
+      else
+        newY = math.min(episema.bounds.y, episemata[#episemata].bounds.y)
+      end
+      if episema.bounds.y ~= newY then
+        episema.bounds.y = newY
+      else
+        for l = 1, #episemata do
+          episemata[l].bounds.y = newY
+        end
+      end
+      local newWidth = neume.bounds.x + episema.bounds.x - (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds.x)
+      if newWidth < 0 then
+        newWidth = newWidth * -1
+        local _update_0 = #episemata
+        episemata[_update_0].bounds.x = episemata[_update_0].bounds.x - newWidth
+      end
+      episemata[#episemata].bounds.width = newWidth
+      episemata[#episemata + 1] = episema
+    end
+  end
+  return episemata
+end
+local closeBraceAtLineEnd
+closeBraceAtLineEnd = function(self, ctxt, startBrace, lastIndex)
+  if not (startBrace ~= nil) then
+    return 
+  end
+  local notations = self.score.notations
+  local iAfterLoop = lastIndex
+  if self.custos then
+    local nextNotation = notations[lastIndex + 1]
+    local nextNote = nextNotation and nextNotation.notes and nextNotation.notes[1]
+    local nextNotationButOne = notations[lastIndex + 2]
+    local nextNoteButOne = nextNotationButOne and nextNotationButOne.notes and nextNotationButOne.notes[1]
+    local braceEnd = (nextNote and nextNote.braceEnd) or (nextNotation and nextNotation.isAccidental and nextNoteButOne and nextNoteButOne.braceEnd)
+    if braceEnd then
+      self.custos.braceEnd = braceEnd
+      return self:handleEndBrace(ctxt, self.custos, iAfterLoop)
+    else
+      self.braceStart = startBrace
+      self.custos.braceEnd = BracePoint.new(self.custos, startBrace.isAbove, startBrace.shape, BraceAttachment.Right)
+      self:handleEndBrace(ctxt, self.custos, iAfterLoop - 1)
+      ctxt.lastStartBrace = BracePoint.new(nil, startBrace.isAbove, startBrace.shape, BraceAttachment.Left)
+      ctxt.lastStartBrace.notationIndex = iAfterLoop
+    end
+  end
+end
+local closeOpenMarks
+closeOpenMarks = function(self, ctxt, lastIndex, customLedgerLines)
+  local notations = self.score.notations
+  local openSlurs = ctxt.openSlurs or { }
+  local _list_0 = {
+    "above",
+    "below"
+  }
+  for _index_0 = 1, #_list_0 do
+    local _continue_0 = false
+    repeat
+      local side = _list_0[_index_0]
+      local startObj = openSlurs[side]
+      if not startObj or lastIndex >= #notations then
+        _continue_0 = true
+        break
+      end
+      self.slurs[#self.slurs + 1] = Slur.new(ctxt, self:startX(startObj), startObj.y, self.staffRight, startObj.y, side == "above")
+      startObj.x = nil
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  local openLedgerLines = ctxt.openLedgerLines or { }
+  local _list_1 = {
+    "above",
+    "below"
+  }
+  for _index_0 = 1, #_list_1 do
+    local _continue_0 = false
+    repeat
+      local side = _list_1[_index_0]
+      local startObj = openLedgerLines[side]
+      if not startObj or lastIndex >= #notations then
+        _continue_0 = true
+        break
+      end
+      customLedgerLines[#customLedgerLines + 1] = {
+        x1 = self:startX(startObj),
+        x2 = self.staffRight,
+        staffPosition = ledgerLinePosition(ctxt, side == "above")
+      }
+      startObj.x = nil
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  for _index_0 = 1, #customLedgerLines do
+    local line = customLedgerLines[_index_0]
+    line.x1 = math.max(line.x1, self.staffLeft)
+    line.x2 = math.min(line.x2, self.staffRight)
+    self.ledgerLines[#self.ledgerLines + 1] = line
+  end
+end
 ChantLine.finishLayout = function(self, ctxt)
   self.ledgerLines = { }
   self.slurs = { }
   local customLedgerLines = { }
   local notations = self.score.notations
   local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
-  local addLedgerLine
-  addLedgerLine = function(x1, x2, staffPosition)
-    x2 = math.min(x2, self.staffRight)
-    local last = nil
-    local i = #self.ledgerLines
-    while i >= 1 and not last do
-      if self.ledgerLines[i].staffPosition == staffPosition then
-        last = self.ledgerLines[i]
-      end
-      i = i - 1
-    end
-    if last and x1 <= last.x2 and x2 >= last.x1 then
-      last.x1 = math.min(last.x1, x1)
-      last.x2 = math.max(last.x2, x2)
-      return 
-    end
-    if last and x1 > last.x2 and x1 - last.x2 <= ctxt.staffInterval * ctxt.minLedgerSeparation then
-      local halfWidth = (x1 - last.x2) / 2
-      last.x2 = last.x2 + halfWidth
-      x1 = x1 - halfWidth
-    end
-    self.ledgerLines[#self.ledgerLines + 1] = {
-      x1 = x1,
-      x2 = x2,
-      staffPosition = staffPosition
-    }
-  end
-  local processElementForLedgerLine
-  processElementForLedgerLine = function(line)
-    local offsetX = line.element.neume.bounds.x
-    local overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
-    local x1
-    if line.x1 == nil then
-      x1 = line.element.bounds.x
-    else
-      x1 = line.x1
-    end
-    local x2
-    if line.x2 == nil then
-      x2 = line.endElem.bounds:right()
-    else
-      x2 = line.x2
-    end
-    return addLedgerLine(offsetX + x1 - overhang, offsetX + x2 + overhang, line.staffPosition)
-  end
-  local processSignForLedgerLine
-  processSignForLedgerLine = function(notation)
-    local lines = { }
-    local overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
-    if notation.isAccidental and not notation.hidden then
-      local _list_0 = {
-        false,
-        true
-      }
-      for _index_0 = 1, #_list_0 do
-        local isAbove = _list_0[_index_0]
-        if hasDrawnLedgerLine(notation, isAbove) then
-          lines[#lines + 1] = {
-            x1 = notation.bounds.x - overhang,
-            x2 = notation.bounds:right() + overhang,
-            isAbove = isAbove
-          }
-        end
-      end
-    elseif isClass(notation, Custos) then
-      local custosOverhang = ctxt.staffInterval * ctxt.dimensions.custosledgerlineoverhang
-      local isAbove = notation.staffPosition >= ledgerLinePosition(ctxt, true)
-      if isAbove or notation.staffPosition <= ledgerLinePosition(ctxt, false) then
-        lines[#lines + 1] = {
-          x1 = notation.bounds.x - custosOverhang,
-          x2 = notation.bounds:right() + ((function()
-            if notation == self.custos then
-              return 0
-            else
-              return custosOverhang
-            end
-          end)()),
-          isAbove = isAbove
-        }
-      end
-    elseif notation.isDivider and notation.ledgerLineExtent then
-      local extent = notation.ledgerLineExtent
-      lines[#lines + 1] = {
-        x1 = notation.bounds.x + extent.x1 - overhang,
-        x2 = notation.bounds.x + extent.x2 + overhang,
-        isAbove = true
-      }
-    end
-    for _index_0 = 1, #lines do
-      local line = lines[_index_0]
-      addLedgerLine(line.x1, line.x2, ledgerLinePosition(ctxt, line.isAbove))
-    end
-  end
   local episemata = { }
   local startBrace = nil
   local positionNonLyricText
@@ -3581,11 +3708,11 @@ ChantLine.finishLayout = function(self, ctxt)
     repeat
       local neume = notations[i + 1]
       if isClass(neume, Custos) then
-        processSignForLedgerLine(neume)
+        processSignForLedgerLine(self, ctxt, neume)
         _continue_0 = true
         break
       end
-      processSignForLedgerLine(neume)
+      processSignForLedgerLine(self, ctxt, neume)
       if neume.alText then
         local _list_0 = neume.alText
         for _index_0 = 1, #_list_0 do
@@ -3658,50 +3785,11 @@ ChantLine.finishLayout = function(self, ctxt)
       local _list_0 = neume.ledgerLines
       for _index_0 = 1, #_list_0 do
         local line = _list_0[_index_0]
-        processElementForLedgerLine(line)
+        processElementForLedgerLine(self, ctxt, line)
       end
       for j = 1, #neume.notes do
         local note = neume.notes[j]
-        if #note.episemata == 0 then
-          episemata = { }
-        end
-        for k = 1, #note.episemata do
-          local episema = note.episemata[k]
-          if episema.layoutBounds then
-            episema.bounds = episema.layoutBounds:clone()
-          end
-          local spaceBetweenEpisemata = 0
-          if #episemata > 0 then
-            spaceBetweenEpisemata = neume.bounds.x + episema.bounds.x - (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds:right())
-          end
-          if #episemata == 0 or episemata[#episemata].positionHint ~= episema.positionHint or episemata[#episemata].terminating == true or episemata[#episemata].alignment == HorizontalEpisemaAlignment.Left or episemata[#episemata].alignment == HorizontalEpisemaAlignment.Center or episema.alignment == HorizontalEpisemaAlignment.Right or episema.alignment == HorizontalEpisemaAlignment.Center or (spaceBetweenEpisemata > ctxt.intraNeumeSpacing * 2 and note.glyphVisualizer.glyphCode ~= GlyphCode.None) then
-            episemata = {
-              episema
-            }
-          else
-            local newY = nil
-            if episema.positionHint == MarkingPositionHint.Below then
-              newY = math.max(episema.bounds.y, episemata[#episemata].bounds.y)
-            else
-              newY = math.min(episema.bounds.y, episemata[#episemata].bounds.y)
-            end
-            if episema.bounds.y ~= newY then
-              episema.bounds.y = newY
-            else
-              for l = 1, #episemata do
-                episemata[l].bounds.y = newY
-              end
-            end
-            local newWidth = neume.bounds.x + episema.bounds.x - (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds.x)
-            if newWidth < 0 then
-              newWidth = newWidth * -1
-              local _update_0 = #episemata
-              episemata[_update_0].bounds.x = episemata[_update_0].bounds.x - newWidth
-            end
-            episemata[#episemata].bounds.width = newWidth
-            episemata[#episemata + 1] = episema
-          end
-        end
+        episemata = stackNoteEpisemata(self, ctxt, neume, note, episemata)
         if note.slurs then
           self:handleSlurs(ctxt, note)
         end
@@ -3728,83 +3816,11 @@ ChantLine.finishLayout = function(self, ctxt)
     blockNotations[#blockNotations + 1] = notations[i + 1]
   end
   self:alignEpisemaBlocks(blockNotations)
-  local iAfterLoop = lastIndex
-  if startBrace ~= nil then
-    if self.custos then
-      local nextNotation = notations[lastIndex + 1]
-      local nextNote = nextNotation and nextNotation.notes and nextNotation.notes[1]
-      local nextNotationButOne = notations[lastIndex + 2]
-      local nextNoteButOne = nextNotationButOne and nextNotationButOne.notes and nextNotationButOne.notes[1]
-      local braceEnd = (nextNote and nextNote.braceEnd) or (nextNotation and nextNotation.isAccidental and nextNoteButOne and nextNoteButOne.braceEnd)
-      if braceEnd then
-        self.custos.braceEnd = braceEnd
-        self:handleEndBrace(ctxt, self.custos, iAfterLoop)
-      else
-        self.braceStart = startBrace
-        self.custos.braceEnd = BracePoint.new(self.custos, startBrace.isAbove, startBrace.shape, BraceAttachment.Right)
-        self:handleEndBrace(ctxt, self.custos, iAfterLoop - 1)
-        ctxt.lastStartBrace = BracePoint.new(nil, startBrace.isAbove, startBrace.shape, BraceAttachment.Left)
-        ctxt.lastStartBrace.notationIndex = iAfterLoop
-      end
-    end
-  end
+  closeBraceAtLineEnd(self, ctxt, startBrace, lastIndex)
   if self.custos then
-    processSignForLedgerLine(self.custos)
+    processSignForLedgerLine(self, ctxt, self.custos)
   end
-  local openSlurs = ctxt.openSlurs or { }
-  local _list_0 = {
-    "above",
-    "below"
-  }
-  for _index_0 = 1, #_list_0 do
-    local _continue_0 = false
-    repeat
-      local side = _list_0[_index_0]
-      local startObj = openSlurs[side]
-      if not startObj or lastIndex >= #notations then
-        _continue_0 = true
-        break
-      end
-      self.slurs[#self.slurs + 1] = Slur.new(ctxt, self:startX(startObj), startObj.y, self.staffRight, startObj.y, side == "above")
-      startObj.x = nil
-      _continue_0 = true
-    until true
-    if not _continue_0 then
-      break
-    end
-  end
-  local openLedgerLines = ctxt.openLedgerLines or { }
-  local _list_1 = {
-    "above",
-    "below"
-  }
-  for _index_0 = 1, #_list_1 do
-    local _continue_0 = false
-    repeat
-      local side = _list_1[_index_0]
-      local startObj = openLedgerLines[side]
-      if not startObj or lastIndex >= #notations then
-        _continue_0 = true
-        break
-      end
-      customLedgerLines[#customLedgerLines + 1] = {
-        x1 = self:startX(startObj),
-        x2 = self.staffRight,
-        staffPosition = ledgerLinePosition(ctxt, side == "above")
-      }
-      startObj.x = nil
-      _continue_0 = true
-    until true
-    if not _continue_0 then
-      break
-    end
-  end
-  for _index_0 = 1, #customLedgerLines do
-    local line = customLedgerLines[_index_0]
-    line.x1 = math.max(line.x1, self.staffLeft)
-    line.x2 = math.min(line.x2, self.staffRight)
-    self.ledgerLines[#self.ledgerLines + 1] = line
-  end
+  return closeOpenMarks(self, ctxt, lastIndex, customLedgerLines)
 end
 ChantLine.startX = function(self, startObj)
   if startObj.x == nil then
