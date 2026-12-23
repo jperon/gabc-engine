@@ -8,6 +8,7 @@ local MARGIN = math.ceil(15 * scale)
 local KOBO_WIDTH = SCREEN_W - 2 * MARGIN
 local KOBO_STAFF = math.ceil(12 * scale) / 2
 local KOBO_TEXT = math.ceil(18 * scale)
+local harnais = require("harnais")
 local layout
 layout = function(source, width, opts)
   if width == nil then
@@ -16,19 +17,12 @@ layout = function(source, width, opts)
   if opts == nil then
     opts = { }
   end
-  local ctxt = Drawing.ChantContext.new()
-  ctxt:setFont("Fake", KOBO_TEXT, { }, {
-    Regular = ex.fakeFont
-  })
+  local ctxt = harnais.context(KOBO_TEXT)
   ctxt:setGlyphScaling(KOBO_STAFF / ctxt.glyphPunctumWidth)
   for key, value in pairs(opts) do
     ctxt[key] = value
   end
-  local mappings = Gabc.createMappingsFromSource(ctxt, source)
-  local score = Chant.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
-  return score
+  return harnais.layout(ctxt, source, width)
 end
 local SOURCE = [[name:Venite exsultemus (mode 6f festivus);
 mode:6;

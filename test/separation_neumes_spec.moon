@@ -3,12 +3,10 @@
 -- placé devant un espace ne change pas sa largeur : il le rend seulement
 -- insécable (voir docs/agents/dimensions.md et chantline.moon).
 
-E = require "exsurge.init"
-D = require "exsurge.drawing"
+harnais = require "harnais"
 
 layout = (content, width = 400, opts = {}) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: E.fakeFont }
+  ctxt = harnais.context!
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   ctxt.unbreakableSyllableNotes = 0
   ctxt.unbreakableInitialNotes = 0
@@ -16,10 +14,7 @@ layout = (content, width = 400, opts = {}) ->
   for key, value in pairs opts
     ctxt[key] = value
   source = "name: T;\n%%\n(c4) #{content} (::)\n"
-  mappings = E.createMappingsFromSource ctxt, source
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 neumes = (score) ->

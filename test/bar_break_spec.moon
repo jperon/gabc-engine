@@ -33,11 +33,8 @@ assert penalty(-3, "bar@finalis") == LB.penalties.afterBar
 
 -- L'option passe par les options de rendu : à 0, le découpage optimal
 -- redevient celui d'avant sur un corpus où la préférence change les lignes.
-read = (path) ->
-  f = assert io.open path, "rb"
-  data = f\read "*a"
-  f\close!
-  data
+harnais = require "harnais"
+read = harnais.read
 source = read "test/corpus/dividers.gabc"
 render = (opts) -> select 1, init.render_svg source, 400, opts
 assert render({ lineBreaking: "optimal" }) !=
@@ -50,15 +47,10 @@ greedySource = [[name: T;
 (c4) a(f) b(g) c(h) d(i) (:) e(j) f(k) g(l) (;) h(m) i(n) (::)
 ]]
 greedy = (preference) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: init.fakeFont }
+  ctxt = harnais.context!
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   ctxt.barBreakPreference = preference
-  mappings = init.createMappingsFromSource ctxt, greedySource
-  score = init.Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, 260
-  score
+  harnais.layout ctxt, greedySource, 260
 endings = (score) ->
   out = {}
   for line in *score.lines

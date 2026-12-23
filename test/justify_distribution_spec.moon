@@ -10,15 +10,14 @@ D = require "exsurge.drawing"
 SOURCE = "name: T;\n%%\n(c4) Ky(f)ri(g)e(h) (:) le(j)i(j)son(k) (:) Chri(l)ste(m) (:) e(n)le(o)i(p)son.(q) (::)\n"
 WORDS = "name: T;\n%%\n(c4) a(f) b(g) c(h) d(i) (:) e(j) f(k) g(l) h(m) (::)\n"
 
+harnais = require "harnais"
+
 layout = (source, width, opts = {}) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: E.fakeFont }
+  ctxt = harnais.context!
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   for key, value in pairs opts
     ctxt[key] = value
-  score = E.ChantScore.new ctxt, E.createMappingsFromSource(ctxt, source), false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 breaks = (score) ->

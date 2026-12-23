@@ -1,13 +1,7 @@
 package.path = "./?.lua;./?/init.lua;" .. package.path
-local Engine = require("gabc_engine")
-require("gabc_env").set(require("gabc_pure"))
-local read
-read = function(path)
-  local f = assert(io.open(path, "rb"))
-  local data = f:read("*a")
-  f:close()
-  return data
-end
+local harnais = require("harnais")
+local read = harnais.read
+local Engine = harnais.engine()
 local fake_render
 fake_render = function(count_for, log)
   return function(scale)

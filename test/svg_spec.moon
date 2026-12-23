@@ -3,12 +3,7 @@
 -- with the SVG that exsurge makes under Node (test/reference).
 
 gabc = require "exsurge"
-
-read = (path) ->
-  f = io.open path, "rb"
-  data = f\read "*a"
-  f\close!
-  data
+{ :read } = require "harnais"
 
 options = dofile "test/corpus/options.lua"
 

@@ -1,6 +1,6 @@
 package.path = "./?.lua;./?/init.lua;" .. package.path
-local Engine = require("gabc_engine")
-require("gabc_env").set(require("gabc_pure"))
+local harnais = require("harnais")
+local Engine = harnais.engine()
 local body = table.concat((function()
   local _accum_0 = { }
   local _len_0 = 1

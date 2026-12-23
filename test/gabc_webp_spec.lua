@@ -1,12 +1,7 @@
 package.path = "./?.lua;./?/init.lua;" .. package.path
 local WebP = require("gabc_webp")
 local read
-read = function(path)
-  local handle = assert(io.open(path, "rb"))
-  local data = handle:read("*a")
-  handle:close()
-  return data
-end
+read = require("harnais").read
 local packed
 packed = function(r, g, b, a)
   return r * 16777216 + g * 65536 + b * 256 + a

@@ -17,17 +17,14 @@ KOBO_STAFF = math.ceil(12 * scale) / 2
 KOBO_TEXT = math.ceil 18 * scale
 
 -- Même mise en page que le moteur, avec la police factice du contrat.
+harnais = require "harnais"
+
 layout = (source, width = KOBO_WIDTH, opts = {}) ->
-  ctxt = Drawing.ChantContext.new!
-  ctxt\setFont "Fake", KOBO_TEXT, {}, { Regular: ex.fakeFont }
+  ctxt = harnais.context KOBO_TEXT
   ctxt\setGlyphScaling KOBO_STAFF / ctxt.glyphPunctumWidth
   for key, value in pairs opts
     ctxt[key] = value
-  mappings = Gabc.createMappingsFromSource ctxt, source
-  score = Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
-  score
+  harnais.layout ctxt, source, width
 
 -- Début réel du GABC 14104 (Gloria du Venite, ton 6f festivus) : clé,
 -- syllabe vide, saut de ligne forcé (Z-), séparateur de verset, puis notes.

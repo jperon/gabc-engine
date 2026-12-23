@@ -1,6 +1,7 @@
 -- Signe de verset après une barre : la préférence de coupure à la barre ne
 -- sépare jamais le ℣ (ou ℟) de la barre qui le précède -- GR 1961 les colle
 -- (Alleluia : le verset suit la double barre du jubilus sur le même système).
+harnais = require "harnais"
 init = require "exsurge.init"
 D = require "exsurge.drawing"
 
@@ -10,11 +11,7 @@ layout = (source, width, lineBreaking) ->
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   ctxt.barBreakPreference = 1
   ctxt.lineBreaking = lineBreaking if lineBreaking
-  mappings = init.createMappingsFromSource ctxt, source
-  score = init.Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
-  score
+  harnais.layout ctxt, source, width
 
 endings = (score) ->
   out = {}

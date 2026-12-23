@@ -17,13 +17,12 @@ tallFont =
     ascent = if text\find "Q", 1, true then 1000 else 700
     { advanceWidth: 500 * js.length16(text), bbox: { minX: 0, maxY: ascent, height: 900 } }
 
+harnais = require "harnais"
+
 layout = (source) ->
   ctxt = Drawing.ChantContext.new!
   ctxt\setFont "Fake", 16, {}, { Regular: tallFont }
-  mappings = Gabc.createMappingsFromSource ctxt, source
-  score = Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, 1200
+  score = harnais.layout ctxt, source, 1200
   assert #score.lines == 1, "lyric_descent_spec : un seul système attendu"
   line = score.lines[1]
   maxOrigin = 0

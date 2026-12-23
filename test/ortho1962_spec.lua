@@ -675,12 +675,7 @@ eq(ortho.apply("(c4) A(g)ve(g) Ma(g)rí(g)a.(g) (::)"), "(c4) A(g)ve(g) Ma(g)rí
 local exsurge = require("exsurge")
 local options = dofile("test/corpus/options.lua")
 local read
-read = function(path)
-  local f = assert(io.open(path, "rb"))
-  local data = f:read("*a")
-  f:close()
-  return data
-end
+read = require("harnais").read
 local name = "puer-natus-est-optimal"
 local gabc = read("test/corpus/" .. name .. ".gabc")
 local reference = read("test/reference/" .. name .. ".svg")

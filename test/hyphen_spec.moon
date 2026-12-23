@@ -6,15 +6,13 @@ E = require "exsurge.init"
 
 source = "name: T;\n%%\n(c4) al(f)le(g)lu(h)ia(i)\n"
 
+harnais = require "harnais"
+
 layout = (spacing, threshold, src = source) ->
-  ctxt = E.ChantContext.new!
-  ctxt\setFont "Fake", 14.4, {}, { Regular: E.fakeFont }
+  ctxt = harnais.context 14.4
   ctxt\setDimensions { intersyllablespacenotes: spacing }
   ctxt.hyphenThreshold = threshold if threshold != nil
-  mappings = E.createMappingsFromSource ctxt, src
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, 0
+  score = harnais.layout ctxt, src, 0
   ctxt, score
 
 lyrics = (score) ->

@@ -1,7 +1,7 @@
 -- Astérisque de chœur : taille relative aux paroles, descente à la hauteur x
 -- et anticollision avec la syllabe précédente (document SILE à grande taille).
-Engine = require "gabc_engine"
-require("gabc_env").set require "gabc_pure"
+harnais = require "harnais"
+Engine = harnais.engine!
 
 source = [[name: T;
 %%

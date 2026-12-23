@@ -1,15 +1,9 @@
-require("gabc_env").set(require("gabc_pure"))
-local E = require("exsurge.init")
+local harnais = require("harnais")
+harnais.pure()
 local layout
 layout = function(source, width)
-  local ctxt = E.ChantContext.new()
-  ctxt:setFont("Fake", 14.4, { }, {
-    Regular = E.fakeFont
-  })
-  local mappings = E.createMappingsFromSource(ctxt, source)
-  local score = E.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
+  local ctxt = harnais.context(14.4)
+  local score = harnais.layout(ctxt, source, width)
   return ctxt, score
 end
 local findPrefix

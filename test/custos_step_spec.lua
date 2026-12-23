@@ -1,20 +1,11 @@
-local init = require("exsurge.init")
-local D = require("exsurge.drawing")
-local Gabc = require("exsurge.gabc")
-local Chant = require("exsurge.chant")
 local Pitch
 Pitch = require("exsurge.core").Pitch
+local harnais = require("harnais")
 local layout
 layout = function(source, width)
-  local ctxt = D.ChantContext.new()
-  ctxt:setFont("Fake", 16, { }, {
-    Regular = init.fakeFont
-  })
+  local ctxt = harnais.context()
   ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
-  local mappings = Gabc.createMappingsFromSource(ctxt, source)
-  local score = Chant.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
+  local score = harnais.layout(ctxt, source, width)
   return {
     score = score,
     ctxt = ctxt

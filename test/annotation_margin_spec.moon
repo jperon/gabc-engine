@@ -6,8 +6,8 @@
 -- elle touche alors la portée. On exige donc une marge de sécurité.
 package.path = "./?.lua;./?/init.lua;" .. package.path
 
-Engine = require "gabc_engine"
-require("gabc_env").set require "gabc_pure"
+harnais = require "harnais"
+Engine = harnais.engine!
 
 source = table.concat {
   "name: Probe;"

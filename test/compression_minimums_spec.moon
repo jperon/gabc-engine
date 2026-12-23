@@ -11,31 +11,23 @@
 -- Chaque système est vérifié : écart entre deux mots au moins
 -- minLyricWordSpacing, écart avant une barre au moins minimumDividerSpace.
 
-E = require "exsurge.init"
 D = require "exsurge.drawing"
 S = require "exsurge.signs"
 LyricType = D.LyricType
 
-read = (name) ->
-  file = assert io.open "test/fixtures/compression/" .. name, "rb"
-  text = file\read "*a"
-  file\close!
-  text
+harnais = require "harnais"
+read = (name) -> harnais.read "test/fixtures/compression/" .. name
 
 -- Mêmes réglages que le paquet SILE pour ces SVG : portée 24,6 unités,
 -- paroles 51,6132 (corps demandé 57,348, dont 0,9 pour les paroles), barres
 -- et bord droit protégés.
 layout = (source, width, scale) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 57.348, {}, { Regular: E.fakeFont }
+  ctxt = harnais.context 57.348
   ctxt\setGlyphScaling 24.6 / 2 / ctxt.glyphPunctumWidth
   ctxt.minimumDividerSpace = true
   ctxt.keepLyricsWithinStaffRight = true
   ctxt.lyricWidthScale = scale
-  mappings = E.createMappingsFromSource ctxt, source
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 continuesWord = (p, c) ->

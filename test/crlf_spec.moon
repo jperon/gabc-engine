@@ -3,8 +3,8 @@
 -- l'en-tête sur "\n" et perdrait ces champs si le "\r" final lui parvenait.
 package.path = "./?.lua;./?/init.lua;" .. package.path
 
-Engine = require "gabc_engine"
-require("gabc_env").set require "gabc_pure"
+harnais = require "harnais"
+Engine = harnais.engine!
 
 source = table.concat {
   "name: Crlf;"

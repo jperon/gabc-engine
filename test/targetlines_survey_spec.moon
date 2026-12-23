@@ -5,14 +5,9 @@
 -- targetlines appelé sur chaque cible.
 package.path = "./?.lua;./?/init.lua;" .. package.path
 
-Engine = require "gabc_engine"
-require("gabc_env").set require "gabc_pure"
-
-read = (path) ->
-  f = assert io.open path, "rb"
-  data = f\read "*a"
-  f\close!
-  data
+harnais = require "harnais"
+read = harnais.read
+Engine = harnais.engine!
 
 -- Rendu simulé : `count_for(scale)` donne le nombre de systèmes, la liste des
 -- échelles évaluées est consignée dans `log` quand il est fourni.

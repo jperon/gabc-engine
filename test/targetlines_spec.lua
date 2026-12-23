@@ -1,14 +1,8 @@
 package.path = "./?.lua;./?/init.lua;" .. package.path
-local Engine = require("gabc_engine")
-require("gabc_env").set(require("gabc_pure"))
+local harnais = require("harnais")
+local read = harnais.read
+local Engine = harnais.engine()
 local E = require("exsurge.init")
-local read
-read = function(path)
-  local f = assert(io.open(path, "rb"))
-  local data = f:read("*a")
-  f:close()
-  return data
-end
 local source = read("test/corpus/puer-natus-est-optimal.gabc")
 local width = 500
 local render

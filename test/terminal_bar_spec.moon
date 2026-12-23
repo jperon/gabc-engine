@@ -4,21 +4,14 @@
 -- légitime (la pièce continue), jamais après une double barre ni en fin de
 -- pièce.
 
-init = require "exsurge.init"
-D = require "exsurge.drawing"
-Gabc = require "exsurge.gabc"
-Chant = require "exsurge.chant"
+harnais = require "harnais"
 
 layout = (source, width) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: init.fakeFont }
+  ctxt = harnais.context!
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   ctxt.minimumDividerSpace = true
   ctxt.keepLyricsWithinStaffRight = true
-  mappings = Gabc.createMappingsFromSource ctxt, source
-  score = Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   { :score, :ctxt }
 
 lastNotationOnLine = (score, line) ->

@@ -2,19 +2,12 @@
 -- droit dégagée de la dernière notation, absence en fin de pièce et après une
 -- barre finale (double barre).
 
-init = require "exsurge.init"
-D = require "exsurge.drawing"
-Gabc = require "exsurge.gabc"
-Chant = require "exsurge.chant"
+harnais = require "harnais"
 
 layout = (source, width) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: init.fakeFont }
+  ctxt = harnais.context!
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
-  mappings = Gabc.createMappingsFromSource ctxt, source
-  score = Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   { :score, :ctxt }
 
 firstNeumeAfter = (score, index) ->

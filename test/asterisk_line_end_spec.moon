@@ -10,13 +10,11 @@
 -- custos). Le correctif reprend l'espace au début de la ligne (la parole
 -- « Ps. » peut passer sous la clé) au lieu de pousser l'astérisque à droite.
 
-E = require "exsurge.init"
-D = require "exsurge.drawing"
+harnais = require "harnais"
 
 -- Options du profil lutrin qui influent sur la fin de système.
 layout = (source, width, textSize) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", textSize, {}, { Regular: E.fakeFont }
+  ctxt = harnais.context textSize
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   ctxt.unbreakableSyllableNotes = 0
   ctxt.unbreakableInitialNotes = 0
@@ -27,10 +25,7 @@ layout = (source, width, textSize) ->
   ctxt.greedyStretchLimit = false
   ctxt.hyphenate_within_syllables = true
   ctxt.rubric_italics = true
-  mappings = E.createMappingsFromSource ctxt, source
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 verse = "<i>Ps.</i> Dó(g)mi(hg)nus(gj) re(j)gná(j)vit,(j) de(j)có(ji)rem(jk) in(k)dú(jk)tus(j) est :(j.) *(:) in(jh~)dú(hj)tus(j) est(j) Dó(j)mi(j)nus(j) for(j)ti(j)tú(j)di(j)nem,(jji) et(gh) prae(ji)cín(h)xit(h) se.(g.) (::) "

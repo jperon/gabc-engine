@@ -1,3 +1,4 @@
+local harnais = require("harnais")
 local latin = require("gabc_latin")
 local sha1 = require("gabc_sha1")
 local E = require("exsurge.init")
@@ -38,9 +39,7 @@ layout = function(source, opts)
   for key, value in pairs(opts) do
     ctxt[key] = value
   end
-  local score = E.ChantScore.new(ctxt, E.createMappingsFromSource(ctxt, source), false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, 180)
+  local score = harnais.layout(ctxt, source, 180)
   return ctxt, score
 end
 local ctxt, score = layout(SOURCE, {
