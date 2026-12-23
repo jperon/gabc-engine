@@ -2366,10 +2366,59 @@ Lyric = oop.extend TextElement, {
   allowsConnector: (self) ->
     self.lyricType == LyricType.BeginningSyllable or self.lyricType == LyricType.MiddleSyllable
 
+  -- Items de spans pour rubrics.ranges : texte, italique et remplissage de
+  -- chaque span, dans l'ordre. Partagé par applyRubricColor et sungLength.
+  rubricItems: (self) ->
+    items = {}
+    for span in *self.spans or {}
+      props = span\mergedProperties!
+      items[#items + 1] = {
+        span: span
+        text: span.text
+        italic: property_of(props, "font-style") == "italic"
+        filled: property_of(props, "fill") != nil
+      }
+    items
+
+  -- Plages de rubrique du texte courant (voir exsurge/rubrics.moon).
+  -- `items` facultatif : les items déjà construits par l'appelant.
+  rubricRanges: (self, items) ->
+    rubrics.ranges (items or self\rubricItems!), self.textOnly
+
+  -- Longueur UTF-16 du texte chanté : le texte entier, sauf s'il finit
+  -- (espaces de fin compris) par une ou plusieurs rubriques après au moins
+  -- une lettre chantée ; la fin des rubriques et leurs espaces de séparation
+  -- sont alors retirées. Ne dépend pas de l'option de couleur, et sort
+  -- immédiatement quand le texte n'a pas d'espace (cas courant).
+  sungLength: (self) ->
+    text = self.text
+    length = js.length16 text
+    return length unless text\find " ", 1, true
+    ranges = self\rubricRanges!
+    return length if #ranges == 0
+    finish = length
+    consumed = false
+    while true
+      while finish > 0 and js.charat16(text, finish - 1) == " "
+        finish -= 1
+      rangeStart = nil
+      for range in *ranges
+        if range.end == finish
+          rangeStart = range.start
+          break
+      break unless rangeStart != nil
+      finish = rangeStart
+      consumed = true
+    return length unless consumed
+    return length if finish <= 0
+    return length unless R.test letterRegex, js.slice16(text, 0, finish)
+    finish
+
   -- Offsets UTF-16 des frontières latines où une césure intra-syllabe est
   -- permise : syllabe de mot ordinaire, sans élision, directive, `|`, tiret
-  -- forcé, prohibition ni lettrine ; frontière située avant la voyelle
-  -- centrée (le neume reste avec la partie droite).
+  -- forcé, prohibition ni lettrine ; frontière dans le texte chanté, hors
+  -- rubrique, et avant la voyelle centrée (le neume reste avec la partie
+  -- droite).
   intraSyllableCandidates: (self) ->
     return {} unless self.originalText and self.originalText != ""
     t = self.lyricType
@@ -2386,21 +2435,30 @@ Lyric = oop.extend TextElement, {
       if span.activeTags
         for tag in *span.activeTags
           return {} if tag == "e"
-    textLength = js.length16 self.text
+    sungLength = self\sungLength!
+    ranges = nil
+    inRubric = (position) ->
+      ranges = self\rubricRanges! unless ranges
+      for range in *ranges
+        return true if range.start < position and position < range.end
+      false
     out = {}
     for off in *latin.hyphenationPoints self.text
-      if off > 0 and off < textLength
+      if off > 0 and off < sungLength and not inRubric off
         if self.centerStartIndex >= 0
           out[#out + 1] = off if off <= self.centerStartIndex
         else
           -- La césure précède la voyelle centrée de la partie droite : le
-          -- suffixe doit contenir une voyelle (c'est elle qui sera centrée).
-          suffix = js.slice16 self.text, off
+          -- suffixe chanté doit contenir une voyelle, pas seulement celle
+          -- d'une rubrique.
+          suffix = js.slice16 self.text, off, sungLength
           found = false
+          position = off
           for c in *latin.chars_of suffix
-            if latin.is_vowel c
+            if not inRubric(position) and latin.is_vowel c
               found = true
               break
+            position += js.length16 c
           out[#out + 1] = off if found
     out
 
@@ -2556,8 +2614,16 @@ Lyric = oop.extend TextElement, {
       vowelSegmentWidth = x2 - x1
     else
       if self.lyricType != LyricType.Directive
-        startIndex = js.lastindexof16(self.text, " ") + 1
-        if startIndex > 0 and not R.test(letterRegex, js.slice16(self.text, startIndex))
+        -- Schéma par voyelle : on cherche le dernier mot, puis la voyelle,
+        -- dans le texte chanté seulement (une rubrique de fin n'attire pas la
+        -- note). Les autres schémas gardent le texte entier.
+        centerText = self.text
+        if ctxt.lyricCentering != "syllable" and ctxt.lyricCentering != "firstletter"
+          sungLength = self\sungLength!
+          if sungLength < js.length16(self.text)
+            centerText = js.slice16 self.text, 0, sungLength
+        startIndex = js.lastindexof16(centerText, " ") + 1
+        if startIndex > 0 and not R.test(letterRegex, js.slice16(centerText, startIndex))
           startIndex = 0
         textStartIndex = startIndex
         elisions = {}
@@ -2580,16 +2646,16 @@ Lyric = oop.extend TextElement, {
           first = js.chars(self.text)[1]
           result = { found: true, startIndex: 0, length: js.length16(first) }
         else
-          result = activeLanguage\findVowelSegment self.text, startIndex, ignore
+          result = activeLanguage\findVowelSegment centerText, startIndex, ignore
         if result.found != true
           startIndex = textStartIndex
-          match = R.exec_at letterRunRegex, js.slice16(self.text, startIndex), 0
+          match = R.exec_at letterRunRegex, js.slice16(centerText, startIndex), 0
           if match
             result.startIndex = startIndex + match.index
             result.length = js.length16 match.text
           else
             result.startIndex = startIndex
-            result.length = js.length16(self.text) - startIndex
+            result.length = js.length16(centerText) - startIndex
         vowelStart = result.startIndex
         points = measureOnLine result.startIndex, result.length
         x1, x2 = points[1], points[2]
@@ -2698,16 +2764,8 @@ Lyric = oop.extend TextElement, {
   applyRubricColor: (self, ctxt) ->
     return if ctxt.rubric_italics == false
     self\applyVerseNumberColor ctxt
-    items = {}
-    for span in *self.spans
-      props = span\mergedProperties!
-      items[#items + 1] = {
-        span: span
-        text: span.text
-        italic: property_of(props, "font-style") == "italic"
-        filled: property_of(props, "fill") != nil
-      }
-    ranges = rubrics.ranges items, self.textOnly
+    items = self\rubricItems!
+    ranges = self\rubricRanges items
     return if #ranges == 0
     spans = {}
     position = 0
