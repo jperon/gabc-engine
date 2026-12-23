@@ -149,6 +149,15 @@ applyOptions = function(ctxt, opts)
   if opts.dropCapImageMargin then
     ctxt.dropCapImageMargin = opts.dropCapImageMargin * ctxt.staffInterval
   end
+  if opts.dropCapImageScale ~= nil then
+    ctxt.dropCapImageScale = opts.dropCapImageScale
+  end
+  if opts.dropCapImageX ~= nil then
+    ctxt.dropCapImageX = opts.dropCapImageX
+  end
+  if opts.dropCapImageY ~= nil then
+    ctxt.dropCapImageY = opts.dropCapImageY
+  end
   if opts.mode_number_system then
     ctxt.modeNumberSystem = opts.mode_number_system
   end
@@ -252,7 +261,10 @@ render_svg = function(source, width, opts)
     end
   end
   local svg = score:createSvg(ctxt)
-  return svg, line_extents(score)
+  return svg, line_extents(score), {
+    dropcap_geometry = ctxt.dropcapGeometry,
+    left_overflow = ctxt.leftOverflow
+  }
 end
 return {
   render_svg = render_svg,

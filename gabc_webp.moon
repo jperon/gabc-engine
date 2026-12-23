@@ -629,8 +629,8 @@ M.decode = (data) ->
 luminance = (red, green, blue) ->
   math.floor (red * 299 + green * 587 + blue * 114) / 1000 + 0.5
 
--- Masque d'encre prêt pour gabc_dropcap.wrap_offsets : alpha si l'image a de
--- la transparence, sinon 255 - luminance (le blanc n'est pas de l'encre).
+-- Masque d'encre prêt pour gabc_dropcap.band_rightmosts : alpha si l'image a
+-- de la transparence, sinon 255 - luminance (le blanc n'est pas de l'encre).
 M.mask = (data, threshold) ->
   image, err = M.decode data
   return nil, err unless image

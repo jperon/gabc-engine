@@ -647,11 +647,15 @@ M = {
   cached_bb: nil
   cached_h: 0
   -- Résultat du dernier rendu : nombre de systèmes, échelle des paroles
-  -- effectivement retenue (targetlines ou lyricWidthScale) et cible atteinte.
+  -- effectivement retenue (targetlines ou lyricWidthScale), cible atteinte,
+  -- géométrie de la lettrine dessinée ({x, y, width, height} en unités SVG,
+  -- nil sans image) et débordement à gauche (>= 0).
   line_count: 0
   lyric_width_scale: 1
   targetlines_achieved: false
   targetlines_passes: 0
+  dropcap_geometry: nil
+  left_overflow: 0
   -- Série de la dernière sonde (targetlines_survey) : { lines, scale,
   -- width, height } par compte atteint, triée par nombre de systèmes.
   targetlines_series: nil
@@ -804,6 +808,11 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
       opts.dropCapImage = image
       opts.dropCapImageHeight = render_opts.dropCapImageHeight
       opts.dropCapImageMargin = render_opts.dropCapMargin
+      -- Échelle et décalages du dessin (le paquet les résout depuis
+      -- initialscale / initialxoffset / initialyoffset).
+      opts.dropCapImageScale = render_opts.dropCapImageScale
+      opts.dropCapImageX = render_opts.dropCapImageX
+      opts.dropCapImageY = render_opts.dropCapImageY
   -- Annotation au-dessus de la lettrine (mode ou en-tête annotation).
   annotation = annotation_for source, style, render_opts.mode
   if annotation
@@ -827,6 +836,11 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
 render_score = (source, w, opts, render_opts, original_source) ->
   svg, lines = nil, nil
   M.targetlines_series = nil
+  -- Résultat de la dernière mise en page : remis à zéro à chaque rendu, puis
+  -- écrasé par chaque appel effectif à Exsurge.render_svg (voir plus bas).
+  last_layout = nil
+  M.dropcap_geometry = nil
+  M.left_overflow = 0
   targets = normalize_targetlines render_opts.targetlines
   -- Déclarés hors du if : la branche suivante (sonde ou cible) les relit.
   lo, hi, base_scale, render_at = nil, nil, nil, nil
@@ -838,9 +852,10 @@ render_score = (source, w, opts, render_opts, original_source) ->
     render_at = (scale) ->
       opts.lyricWidthScale = scale
       opts.lyricWidthScaleBounds = { lo, hi }
-      render_ok, rendered, rendered_lines = pcall Exsurge.render_svg, source, w, opts
+      render_ok, rendered, rendered_lines, extras = pcall Exsurge.render_svg, source, w, opts
       unless render_ok
         return nil, nil, readable_error tostring(rendered), original_source
+      last_layout = extras
       rendered, rendered_lines
   if render_opts.targetlines_survey
     -- Sonde : tous les comptes atteignables dans les bornes, avec pour
@@ -872,9 +887,10 @@ render_score = (source, w, opts, render_opts, original_source) ->
     M.targetlines_achieved = achieved
     M.targetlines_passes = passes
   else
-    render_ok, svg, lines = pcall Exsurge.render_svg, source, w, opts
+    render_ok, svg, lines, extras = pcall Exsurge.render_svg, source, w, opts
     unless render_ok
       return nil, nil, readable_error tostring(svg), original_source
+    last_layout = extras
     M.line_count = #(lines or {})
     requested_scale = tonumber render_opts.lyricWidthScale
     requested_scale = 1 if requested_scale == nil or requested_scale != requested_scale
@@ -891,6 +907,13 @@ render_score = (source, w, opts, render_opts, original_source) ->
     M.lyric_width_scale = math.max bound_lo, math.min bound_hi, requested_scale
     M.targetlines_achieved = false
     M.targetlines_passes = 0
+  -- Dernière mise en page effective : géométrie de la lettrine dessinée et
+  -- débordement à gauche. Avec targetlines ou une sonde, plusieurs mises en
+  -- page ont lieu ; c'est la dernière qui est rapportée, comme l'état du
+  -- dessin.
+  if last_layout
+    M.dropcap_geometry = last_layout.dropcap_geometry
+    M.left_overflow = last_layout.left_overflow or 0
   svg, lines
 
 -- Retouches finales du SVG : styles de texte en ligne, puis texte en

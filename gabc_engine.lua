@@ -904,6 +904,8 @@ local M = {
   lyric_width_scale = 1,
   targetlines_achieved = false,
   targetlines_passes = 0,
+  dropcap_geometry = nil,
+  left_overflow = 0,
   targetlines_series = nil,
   last_error = nil
 }
@@ -1061,6 +1063,9 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
       opts.dropCapImage = image
       opts.dropCapImageHeight = render_opts.dropCapImageHeight
       opts.dropCapImageMargin = render_opts.dropCapMargin
+      opts.dropCapImageScale = render_opts.dropCapImageScale
+      opts.dropCapImageX = render_opts.dropCapImageX
+      opts.dropCapImageY = render_opts.dropCapImageY
     end
   end
   local annotation = annotation_for(source, style, render_opts.mode)
@@ -1083,6 +1088,9 @@ local render_score
 render_score = function(source, w, opts, render_opts, original_source)
   local svg, lines = nil, nil
   M.targetlines_series = nil
+  local last_layout = nil
+  M.dropcap_geometry = nil
+  M.left_overflow = 0
   local targets = normalize_targetlines(render_opts.targetlines)
   local lo, hi, base_scale, render_at = nil, nil, nil, nil
   if targets or render_opts.targetlines_survey then
@@ -1098,10 +1106,11 @@ render_score = function(source, w, opts, render_opts, original_source)
         lo,
         hi
       }
-      local render_ok, rendered, rendered_lines = pcall(Exsurge.render_svg, source, w, opts)
+      local render_ok, rendered, rendered_lines, extras = pcall(Exsurge.render_svg, source, w, opts)
       if not (render_ok) then
         return nil, nil, readable_error(tostring(rendered), original_source)
       end
+      last_layout = extras
       return rendered, rendered_lines
     end
   end
@@ -1138,11 +1147,12 @@ render_score = function(source, w, opts, render_opts, original_source)
     M.targetlines_achieved = achieved
     M.targetlines_passes = passes
   else
-    local render_ok
-    render_ok, svg, lines = pcall(Exsurge.render_svg, source, w, opts)
+    local render_ok, extras
+    render_ok, svg, lines, extras = pcall(Exsurge.render_svg, source, w, opts)
     if not (render_ok) then
       return nil, nil, readable_error(tostring(svg), original_source)
     end
+    last_layout = extras
     M.line_count = #(lines or { })
     local requested_scale = tonumber(render_opts.lyricWidthScale)
     if requested_scale == nil or requested_scale ~= requested_scale then
@@ -1160,6 +1170,10 @@ render_score = function(source, w, opts, render_opts, original_source)
     M.lyric_width_scale = math.max(bound_lo, math.min(bound_hi, requested_scale))
     M.targetlines_achieved = false
     M.targetlines_passes = 0
+  end
+  if last_layout then
+    M.dropcap_geometry = last_layout.dropcap_geometry
+    M.left_overflow = last_layout.left_overflow or 0
   end
   return svg, lines
 end

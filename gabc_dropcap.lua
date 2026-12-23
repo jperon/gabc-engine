@@ -31,30 +31,35 @@ row_rightmost = function(row, width)
   end
   return 0
 end
-M.wrap_offsets = function(mask, band_height, margin)
-  if not (band_height and band_height > 0) then
-    error("gabc_dropcap: band_height doit être positive")
+M.band_rightmosts = function(mask, lines, shift, overlap)
+  if not (lines and lines > 0) then
+    error("gabc_dropcap: lines doit être positive")
   end
-  margin = margin or 0
-  local width = mask.width or 0
+  shift = shift or 0
+  overlap = overlap or 0
+  local width = mask.width or (mask.rows[1] and #mask.rows[1]) or 0
   local height = mask.height or #mask.rows
-  local bands = math.ceil(height / band_height)
-  local rightmost = { }
-  for y = 1, height do
-    local band = math.floor((y - 1) / band_height) + 1
-    local x = row_rightmost(mask.rows[y], width)
-    rightmost[band] = math.max(rightmost[band] or 0, x)
+  if not (height > 0) then
+    return { }
   end
-  local offsets = { }
-  for band = 1, bands do
-    local x = rightmost[band] or 0
-    if x > 0 then
-      offsets[band] = x + margin
-    else
-      offsets[band] = 0
+  local band = height / lines
+  local rightmosts = { }
+  for band_index = 1, lines do
+    local lower = (band_index - 1) * band - shift - overlap
+    local upper = band_index * band - shift + overlap
+    local y0 = math.max(1, math.floor(lower) + 1)
+    local y1 = math.min(height, math.ceil(upper))
+    if band_index == lines then
+      y1 = height
     end
+    local rightmost = 0
+    for y = y0, y1 do
+      local x = row_rightmost(mask.rows[y], width)
+      rightmost = math.max(rightmost, x)
+    end
+    rightmosts[band_index] = rightmost
   end
-  return offsets
+  return rightmosts
 end
 M.mask_from_coverage = function(rows, width, height, threshold)
   if not (threshold) then
