@@ -3103,7 +3103,7 @@ ChantLine.lyricRow = (self, index) ->
   if index < #self.lyricRows then self.lyricRows[index + 1] else self.numLyricLines
 
 return {
-  :ChantLine, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
+  :ChantLine, :isClass, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
   :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore
   :copyBeginningLyrics, :resetNotation, :hasBackspace, :shrinkConnector, :sumCondensable
   :breakableSpaceRegex, :isUnbreakableBefore, :noteCounts, :splitCandidates

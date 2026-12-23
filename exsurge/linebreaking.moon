@@ -19,12 +19,10 @@ S = require "exsurge.signs"
 { :Custos } = S
 CL = require "exsurge.chantline"
 { :ChantLine, :allowsCustosBefore, :copyBeginningLyrics, :goesBelowLyrics
-  :isClefLineBreak, :isHiddenAccidental, :isTextOnlyBeforeDivider, :resetNotation
+  :isClass, :isClefLineBreak, :isHiddenAccidental, :isTextOnlyBeforeDivider, :resetNotation
   :startsTextOnlyLine, :startsWordWithLyrics, :breakableSpaceRegex
   :isUnbreakableBefore, :noteCounts, :splitCandidates, :hasVerseSign } = CL
 { :LyricArray } = D
-
-isClass = (obj, cls) -> type(obj) == "table" and getmetatable(obj) == cls
 
 -- LineBreaking.ts:58
 penalties = {
@@ -137,6 +135,7 @@ LineBreaker.__index = LineBreaker
 LineBreaker.new = (score, ctxt, width) ->
   setmetatable {
     :score, :ctxt, :width
+    areaLine: ChantLine.new score
     extraLines: 2
     plannedEnds: {}
     lineEnds: {}
@@ -447,7 +446,7 @@ LineBreaker.layOutLineFrom = (self, start, extent) ->
   ctxt.activeClef = clef
   startsWithClefChange = clef == notations[i + 1]
   if startsWithClefChange
-    i += 1 if self\isClefLineBreak i
+    i += 1 if isClefLineBreak notations, i
     i += 1
     line.notationsStartIndex = i
   line.startingClef = ctxt.activeClef\clone!
@@ -484,7 +483,7 @@ LineBreaker.layOutLineFrom = (self, start, extent) ->
     below = line.extraTextOnlyIndex != nil
 
     if line.numNotationsOnLine > 0
-      if self\isClefLineBreak i
+      if isClefLineBreak notations, i
         line.clefLineBreak = notations[i + 2]
         addLineEnd i, -infinitePenalty, not line.clefLineBreak.justify
         break
@@ -668,10 +667,6 @@ LineBreaker.clefBefore = (self, index) ->
       self.clefs[#self.clefs + 1] = before
   self.clefs[index + 1]
 
--- LineBreaking.ts:879
-LineBreaker.isClefLineBreak = (self, index) ->
-  isClefLineBreak self.score.notations, index
-
 -- LineBreaking.ts:888
 LineBreaker.getPenalty = (self, index, translationStart) ->
   notations = self.score.notations
@@ -708,21 +703,16 @@ LineBreaker.isBlocked = (self, index) ->
   if isTextOnlyBeforeDivider(notations, index) or startsTextOnlyLine(self.ctxt, notations, index) or
       self\leavesTooLittleForLastLine index
     return true
-  inArea = self\keepsInArea index - 1
+  inArea = self.areaLine\keepsInArea index - 1
   if inArea and not self\isOverlongArea(self\areaStart index - 1)
     return true
   return true if isUnbreakableBefore self.ctxt, self.score, index
   return "overlongArea" if inArea
   false
 
--- LineBreaking.ts:968
-LineBreaker.keepsInArea = (self, index) ->
-  self.areaLine = ChantLine.new self.score unless self.areaLine
-  self.areaLine\keepsInArea index
-
 -- LineBreaking.ts:979
 LineBreaker.areaStart = (self, index) ->
-  while index > 0 and self\keepsInArea(index - 1)
+  while index > 0 and self.areaLine\keepsInArea(index - 1)
     index -= 1
   index
 
@@ -732,7 +722,7 @@ LineBreaker.isOverlongArea = (self, start) ->
   overlong = self.overlongAreas[start]
   if overlong == nil
     last = start
-    while self\keepsInArea last
+    while self.areaLine\keepsInArea last
       last += 1
     lineIndex = if start == 0 then 0 else math.max(1, self.score\linesBesideDropCap!)
     ends = self\getLineEnds lineIndex, start

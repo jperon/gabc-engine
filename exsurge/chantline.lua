@@ -4360,6 +4360,7 @@ ChantLine.lyricRow = function(self, index)
 end
 return {
   ChantLine = ChantLine,
+  isClass = isClass,
   isHiddenAccidental = isHiddenAccidental,
   startsWordWithLyrics = startsWordWithLyrics,
   isClefLineBreak = isClefLineBreak,
