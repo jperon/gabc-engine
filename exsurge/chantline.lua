@@ -871,6 +871,417 @@ adjustLineAfterBreak = function(self, ctxt, width, isLastLine, condensableSpaces
     end
   end
 end
+local initializeNotationBounds
+initializeNotationBounds = function(self, ctxt)
+  local staffSpaces = self.score.staffLineCount - 1
+  local staffLineCount = self.score.staffLineCount
+  if self.hasNotes then
+    self.notationBounds = Rect.new(self.staffLeft, -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval, self.staffRight - self.staffLeft, (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval)
+  else
+    self.notationBounds = Rect.new(self.staffLeft, 0, self.staffRight - self.staffLeft, 0)
+  end
+  local staffBottom = self.notationBounds:bottom()
+  if self.hasNotes then
+    self.notationBounds:union(self.startingClef.bounds)
+  end
+  return staffBottom
+end
+local measureLyricMetrics
+measureLyricMetrics = function(self, ctxt, lastNeumeIndex)
+  local notations = self.score.notations
+  self.lyricLineHeight = ctxt.textStyles.lyric.size * (ctxt.textStyles.lyric.lineHeight or 1.1)
+  self.lyricLineBaseline = 0
+  self.numLyricLines = 0
+  self.altLineHeight = 0
+  self.altLineBaseline = 0
+  self.numAltLines = 0
+  self.translationLineHeight = ctxt.textStyles.translation.size * (ctxt.textStyles.translation.lineHeight or 1.1)
+  self.translationLineBaseline = 0
+  self.numTranslationLines = 0
+  local aboveLinesLineHeight = ctxt.textStyles.al.size * (ctxt.textStyles.al.lineHeight or 1.1)
+  local usedLyricLines = { }
+  local maxLyricOrigin = 0
+  for i = self.notationsStartIndex, lastNeumeIndex - 1 do
+    local notation = notations[i + 1]
+    if notation.bounds.height ~= 0 or notation.bounds.width ~= 0 then
+      self.notationBounds:union(notation.bounds)
+    end
+    for j = 1, #notation.lyrics do
+      local _continue_0 = false
+      repeat
+        local lyric = notation.lyrics[j]
+        if not lyric.text and not lyric.verseNumber and not lyric.verseNumberInEffect then
+          _continue_0 = true
+          break
+        end
+        usedLyricLines[j] = true
+        maxLyricOrigin = math.max(maxLyricOrigin, lyric.origin.y)
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+    if notation.alText and self.numAltLines < #notation.alText then
+      if notation.alText[1].bounds.height > self.altLineHeight then
+        self.altLineHeight = notation.alText[1].bounds.height
+      end
+      self.altLineBaseline = math.max(self.altLineBaseline, notation.alText[1].origin.y)
+      self.numAltLines = math.max(self.numAltLines, #notation.alText)
+    end
+    if notation.translationText and notation.translationText[1] and notation.translationText[1].text then
+      self.translationLineBaseline = math.max(self.translationLineBaseline, notation.translationText[1].origin.y)
+      self.numTranslationLines = math.max(self.numTranslationLines, #notation.translationText)
+    end
+  end
+  self.lyricRows = { }
+  for j = 1, #usedLyricLines do
+    self.lyricRows[j] = self.numLyricLines
+    if usedLyricLines[j] then
+      self.numLyricLines = self.numLyricLines + 1
+    end
+  end
+  return aboveLinesLineHeight, maxLyricOrigin
+end
+local layoutAuxiliaryBounds
+layoutAuxiliaryBounds = function(self, ctxt, lastNeumeIndex)
+  local notations = self.score.notations
+  if self.custos then
+    self.notationBounds:union(self.custos.bounds)
+  end
+  local _list_0 = self.braces
+  for _index_0 = 1, #_list_0 do
+    local brace = _list_0[_index_0]
+    self.notationBounds:union(brace.bounds)
+  end
+  local _list_1 = self.slurs
+  for _index_0 = 1, #_list_1 do
+    local slur = _list_1[_index_0]
+    self.notationBounds:union(slur.bounds)
+  end
+  local nabcNotations = { }
+  for i = self.notationsStartIndex, lastNeumeIndex - 1 do
+    nabcNotations[#nabcNotations + 1] = notations[i + 1]
+  end
+  return layoutNabcLines(ctxt, self, nabcNotations)
+end
+local computeLyricBaseline
+computeLyricBaseline = function(self, ctxt, staffBottom, maxLyricOrigin, lastNeumeIndex)
+  local notations = self.score.notations
+  local inkSpans = { }
+  local addInkSpan
+  addInkSpan = function(x0, x1, bottom)
+    if x1 - x0 <= 0 then
+      return 
+    end
+    inkSpans[#inkSpans + 1] = {
+      x0 = x0,
+      x1 = x1,
+      bottom = bottom
+    }
+  end
+  if self.hasNotes then
+    local clefBounds = self.startingClef.bounds
+    addInkSpan(clefBounds.x, clefBounds.x + clefBounds.width, clefBounds.y + clefBounds.height)
+  end
+  for i = self.notationsStartIndex, lastNeumeIndex - 1 do
+    local notation = notations[i + 1]
+    local bounds = notation.bounds
+    addInkSpan(bounds.x, bounds.x + bounds.width, bounds.y + bounds.height)
+    local _list_0 = (notation.nabcNeumes or { })
+    for _index_0 = 1, #_list_0 do
+      local nabc = _list_0[_index_0]
+      local nabcBounds = nabc and nabc.bounds
+      if nabcBounds then
+        addInkSpan(notation.bounds.x + nabcBounds.x, notation.bounds.x + nabcBounds.x + nabcBounds.width, nabcBounds.y + nabcBounds.height)
+      end
+    end
+  end
+  if self.custos then
+    addInkSpan(self.custos.bounds.x, self.custos.bounds.x + self.custos.bounds.width, self.custos.bounds.y + self.custos.bounds.height)
+  end
+  local _list_0 = self.braces
+  for _index_0 = 1, #_list_0 do
+    local brace = _list_0[_index_0]
+    addInkSpan(brace.bounds.x, brace.bounds.x + brace.bounds.width, brace.bounds.y + brace.bounds.height)
+  end
+  local _list_1 = self.slurs
+  for _index_0 = 1, #_list_1 do
+    local slur = _list_1[_index_0]
+    addInkSpan(slur.bounds.x, slur.bounds.x + slur.bounds.width, slur.bounds.y + slur.bounds.height)
+  end
+  local lowestInkUnder
+  lowestInkUnder = function(x0, x1)
+    local lowest = staffBottom
+    for _index_0 = 1, #inkSpans do
+      local span = inkSpans[_index_0]
+      if span.x0 < x1 and x0 < span.x1 and span.bottom > lowest then
+        lowest = span.bottom
+      end
+    end
+    return lowest
+  end
+  local margin = ctxt.minSpaceBelowStaff * ctxt.staffInterval
+  local optimized = maxLyricOrigin + (staffBottom + margin)
+  for i = self.notationsStartIndex, lastNeumeIndex - 1 do
+    local notation = notations[i + 1]
+    for j = 1, #notation.lyrics do
+      local _continue_0 = false
+      repeat
+        local lyric = notation.lyrics[j]
+        if not (lyric.text or lyric.verseNumber or lyric.verseNumberInEffect) then
+          _continue_0 = true
+          break
+        end
+        local x0 = notation.bounds.x + lyric:leftOffset()
+        local x1 = notation.bounds.x + lyric.bounds.x + lyric.bounds.width
+        local rowOffset = self:lyricRow(j - 1) * self.lyricLineHeight
+        optimized = math.max(optimized, lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset))
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+  end
+  if self.startingClef:hasLyrics() then
+    for j = 1, #self.startingClef.lyrics do
+      local _continue_0 = false
+      repeat
+        local lyric = self.startingClef.lyrics[j]
+        if not (lyric.text or lyric.verseNumber or lyric.verseNumberInEffect) then
+          _continue_0 = true
+          break
+        end
+        local x0 = self.startingClef.bounds.x + lyric:leftOffset()
+        local x1 = self.startingClef.bounds.x + lyric.bounds.x + lyric.bounds.width
+        local rowOffset = self:lyricRow(j - 1) * self.lyricLineHeight
+        optimized = math.max(optimized, lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset))
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+  end
+  local _list_2 = self.hyphenPrefixes
+  for _index_0 = 1, #_list_2 do
+    local prefix = _list_2[_index_0]
+    optimized = math.max(optimized, prefix.origin.y + (lowestInkUnder(prefix.bounds.x, prefix.bounds.x + prefix.bounds.width) + margin))
+  end
+  if self.numTranslationLines > 0 then
+    local maxTranslationOrigin = self.translationLineBaseline
+    for i = self.notationsStartIndex, lastNeumeIndex - 1 do
+      local _continue_0 = false
+      repeat
+        local notation = notations[i + 1]
+        if not (notation.translationText) then
+          _continue_0 = true
+          break
+        end
+        local rowOffset = self:lyricRow(#notation.lyrics) * self.lyricLineHeight
+        local _list_3 = notation.translationText
+        for _index_0 = 1, #_list_3 do
+          local _continue_1 = false
+          repeat
+            local text = _list_3[_index_0]
+            if not (text and text.bounds and text.origin) then
+              _continue_1 = true
+              break
+            end
+            local x0 = notation.bounds.x + text.bounds.x
+            optimized = math.max(optimized, (maxLyricOrigin - maxTranslationOrigin + text.origin.y) + (lowestInkUnder(x0, x0 + text.bounds.width) + margin - rowOffset))
+            rowOffset = rowOffset + self.translationLineHeight
+            _continue_1 = true
+          until true
+          if not _continue_1 then
+            break
+          end
+        end
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+  end
+  local oldBaseline = maxLyricOrigin + (self.notationBounds:bottom() + margin)
+  local notationBoundsOffset = self.notationBounds:bottom() + margin
+  if optimized < oldBaseline - 1e-7 then
+    self.lyricLineBaseline = optimized
+    notationBoundsOffset = optimized - maxLyricOrigin
+  else
+    self.lyricLineBaseline = oldBaseline
+  end
+  self.translationLineBaseline = self.translationLineBaseline + notationBoundsOffset
+  self.altLineBaseline = self.altLineBaseline + (self.notationBounds.y - self.altLineHeight - ctxt.staffInterval * 0.5)
+  return notationBoundsOffset
+end
+local placeLyricAndTextLines
+placeLyricAndTextLines = function(self, ctxt, lastNeumeIndex, aboveLinesLineHeight)
+  local notations = self.score.notations
+  local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  for i = self.notationsStartIndex, lastNeumeIndex - 1 do
+    local notation = notations[i + 1]
+    for j = 1, #notation.lyrics do
+      notation.lyrics[j].bounds.y = self:lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
+    end
+    local offset = self:lyricRow(#notation.lyrics) * self.lyricLineHeight
+    if notation.translationText then
+      for j = 1, #notation.translationText do
+        notation.translationText[j].bounds.y = offset + self.translationLineBaseline
+        offset = offset + self.translationLineHeight
+      end
+    end
+    if notation.alText then
+      offset = 0
+      for j = 1, #notation.alText do
+        notation.alText[j].bounds.y = offset + self.altLineBaseline
+        offset = offset - aboveLinesLineHeight
+      end
+    end
+  end
+  local _list_0 = self.hyphenPrefixes or { }
+  for _index_0 = 1, #_list_0 do
+    local prefix = _list_0[_index_0]
+    prefix.bounds.y = self.lyricLineBaseline
+    self.notationBounds:union(prefix.bounds)
+  end
+  self.extraTextOnlyHeight = 0
+  if ctxt.useExtraTextOnly then
+    local extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
+    if self.extraTextOnlyIndex == nil then
+      local lastNotation = notations[lastNeumeIndex] or { }
+      if isClass(lastNotation, ChantLineBreak) then
+        lastNotation = notations[lastNeumeIndex - 1] or { }
+      end
+      if isClass(lastNotation, TextOnly) and #lastNotation.lyrics == 1 and lastNotation.lyrics[1].bounds.height > self.lyricLineHeight then
+        self.extraTextOnlyHeight = self.lyricLineHeight
+      end
+    else
+      local xOffset = 0
+      local lyricLines = self.numLyricLines
+      for i = self.notationsStartIndex, self.extraTextOnlyIndex - 1 do
+        for j = 1, #notations[i + 1].lyrics do
+          local lyric = notations[i + 1].lyrics[j]
+          if lyric.text then
+            lyricLines = math.max(lyricLines, self:lyricRow(j - 1) + lyric.numLines)
+          end
+        end
+      end
+      local offset = (lyricLines - 1) * self.lyricLineHeight
+      offset = offset + (self.numTranslationLines * self.translationLineHeight)
+      local extraLines = lyricLines - self.numLyricLines
+      for i = self.extraTextOnlyIndex, lastIndex - 1 do
+        local _continue_0 = false
+        repeat
+          local notation = notations[i + 1]
+          local lyric = notation.lyrics[extraTextOnlyLyricIndex + 1]
+          if not (lyric) then
+            _continue_0 = true
+            break
+          end
+          if lyric.lineWidth then
+            xOffset = self.staffLeft - (notation.bounds.x + lyric.bounds.x)
+            offset = offset + self.lyricLineHeight
+            extraLines = extraLines + 1
+          end
+          extraLines = extraLines + (lyric.numLines - 1)
+          lyric.bounds.y = offset + self.lyricLineBaseline
+          notation.bounds.x = notation.bounds.x + xOffset
+          offset = offset + ((lyric.numLines - 1) * self.lyricLineHeight)
+          _continue_0 = true
+        until true
+        if not _continue_0 then
+          break
+        end
+      end
+      self.extraTextOnlyHeight = self.lyricLineHeight * extraLines
+    end
+  end
+  if self.startingClef:hasLyrics() then
+    for j = 1, #self.startingClef.lyrics do
+      self.startingClef.lyrics[j].bounds.y = self:lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
+    end
+  end
+end
+local placeDropCapAndAnnotation
+placeDropCapAndAnnotation = function(self, ctxt)
+  local staffLineCount = self.score.staffLineCount
+  local dropCap
+  if self.score:dropCapOnFirstLine(ctxt) then
+    dropCap = self.score.dropCap
+  else
+    dropCap = nil
+  end
+  if self.score.annotation ~= nil then
+    self.score.annotation.bounds.x = self.staffLeft / 2
+    self.score.annotation.bounds.y = -ctxt.staffInterval * (staffLineCount * 2 - 1)
+    if dropCap ~= nil then
+      self.score.annotation.bounds.y = self.score:annotationTop(ctxt, self.lyricLineBaseline, true)
+      if self.score.annotation.bounds.y < self.notationBounds.y then
+        self.notationBounds.height = self.notationBounds.height + (self.notationBounds.y - self.score.annotation.bounds.y)
+        self.notationBounds.y = self.score.annotation.bounds.y
+      end
+    end
+    self.score.annotation.bounds.y = self.score.annotation.bounds.y + self.score.annotation.origin.y
+  end
+  if dropCap ~= nil then
+    dropCap.bounds.x = dropCap:placementX(self.staffLeft)
+    dropCap.bounds.y = self.lyricLineBaseline - dropCap.origin.y
+    self.notationBounds:union(dropCap.bounds)
+    dropCap.bounds.y = self.lyricLineBaseline
+  end
+end
+local extendBoundsForTextLines
+extendBoundsForTextLines = function(self, ctxt, notationBoundsOffset, aboveLinesLineHeight, lastNeumeIndex)
+  local notations = self.score.notations
+  local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  if self.numLyricLines > 0 then
+    local textHeight = self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight + self.translationLineHeight * self.numTranslationLines
+    local textBottom = notationBoundsOffset + textHeight
+    local lyricDescender = fontDescender(ctxt, ctxt.textStyles.lyric) * ctxt.textStyles.lyric.size
+    local translationDescender = fontDescender(ctxt, ctxt.textStyles.translation) * ctxt.textStyles.translation.size
+    if lyricDescender > 0 or translationDescender > 0 then
+      for i = self.notationsStartIndex, lastIndex - 1 do
+        local _list_0 = notations[i + 1].lyrics
+        for _index_0 = 1, #_list_0 do
+          local lyric = _list_0[_index_0]
+          if lyric and lyric.bounds then
+            textBottom = math.max(textBottom, lyric.bounds.y + lyricDescender)
+          end
+        end
+        if i < lastNeumeIndex and notations[i + 1].translationText then
+          local _list_1 = notations[i + 1].translationText
+          for _index_0 = 1, #_list_1 do
+            local text = _list_1[_index_0]
+            if text and text.bounds then
+              textBottom = math.max(textBottom, text.bounds.y + translationDescender)
+            end
+          end
+        end
+      end
+    end
+    local lyricAndTextRect = Rect.new(0, notationBoundsOffset, 0, textBottom - notationBoundsOffset)
+    self.notationBounds:union(lyricAndTextRect)
+  end
+  if self.numAltLines > 0 then
+    local altLineTextRect = Rect.new(0, self.notationBounds.y - self.altLineHeight - 0.5 * ctxt.staffInterval - aboveLinesLineHeight * (self.numAltLines - 1), 0, aboveLinesLineHeight * self.numAltLines)
+    self.notationBounds:union(altLineTextRect)
+  end
+  if self.hasNotes then
+    self.notationBounds:union(Rect.new(0, -ctxt.staffInterval, 0, (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval))
+  end
+  for i = self.notationsStartIndex, lastIndex - 1 do
+    local _list_0 = notations[i + 1].lyrics
+    for _index_0 = 1, #_list_0 do
+      local lyric = _list_0[_index_0]
+      if lyric and js.truthy(lyric.protrusionWidth) then
+        self.notationBounds:union(Rect.new(lyric:getRight(), self.notationBounds.y, 0, 0))
+      end
+    end
+  end
+end
 local ChantLine = oop.extend(ChantLayoutElement, {
   init = function(self, score)
     ChantLayoutElement.init(self)
@@ -908,396 +1319,23 @@ local ChantLine = oop.extend(ChantLayoutElement, {
     return self.score.staffLineCount - 1
   end,
   performLayout = function(self, ctxt)
-    local staffSpaces = self.score.staffLineCount - 1
-    local staffLineCount = self.score.staffLineCount
     local notations = self.score.notations
     self.hasNotes = rangeHasNotes(notations, self.notationsStartIndex, self.numNotationsOnLine)
-    if self.hasNotes then
-      self.notationBounds = Rect.new(self.staffLeft, -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval, self.staffRight - self.staffLeft, (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval)
-    else
-      self.notationBounds = Rect.new(self.staffLeft, 0, self.staffRight - self.staffLeft, 0)
-    end
-    local staffBottom = self.notationBounds:bottom()
+    local staffBottom = initializeNotationBounds(self, ctxt)
     local lastNeumeIndex
     if self.extraTextOnlyIndex == nil then
       lastNeumeIndex = self.notationsStartIndex + self.numNotationsOnLine
     else
       lastNeumeIndex = self.extraTextOnlyIndex
     end
-    local lastIndex = self.notationsStartIndex + self.numNotationsOnLine
-    if self.hasNotes then
-      self.notationBounds:union(self.startingClef.bounds)
-    end
-    self.lyricLineHeight = ctxt.textStyles.lyric.size * (ctxt.textStyles.lyric.lineHeight or 1.1)
-    self.lyricLineBaseline = 0
-    self.numLyricLines = 0
-    self.altLineHeight = 0
-    self.altLineBaseline = 0
-    self.numAltLines = 0
-    self.translationLineHeight = ctxt.textStyles.translation.size * (ctxt.textStyles.translation.lineHeight or 1.1)
-    self.translationLineBaseline = 0
-    self.numTranslationLines = 0
-    local aboveLinesLineHeight = ctxt.textStyles.al.size * (ctxt.textStyles.al.lineHeight or 1.1)
-    local usedLyricLines = { }
-    local maxLyricOrigin = 0
-    for i = self.notationsStartIndex, lastNeumeIndex - 1 do
-      local notation = notations[i + 1]
-      if notation.bounds.height ~= 0 or notation.bounds.width ~= 0 then
-        self.notationBounds:union(notation.bounds)
-      end
-      for j = 1, #notation.lyrics do
-        local _continue_0 = false
-        repeat
-          local lyric = notation.lyrics[j]
-          if not lyric.text and not lyric.verseNumber and not lyric.verseNumberInEffect then
-            _continue_0 = true
-            break
-          end
-          usedLyricLines[j] = true
-          maxLyricOrigin = math.max(maxLyricOrigin, lyric.origin.y)
-          _continue_0 = true
-        until true
-        if not _continue_0 then
-          break
-        end
-      end
-      if notation.alText and self.numAltLines < #notation.alText then
-        if notation.alText[1].bounds.height > self.altLineHeight then
-          self.altLineHeight = notation.alText[1].bounds.height
-        end
-        self.altLineBaseline = math.max(self.altLineBaseline, notation.alText[1].origin.y)
-        self.numAltLines = math.max(self.numAltLines, #notation.alText)
-      end
-      if notation.translationText and notation.translationText[1] and notation.translationText[1].text then
-        self.translationLineBaseline = math.max(self.translationLineBaseline, notation.translationText[1].origin.y)
-        self.numTranslationLines = math.max(self.numTranslationLines, #notation.translationText)
-      end
-    end
-    self.lyricRows = { }
-    for j = 1, #usedLyricLines do
-      self.lyricRows[j] = self.numLyricLines
-      if usedLyricLines[j] then
-        self.numLyricLines = self.numLyricLines + 1
-      end
-    end
-    if self.custos then
-      self.notationBounds:union(self.custos.bounds)
-    end
-    local _list_0 = self.braces
-    for _index_0 = 1, #_list_0 do
-      local brace = _list_0[_index_0]
-      self.notationBounds:union(brace.bounds)
-    end
-    local _list_1 = self.slurs
-    for _index_0 = 1, #_list_1 do
-      local slur = _list_1[_index_0]
-      self.notationBounds:union(slur.bounds)
-    end
-    local nabcNotations = { }
-    for i = self.notationsStartIndex, lastNeumeIndex - 1 do
-      nabcNotations[#nabcNotations + 1] = notations[i + 1]
-    end
-    layoutNabcLines(ctxt, self, nabcNotations)
-    local inkSpans = { }
-    local addInkSpan
-    addInkSpan = function(x0, x1, bottom)
-      if x1 - x0 <= 0 then
-        return 
-      end
-      inkSpans[#inkSpans + 1] = {
-        x0 = x0,
-        x1 = x1,
-        bottom = bottom
-      }
-    end
-    if self.hasNotes then
-      local clefBounds = self.startingClef.bounds
-      addInkSpan(clefBounds.x, clefBounds.x + clefBounds.width, clefBounds.y + clefBounds.height)
-    end
-    for i = self.notationsStartIndex, lastNeumeIndex - 1 do
-      local notation = notations[i + 1]
-      local bounds = notation.bounds
-      addInkSpan(bounds.x, bounds.x + bounds.width, bounds.y + bounds.height)
-      local _list_2 = (notation.nabcNeumes or { })
-      for _index_0 = 1, #_list_2 do
-        local nabc = _list_2[_index_0]
-        local nabcBounds = nabc and nabc.bounds
-        if nabcBounds then
-          addInkSpan(notation.bounds.x + nabcBounds.x, notation.bounds.x + nabcBounds.x + nabcBounds.width, nabcBounds.y + nabcBounds.height)
-        end
-      end
-    end
-    if self.custos then
-      addInkSpan(self.custos.bounds.x, self.custos.bounds.x + self.custos.bounds.width, self.custos.bounds.y + self.custos.bounds.height)
-    end
-    local _list_2 = self.braces
-    for _index_0 = 1, #_list_2 do
-      local brace = _list_2[_index_0]
-      addInkSpan(brace.bounds.x, brace.bounds.x + brace.bounds.width, brace.bounds.y + brace.bounds.height)
-    end
-    local _list_3 = self.slurs
-    for _index_0 = 1, #_list_3 do
-      local slur = _list_3[_index_0]
-      addInkSpan(slur.bounds.x, slur.bounds.x + slur.bounds.width, slur.bounds.y + slur.bounds.height)
-    end
-    local lowestInkUnder
-    lowestInkUnder = function(x0, x1)
-      local lowest = staffBottom
-      for _index_0 = 1, #inkSpans do
-        local span = inkSpans[_index_0]
-        if span.x0 < x1 and x0 < span.x1 and span.bottom > lowest then
-          lowest = span.bottom
-        end
-      end
-      return lowest
-    end
-    local margin = ctxt.minSpaceBelowStaff * ctxt.staffInterval
-    local optimized = maxLyricOrigin + (staffBottom + margin)
-    for i = self.notationsStartIndex, lastNeumeIndex - 1 do
-      local notation = notations[i + 1]
-      for j = 1, #notation.lyrics do
-        local _continue_0 = false
-        repeat
-          local lyric = notation.lyrics[j]
-          if not (lyric.text or lyric.verseNumber or lyric.verseNumberInEffect) then
-            _continue_0 = true
-            break
-          end
-          local x0 = notation.bounds.x + lyric:leftOffset()
-          local x1 = notation.bounds.x + lyric.bounds.x + lyric.bounds.width
-          local rowOffset = self:lyricRow(j - 1) * self.lyricLineHeight
-          optimized = math.max(optimized, lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset))
-          _continue_0 = true
-        until true
-        if not _continue_0 then
-          break
-        end
-      end
-    end
-    if self.startingClef:hasLyrics() then
-      for j = 1, #self.startingClef.lyrics do
-        local _continue_0 = false
-        repeat
-          local lyric = self.startingClef.lyrics[j]
-          if not (lyric.text or lyric.verseNumber or lyric.verseNumberInEffect) then
-            _continue_0 = true
-            break
-          end
-          local x0 = self.startingClef.bounds.x + lyric:leftOffset()
-          local x1 = self.startingClef.bounds.x + lyric.bounds.x + lyric.bounds.width
-          local rowOffset = self:lyricRow(j - 1) * self.lyricLineHeight
-          optimized = math.max(optimized, lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset))
-          _continue_0 = true
-        until true
-        if not _continue_0 then
-          break
-        end
-      end
-    end
-    local _list_4 = self.hyphenPrefixes
-    for _index_0 = 1, #_list_4 do
-      local prefix = _list_4[_index_0]
-      optimized = math.max(optimized, prefix.origin.y + (lowestInkUnder(prefix.bounds.x, prefix.bounds.x + prefix.bounds.width) + margin))
-    end
-    if self.numTranslationLines > 0 then
-      local maxTranslationOrigin = self.translationLineBaseline
-      for i = self.notationsStartIndex, lastNeumeIndex - 1 do
-        local _continue_0 = false
-        repeat
-          local notation = notations[i + 1]
-          if not (notation.translationText) then
-            _continue_0 = true
-            break
-          end
-          local rowOffset = self:lyricRow(#notation.lyrics) * self.lyricLineHeight
-          local _list_5 = notation.translationText
-          for _index_0 = 1, #_list_5 do
-            local _continue_1 = false
-            repeat
-              local text = _list_5[_index_0]
-              if not (text and text.bounds and text.origin) then
-                _continue_1 = true
-                break
-              end
-              local x0 = notation.bounds.x + text.bounds.x
-              optimized = math.max(optimized, (maxLyricOrigin - maxTranslationOrigin + text.origin.y) + (lowestInkUnder(x0, x0 + text.bounds.width) + margin - rowOffset))
-              rowOffset = rowOffset + self.translationLineHeight
-              _continue_1 = true
-            until true
-            if not _continue_1 then
-              break
-            end
-          end
-          _continue_0 = true
-        until true
-        if not _continue_0 then
-          break
-        end
-      end
-    end
-    local oldBaseline = maxLyricOrigin + (self.notationBounds:bottom() + margin)
-    local notationBoundsOffset = self.notationBounds:bottom() + margin
-    if optimized < oldBaseline - 1e-7 then
-      self.lyricLineBaseline = optimized
-      notationBoundsOffset = optimized - maxLyricOrigin
-    else
-      self.lyricLineBaseline = oldBaseline
-    end
-    self.translationLineBaseline = self.translationLineBaseline + notationBoundsOffset
-    self.altLineBaseline = self.altLineBaseline + (self.notationBounds.y - self.altLineHeight - ctxt.staffInterval * 0.5)
-    for i = self.notationsStartIndex, lastNeumeIndex - 1 do
-      local notation = notations[i + 1]
-      for j = 1, #notation.lyrics do
-        notation.lyrics[j].bounds.y = self:lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
-      end
-      local offset = self:lyricRow(#notation.lyrics) * self.lyricLineHeight
-      if notation.translationText then
-        for j = 1, #notation.translationText do
-          notation.translationText[j].bounds.y = offset + self.translationLineBaseline
-          offset = offset + self.translationLineHeight
-        end
-      end
-      if notation.alText then
-        offset = 0
-        for j = 1, #notation.alText do
-          notation.alText[j].bounds.y = offset + self.altLineBaseline
-          offset = offset - aboveLinesLineHeight
-        end
-      end
-    end
-    local _list_5 = self.hyphenPrefixes or { }
-    for _index_0 = 1, #_list_5 do
-      local prefix = _list_5[_index_0]
-      prefix.bounds.y = self.lyricLineBaseline
-      self.notationBounds:union(prefix.bounds)
-    end
-    self.extraTextOnlyHeight = 0
-    if ctxt.useExtraTextOnly then
-      local extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
-      if self.extraTextOnlyIndex == nil then
-        local lastNotation = notations[lastNeumeIndex] or { }
-        if isClass(lastNotation, ChantLineBreak) then
-          lastNotation = notations[lastNeumeIndex - 1] or { }
-        end
-        if isClass(lastNotation, TextOnly) and #lastNotation.lyrics == 1 and lastNotation.lyrics[1].bounds.height > self.lyricLineHeight then
-          self.extraTextOnlyHeight = self.lyricLineHeight
-        end
-      else
-        local xOffset = 0
-        local lyricLines = self.numLyricLines
-        for i = self.notationsStartIndex, self.extraTextOnlyIndex - 1 do
-          for j = 1, #notations[i + 1].lyrics do
-            local lyric = notations[i + 1].lyrics[j]
-            if lyric.text then
-              lyricLines = math.max(lyricLines, self:lyricRow(j - 1) + lyric.numLines)
-            end
-          end
-        end
-        local offset = (lyricLines - 1) * self.lyricLineHeight
-        offset = offset + (self.numTranslationLines * self.translationLineHeight)
-        local extraLines = lyricLines - self.numLyricLines
-        for i = self.extraTextOnlyIndex, lastIndex - 1 do
-          local _continue_0 = false
-          repeat
-            local notation = notations[i + 1]
-            local lyric = notation.lyrics[extraTextOnlyLyricIndex + 1]
-            if not (lyric) then
-              _continue_0 = true
-              break
-            end
-            if lyric.lineWidth then
-              xOffset = self.staffLeft - (notation.bounds.x + lyric.bounds.x)
-              offset = offset + self.lyricLineHeight
-              extraLines = extraLines + 1
-            end
-            extraLines = extraLines + (lyric.numLines - 1)
-            lyric.bounds.y = offset + self.lyricLineBaseline
-            notation.bounds.x = notation.bounds.x + xOffset
-            offset = offset + ((lyric.numLines - 1) * self.lyricLineHeight)
-            _continue_0 = true
-          until true
-          if not _continue_0 then
-            break
-          end
-        end
-        self.extraTextOnlyHeight = self.lyricLineHeight * extraLines
-      end
-    end
-    if self.startingClef:hasLyrics() then
-      for j = 1, #self.startingClef.lyrics do
-        self.startingClef.lyrics[j].bounds.y = self:lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
-      end
-    end
+    local aboveLinesLineHeight, maxLyricOrigin = measureLyricMetrics(self, ctxt, lastNeumeIndex)
+    layoutAuxiliaryBounds(self, ctxt, lastNeumeIndex)
+    local notationBoundsOffset = computeLyricBaseline(self, ctxt, staffBottom, maxLyricOrigin, lastNeumeIndex)
+    placeLyricAndTextLines(self, ctxt, lastNeumeIndex, aboveLinesLineHeight)
     if self.isFirstLine then
-      local dropCap
-      if self.score:dropCapOnFirstLine(ctxt) then
-        dropCap = self.score.dropCap
-      else
-        dropCap = nil
-      end
-      if self.score.annotation ~= nil then
-        self.score.annotation.bounds.x = self.staffLeft / 2
-        self.score.annotation.bounds.y = -ctxt.staffInterval * (staffLineCount * 2 - 1)
-        if dropCap ~= nil then
-          self.score.annotation.bounds.y = self.score:annotationTop(ctxt, self.lyricLineBaseline, true)
-          if self.score.annotation.bounds.y < self.notationBounds.y then
-            self.notationBounds.height = self.notationBounds.height + (self.notationBounds.y - self.score.annotation.bounds.y)
-            self.notationBounds.y = self.score.annotation.bounds.y
-          end
-        end
-        self.score.annotation.bounds.y = self.score.annotation.bounds.y + self.score.annotation.origin.y
-      end
-      if dropCap ~= nil then
-        dropCap.bounds.x = dropCap:placementX(self.staffLeft)
-        dropCap.bounds.y = self.lyricLineBaseline - dropCap.origin.y
-        self.notationBounds:union(dropCap.bounds)
-        dropCap.bounds.y = self.lyricLineBaseline
-      end
+      placeDropCapAndAnnotation(self, ctxt)
     end
-    if self.numLyricLines > 0 then
-      local textHeight = self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight + self.translationLineHeight * self.numTranslationLines
-      local textBottom = notationBoundsOffset + textHeight
-      local lyricDescender = fontDescender(ctxt, ctxt.textStyles.lyric) * ctxt.textStyles.lyric.size
-      local translationDescender = fontDescender(ctxt, ctxt.textStyles.translation) * ctxt.textStyles.translation.size
-      if lyricDescender > 0 or translationDescender > 0 then
-        for i = self.notationsStartIndex, lastIndex - 1 do
-          local _list_6 = notations[i + 1].lyrics
-          for _index_0 = 1, #_list_6 do
-            local lyric = _list_6[_index_0]
-            if lyric and lyric.bounds then
-              textBottom = math.max(textBottom, lyric.bounds.y + lyricDescender)
-            end
-          end
-          if i < lastNeumeIndex and notations[i + 1].translationText then
-            local _list_7 = notations[i + 1].translationText
-            for _index_0 = 1, #_list_7 do
-              local text = _list_7[_index_0]
-              if text and text.bounds then
-                textBottom = math.max(textBottom, text.bounds.y + translationDescender)
-              end
-            end
-          end
-        end
-      end
-      local lyricAndTextRect = Rect.new(0, notationBoundsOffset, 0, textBottom - notationBoundsOffset)
-      self.notationBounds:union(lyricAndTextRect)
-    end
-    if self.numAltLines > 0 then
-      local altLineTextRect = Rect.new(0, self.notationBounds.y - self.altLineHeight - 0.5 * ctxt.staffInterval - aboveLinesLineHeight * (self.numAltLines - 1), 0, aboveLinesLineHeight * self.numAltLines)
-      self.notationBounds:union(altLineTextRect)
-    end
-    if self.hasNotes then
-      self.notationBounds:union(Rect.new(0, -ctxt.staffInterval, 0, (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval))
-    end
-    for i = self.notationsStartIndex, lastIndex - 1 do
-      local _list_6 = notations[i + 1].lyrics
-      for _index_0 = 1, #_list_6 do
-        local lyric = _list_6[_index_0]
-        if lyric and js.truthy(lyric.protrusionWidth) then
-          self.notationBounds:union(Rect.new(lyric:getRight(), self.notationBounds.y, 0, 0))
-        end
-      end
-    end
+    extendBoundsForTextLines(self, ctxt, notationBoundsOffset, aboveLinesLineHeight, lastNeumeIndex)
     local totalHeight = self.notationBounds.height
     self.bounds.x = 0
     self.bounds.y = self.notationBounds.y
