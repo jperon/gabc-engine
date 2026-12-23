@@ -948,8 +948,8 @@ base_opts = function(font, staff_interval, text_size)
   }
   return opts
 end
-local configure_opts
-configure_opts = function(opts, source, render_opts, deps, nabc_added)
+local configure_colors
+configure_colors = function(opts, render_opts)
   local staff_color = render_opts.staff_line_color or M.staff_line_color
   if staff_color then
     opts.staff_line_color = staff_color
@@ -960,6 +960,9 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   if render_opts.dimensions then
     opts.dimensions = render_opts.dimensions
   end
+end
+local configure_breaks
+configure_breaks = function(opts, render_opts)
   if render_opts.unison_break_behavior then
     opts.unisonBreakBehavior = render_opts.unison_break_behavior
   end
@@ -996,6 +999,9 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   if render_opts.hyphenate_within_syllables ~= nil then
     opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables
   end
+end
+local configure_lyrics
+configure_lyrics = function(opts, render_opts)
   if render_opts.rubric_italics ~= nil then
     opts.rubric_italics = render_opts.rubric_italics
   end
@@ -1014,6 +1020,9 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   if render_opts.annotationScale ~= nil then
     opts.annotationScale = render_opts.annotationScale
   end
+end
+local configure_widow
+configure_widow = function(opts, render_opts)
   if render_opts.avoid_final_widow ~= nil then
     opts.avoidFinalWidow = render_opts.avoid_final_widow
   end
@@ -1026,6 +1035,45 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   if render_opts.widow_max_compression ~= nil then
     opts.widowMaxCompression = render_opts.widow_max_compression
   end
+end
+local configure_dropcap_image
+configure_dropcap_image = function(opts, source, render_opts, deps, style)
+  local image_source = render_opts.dropCapImage
+  if not (image_source) then
+    local images = header_values(source, "initial-image")
+    image_source = images[1]
+  end
+  if not (image_source and style ~= 0) then
+    return 
+  end
+  local image = nil
+  if deps.load_image then
+    local ok, decoded = pcall(deps.load_image, image_source)
+    if ok and type(decoded) == "table" and decoded.width and decoded.height and decoded.rows and decoded.href then
+      image = decoded
+    else
+      deps.log.warn("gabc: lettrine image ignorée : " .. tostring((function()
+        if ok then
+          return "décodage vide ou incomplet"
+        else
+          return decoded
+        end
+      end)()))
+    end
+  else
+    deps.log.warn("gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image")
+  end
+  if image then
+    opts.dropCapImage = image
+    opts.dropCapImageHeight = render_opts.dropCapImageHeight
+    opts.dropCapImageMargin = render_opts.dropCapMargin
+    opts.dropCapImageScale = render_opts.dropCapImageScale
+    opts.dropCapImageX = render_opts.dropCapImageX
+    opts.dropCapImageY = render_opts.dropCapImageY
+  end
+end
+local configure_dropcap
+configure_dropcap = function(opts, source, render_opts, deps)
   local style = initial_style(source)
   if render_opts.dropCapLines ~= nil then
     style = render_opts.dropCapLines
@@ -1036,38 +1084,11 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   end
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
-  local image_source = render_opts.dropCapImage
-  if not (image_source) then
-    local images = header_values(source, "initial-image")
-    image_source = images[1]
-  end
-  if image_source and style ~= 0 then
-    local image = nil
-    if deps.load_image then
-      local ok, decoded = pcall(deps.load_image, image_source)
-      if ok and type(decoded) == "table" and decoded.width and decoded.height and decoded.rows and decoded.href then
-        image = decoded
-      else
-        deps.log.warn("gabc: lettrine image ignorée : " .. tostring((function()
-          if ok then
-            return "décodage vide ou incomplet"
-          else
-            return decoded
-          end
-        end)()))
-      end
-    else
-      deps.log.warn("gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image")
-    end
-    if image then
-      opts.dropCapImage = image
-      opts.dropCapImageHeight = render_opts.dropCapImageHeight
-      opts.dropCapImageMargin = render_opts.dropCapMargin
-      opts.dropCapImageScale = render_opts.dropCapImageScale
-      opts.dropCapImageX = render_opts.dropCapImageX
-      opts.dropCapImageY = render_opts.dropCapImageY
-    end
-  end
+  configure_dropcap_image(opts, source, render_opts, deps, style)
+  return style
+end
+local configure_annotation
+configure_annotation = function(opts, source, render_opts, style)
   local annotation = annotation_for(source, style, render_opts.mode)
   if annotation then
     if annotation.annotations then
@@ -1078,10 +1099,23 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
       opts.mode_differentia = annotation.differentia
     end
   end
-  opts.mode_number_system = "arabic"
+end
+local configure_nabc_font
+configure_nabc_font = function(opts, source, nabc_added)
   if nabc_added or (source:match("nabc%-lines%s*:%s*[1-9]")) then
     opts.nabcFont = nabc_font_for(source)
   end
+end
+local configure_opts
+configure_opts = function(opts, source, render_opts, deps, nabc_added)
+  configure_colors(opts, render_opts)
+  configure_breaks(opts, render_opts)
+  configure_lyrics(opts, render_opts)
+  configure_widow(opts, render_opts)
+  local style = configure_dropcap(opts, source, render_opts, deps)
+  configure_annotation(opts, source, render_opts, style)
+  opts.mode_number_system = "arabic"
+  configure_nabc_font(opts, source, nabc_added)
   return opts
 end
 local render_score

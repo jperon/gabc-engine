@@ -717,10 +717,10 @@ base_opts = (font, staff_interval, text_size) ->
   }
   opts
 
--- Réglages de l'hôte, lettrine et annotation, posés sur la table d'options.
-configure_opts = (opts, source, render_opts, deps, nabc_added) ->
-  -- L'option de rendu prime sur le réglage mémorisé par le visualiseur. Le
-  -- noir est transmis aussi : les lignes gardent leur défaut, mais
+-- Couleurs et dimensions : l'option de rendu prime sur le réglage mémorisé
+-- par le visualiseur.
+configure_colors = (opts, render_opts) ->
+  -- Le noir est transmis aussi : les lignes gardent leur défaut, mais
   -- l'annotation s'aligne sur la couleur demandée.
   staff_color = render_opts.staff_line_color or M.staff_line_color
   opts.staff_line_color = staff_color if staff_color
@@ -729,6 +729,9 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
   opts.annotation_color = render_opts.annotation_color if render_opts.annotation_color
   -- Dimensions nommées (noms Gregorio) transmises telles quelles à exsurge.
   opts.dimensions = render_opts.dimensions if render_opts.dimensions
+
+-- Coupures de syllabe, justification et préférences de ligne (exsurge).
+configure_breaks = (opts, render_opts) ->
   -- Coupures de syllabe (exsurge) : par défaut unisson insécable et
   -- 10/4/4 notes ; ces réglages optionnels rétablissent l'ancien comportement
   -- ou changent les seuils.
@@ -759,6 +762,10 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
   -- Césure intra-syllabe (exsurge) : option opt-in, défaut false ; le neume
   -- reste avec la dernière partie du mot, le préfixe finit la ligne précédente.
   opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables if render_opts.hyphenate_within_syllables != nil
+
+-- Rubriques, paroles et annotation : coloration implicite, condensation
+-- horizontale des glyphes et interlettrage (voir docs/agents/lyric-width.md).
+configure_lyrics = (opts, render_opts) ->
   -- Rubriques implicites (exsurge) : colorées comme <c> à la gravure, défaut
   -- true ; false les laisse noires (voir docs/agents/rubrics.md).
   opts.rubric_italics = render_opts.rubric_italics if render_opts.rubric_italics != nil
@@ -766,54 +773,64 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
   -- Paroles seulement : condensation/dilatation horizontale des glyphes
   -- (0,9–1,1 par défaut, bornes élargissables) et interlettrage en fraction
   -- du corps (±0,02) ; notes et rubriques au-dessus de la portée inchangées.
-  -- Voir docs/agents/lyric-width.md.
   opts.lyricWidthScale = render_opts.lyricWidthScale if render_opts.lyricWidthScale != nil
   opts.lyricWidthScaleBounds = render_opts.lyricWidthScaleBounds if render_opts.lyricWidthScaleBounds != nil
   opts.lyricLetterSpacing = render_opts.lyricLetterSpacing if render_opts.lyricLetterSpacing != nil
   -- Annotation au-dessus de la lettrine : facteur de taille (défaut 1).
   opts.annotationScale = render_opts.annotationScale if render_opts.annotationScale != nil
-  -- Veuve finale : seuils de reliquat et compression maximale (exsurge).
+
+-- Veuve finale : seuils de reliquat et compression maximale (exsurge).
+configure_widow = (opts, render_opts) ->
   opts.avoidFinalWidow = render_opts.avoid_final_widow if render_opts.avoid_final_widow != nil
   opts.widowNeumes = render_opts.widow_neumes if render_opts.widow_neumes != nil
   opts.widowWidth = render_opts.widow_width if render_opts.widow_width != nil
   opts.widowMaxCompression = render_opts.widow_max_compression if render_opts.widow_max_compression != nil
-  -- Lettrine : initial-style 0 la supprime, N fixe sa hauteur en lignes.
-  -- L'option de rendu dropCapLines prime sur l'en-tête (0 la supprime aussi).
+
+-- Lettrine image : option de rendu, sinon en-tête initial-image. L'image
+-- est décodée par l'hôte (gabc_env.load_image) ; sans décodeur ou en cas
+-- d'échec, on garde la lettrine texte avec un avertissement.
+configure_dropcap_image = (opts, source, render_opts, deps, style) ->
+  image_source = render_opts.dropCapImage
+  unless image_source
+    images = header_values source, "initial-image"
+    image_source = images[1]
+  return unless image_source and style != 0
+  image = nil
+  if deps.load_image
+    ok, decoded = pcall deps.load_image, image_source
+    if ok and type(decoded) == "table" and decoded.width and decoded.height and
+        decoded.rows and decoded.href
+      image = decoded
+    else
+      deps.log.warn "gabc: lettrine image ignorée : " ..
+        tostring(if ok then "décodage vide ou incomplet" else decoded)
+  else
+    deps.log.warn "gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image"
+  if image
+    opts.dropCapImage = image
+    opts.dropCapImageHeight = render_opts.dropCapImageHeight
+    opts.dropCapImageMargin = render_opts.dropCapMargin
+    -- Échelle et décalages du dessin (le paquet les résout depuis
+    -- initialscale / initialxoffset / initialyoffset).
+    opts.dropCapImageScale = render_opts.dropCapImageScale
+    opts.dropCapImageX = render_opts.dropCapImageX
+    opts.dropCapImageY = render_opts.dropCapImageY
+
+-- Lettrine : initial-style 0 la supprime, N fixe sa hauteur en lignes.
+-- L'option de rendu dropCapLines prime sur l'en-tête (0 la supprime aussi).
+-- Renvoie la hauteur retenue, relue par l'annotation.
+configure_dropcap = (opts, source, render_opts, deps) ->
   style = initial_style source
   style = render_opts.dropCapLines if render_opts.dropCapLines != nil
   style = math.floor style
   style = 0 if style < 0
   opts.useDropCap = style != 0
   opts.dropCapLines = style
-  -- Lettrine image : option de rendu, sinon en-tête initial-image. L'image
-  -- est décodée par l'hôte (gabc_env.load_image) ; sans décodeur ou en cas
-  -- d'échec, on garde la lettrine texte avec un avertissement.
-  image_source = render_opts.dropCapImage
-  unless image_source
-    images = header_values source, "initial-image"
-    image_source = images[1]
-  if image_source and style != 0
-    image = nil
-    if deps.load_image
-      ok, decoded = pcall deps.load_image, image_source
-      if ok and type(decoded) == "table" and decoded.width and decoded.height and
-          decoded.rows and decoded.href
-        image = decoded
-      else
-        deps.log.warn "gabc: lettrine image ignorée : " ..
-          tostring(if ok then "décodage vide ou incomplet" else decoded)
-    else
-      deps.log.warn "gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image"
-    if image
-      opts.dropCapImage = image
-      opts.dropCapImageHeight = render_opts.dropCapImageHeight
-      opts.dropCapImageMargin = render_opts.dropCapMargin
-      -- Échelle et décalages du dessin (le paquet les résout depuis
-      -- initialscale / initialxoffset / initialyoffset).
-      opts.dropCapImageScale = render_opts.dropCapImageScale
-      opts.dropCapImageX = render_opts.dropCapImageX
-      opts.dropCapImageY = render_opts.dropCapImageY
-  -- Annotation au-dessus de la lettrine (mode ou en-tête annotation).
+  configure_dropcap_image opts, source, render_opts, deps, style
+  style
+
+-- Annotation au-dessus de la lettrine (mode ou en-tête annotation).
+configure_annotation = (opts, source, render_opts, style) ->
   annotation = annotation_for source, style, render_opts.mode
   if annotation
     if annotation.annotations
@@ -822,13 +839,24 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
       opts.mode = annotation.mode
       opts.mode_modifier = annotation.modifier
       opts.mode_differentia = annotation.differentia
-  opts.mode_number_system = "arabic"
 
-  -- Le GABC ne nomme pas sa police NABC : on prend celle qui dessine le
-  -- mieux ses neumes (St-Gall à égalité) quand l'en-tête l'annonce ou quand
-  -- on vient de l'ajouter au vu des notes.
+-- NABC : le GABC ne nomme pas sa police, on prend celle qui dessine le
+-- mieux ses neumes (St-Gall à égalité) quand l'en-tête l'annonce ou quand
+-- on vient de l'ajouter au vu des notes.
+configure_nabc_font = (opts, source, nabc_added) ->
   if nabc_added or (source\match "nabc%-lines%s*:%s*[1-9]")
     opts.nabcFont = nabc_font_for source
+
+-- Réglages de l'hôte, lettrine et annotation, posés sur la table d'options.
+configure_opts = (opts, source, render_opts, deps, nabc_added) ->
+  configure_colors opts, render_opts
+  configure_breaks opts, render_opts
+  configure_lyrics opts, render_opts
+  configure_widow opts, render_opts
+  style = configure_dropcap opts, source, render_opts, deps
+  configure_annotation opts, source, render_opts, style
+  opts.mode_number_system = "arabic"
+  configure_nabc_font opts, source, nabc_added
   opts
 
 -- Rendu du score : nominal, ou sonde/recherche du nombre de systèmes.
