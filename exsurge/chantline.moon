@@ -481,6 +481,491 @@ sumCondensable = (spaces) ->
     sum += space.condensable
   sum
 
+-- Étapes nommées de ChantLine.buildFromChantNotationIndex : mêmes ordres
+-- d'effets, mêmes arrondis et mêmes branches que le corps d'origine.
+
+-- Rupture forcée après `curr` quand la notation suivante déborderait à droite.
+computeForceBreak = (self, curr, prevNeume, i, rightNotationBoundary) ->
+  lastNotationIndex = #self.score.notations - 1
+  planned = self.plannedEnd != nil and i < self.plannedEnd
+  forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and
+    not isClass(curr, Custos) and
+    not (isClass(curr, TextOnly) and curr\hasLyrics! and R.test(ijStarRegex, curr.lyrics[1].text)) and
+    lastNotationIndex - i > 1 and not prevNeume.keepWithNext and
+    prevNeume.bounds\right! >= rightNotationBoundary
+  forceBreak or self.plannedEnd == i or
+    (self.extraTextOnlyIndex != nil and not isClass(curr, TextOnly) and
+     not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr\hasLyrics!)
+
+-- Coupure préférée après une barre d'au moins une mineure quand il reste moins
+-- de barBreakPreference × k × (poids − 1) de portée : mêmes fins de ligne
+-- qu'une coupure ordinaire (justification recalculée, neumes recensés).
+preferBreakAfterDivider = (self, ctxt, curr, i, prevLyrics) ->
+  notations = self.score.notations
+  lastNotationIndex = #notations - 1
+  weight = B.weight curr
+  preference = math.max 0, ctxt.barBreakPreference or 0
+  threshold = preference * barBreakGreedyFactor * (weight - 1) *
+    (self.staffRight - self.staffLeft)
+  nextNotation = notations[i + 2]
+  remaining = self\getWhitespaceOnRight ctxt
+  if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and
+      i < lastNotationIndex and nextNotation and
+      not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and
+      not nextNotation.isDivider and not hasVerseSign(ctxt, nextNotation) and
+      (nextNotation.isNeume or nextNotation.isAccidental or
+        (isClass(nextNotation, TextOnly) and nextNotation\hasLyrics!))
+    self\findNeumesToJustify prevLyrics
+    true
+  else
+    false
+
+-- Repose le custos et la barre qui le précède après une coupure, et rend les
+-- paroles de la notation qui commence la ligne (l'appelant les réutilise).
+placeCustosBeforeDivider = (self, ctxt, j, condensableSpaces) ->
+  notations = self.score.notations
+  prevOnLine = if j - 2 >= self.notationsStartIndex then notations[j - 1] else self.startingClef
+  prevLyrics = {}
+  k = j - 2
+  while k >= self.notationsStartIndex
+    if notations[k + 1]\hasLyrics!
+      LyricArray.mergeIn prevLyrics, notations[k + 1].lyrics
+      break
+    k -= 1
+  if k < self.notationsStartIndex and self.startingClef\hasLyrics!
+    LyricArray.mergeIn prevLyrics, self.startingClef.lyrics
+  condensableSpaces.sum -= table.remove(condensableSpaces).condensable
+  condensableSpaces.sum -= table.remove(condensableSpaces).condensable
+  self\positionNotationElement ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces
+  self.custos = notations[j]
+  self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+  prevLyrics
+
+-- Fixe hasNotes, la dernière notation réelle de la ligne et la justification,
+-- puis rend si la ligne est la dernière du morceau.
+settleLineJustification = (self, ctxt, width, prevLyrics) ->
+  notations = self.score.notations
+  self.hasNotes = rangeHasNotes notations, self.notationsStartIndex, self.numNotationsOnLine
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
+  last = notations[lastIndex + 1] or {}
+  while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly))
+    lastIndex -= 1
+    last = notations[lastIndex + 1]
+  isLastLine = self.notationsStartIndex + self.numNotationsOnLine == #notations
+  if (self.justify and self.extraTextOnlyIndex != nil) or (width > 0 and isLastLine)
+    self\findNeumesToJustify prevLyrics unless self.toJustify
+    -- Même règle que ci-dessus : la moyenne se calcule sur les seuls
+    -- points inter-mots, l'option n'ouvre pas la dernière ligne.
+    self.justify = (not isLastLine or last.isDivider) and
+      self\getWhitespaceOnRight(ctxt) / (self\countInterWordPoints! or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  -- Ligne étirée au-delà du plafond : quand aucune coupure antérieure ne
+  -- reste sous le plafond, garder la coupure mais laisser la ligne moins
+  -- remplie (écarts naturels, blanc au bord droit) plutôt que de l'étirer.
+  if ctxt.greedyStretchLimit and self.justify and width > 0 and not isLastLine
+    points = #(self.toJustify or {})
+    extraSpace = self\getWhitespaceOnRight ctxt
+    cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    if points > 0 and extraSpace > 0 and extraSpace / points > cap + 1e-9
+      self.justify = false
+  isLastLine
+
+-- Custos automatique de fin de ligne, puis oubli du custos sur une ligne sans
+-- note (rubrique).
+placeEndOfLineCustos = (self, ctxt) ->
+  notations = self.score.notations
+  if not self.custos and self.hasNotes and self\wantsEolCustos(ctxt)
+    k = self.notationsStartIndex + self.numNotationsOnLine
+    while k < #notations
+      notation = notations[k + 1]
+      if notation.isNeume
+        self.custos = Custos.new true
+        ctxt.currNotationIndex = k - 1
+        self.custos\performLayout ctxt
+        -- Toujours au bord droit du système, que la ligne soit justifiée ou
+        -- non : collé à la dernière notation (barre comprise) ou calculé sur
+        -- un prevNeume resté hors ligne, il était mal placé.
+        self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+        break
+      k += 1
+  self.custos = nil unless self.hasNotes
+
+-- Césure intra-syllabe en fin de ligne : le préfixe latin reste sur la ligne,
+-- la notation et le suffixe passent au système suivant.
+tryIntraSyllableHyphenation = (self, ctxt) ->
+  notations = self.score.notations
+  return unless ctxt.hyphenateWithinSyllables and self.extraTextOnlyIndex == nil
+  nextIndex = self.notationsStartIndex + self.numNotationsOnLine
+  nextNotation = notations[nextIndex + 1]
+  lastPlaced = notations[nextIndex]
+  return if lastPlaced and isClass(lastPlaced, ChantLineBreak)
+  candidate = nextNotation and splitCandidates ctxt, self.score, nextNotation, nextIndex
+  return unless candidate
+  lyric = candidate.lyric
+  candidates = candidate.candidates
+  available = self\getWhitespaceOnRight ctxt
+  minGap = ctxt.minLyricWordSpacing or 0
+  prefer = true
+  if ctxt.justifyBetweenSyllables
+    points = if self.toJustify then self\countInterWordPoints! else 0
+    if points <= 0
+      count = 0
+      for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1
+        n = notations[i + 1]
+        count += 1 if n and n\hasLyrics!
+      points = math.max 0, count - 1
+    cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    prefer = available / math.max(1, points) >= cap - 1e-9
+  if prefer and available > 0
+    selected = nil
+    for k = #candidates, 1, -1
+      off = candidates[k]
+      width = lyric\measureSubstring(ctxt, off) + ctxt.hyphenWidth
+      if width <= available + 1e-9
+        selected = off
+        break
+    if selected != nil
+      prefix = lyric\applyHyphenSplit ctxt, selected
+      prefix.bounds.x = self.staffRight - prefix.bounds.width
+      self.hyphenPrefixes[#self.hyphenPrefixes + 1] = prefix
+      self.hyphenPrefixReserve = math.min prefix.bounds.width + minGap, available
+      self.intraSyllableSplit = {
+        notation: nextNotation
+        lyric: lyric
+        offset: selected
+        prefix: prefix
+      }
+
+-- Connecteurs de fin de ligne : le tiret de la dernière parole reste dans la
+-- largeur, rétréci si le bord droit le serre.
+fitLineEndConnectors = (self, ctxt, width) ->
+  whitespace = nil
+  rightEdge = self.staffRight
+  if width > 0
+    whitespace = self\getWhitespaceOnRight!
+    rightEdge -= whitespace if whitespace < 0
+  k = 1
+  while self.lastLyrics and self.lastLyrics[k]
+    lyric = self.lastLyrics[k]
+    if lyric\allowsConnector!
+      lyric\setNeedsConnector true, 0
+      if width > 0 and ctxt.minLyricWordSpacing < ctxt.hyphenWidth
+        whitespace = rightEdge - lyric\getRight!
+        if whitespace < 0
+          shrinkConnector ctxt, lyric, #self.lastLyrics, ctxt.hyphenWidth + whitespace
+    k += 1
+
+-- Dernières retouches d'une ligne coupée : justification, connecteurs,
+-- altérations cachées, barres, bord droit, signes de verset, puis bord droit
+-- ramené à la dernière notation sur une dernière ligne non étendue.
+adjustLineAfterBreak = (self, ctxt, width, isLastLine, condensableSpaces) ->
+  notations = self.score.notations
+  if width <= 0
+    lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
+    self.staffRight = lastNotation.bounds\right! if lastNotation
+    self.justify = false
+  self\justifyElements ctxt, self.justify, condensableSpaces
+  self\adjustConnectors ctxt
+  self\alignHiddenAccidentals!
+  self\centerDividers ctxt
+  self\keepWithinStaffRight ctxt
+  self\retreatVerseSigns ctxt
+  if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
+    lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
+    self.staffRight = lastNotation.bounds\right! if lastNotation
+
+-- Étapes nommées de ChantLine.performLayout : bornes de la portée, métriques
+-- des paroles, ligne de base, placement des textes et extension des bornes.
+-- Mêmes ordres d'effets et mêmes arrondis que le corps d'origine.
+
+-- Bornes de la portée (ou boîte vide pour un système sans note) et bas de la
+-- portée seule, plancher de la ligne de paroles quand rien ne descend plus bas.
+initializeNotationBounds = (self, ctxt) ->
+  staffSpaces = self.score.staffLineCount - 1
+  staffLineCount = self.score.staffLineCount
+  if self.hasNotes
+    self.notationBounds = Rect.new self.staffLeft,
+      -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval,
+      self.staffRight - self.staffLeft,
+      (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval
+  else
+    self.notationBounds = Rect.new self.staffLeft, 0, self.staffRight - self.staffLeft, 0
+  staffBottom = self.notationBounds\bottom!
+  self.notationBounds\union self.startingClef.bounds if self.hasNotes
+  staffBottom
+
+-- Hauteurs de lignes de paroles, textes alternatifs et traductions, puis rang
+-- de chaque ligne de paroles. Rend la hauteur des `alt` et l'origine maximale
+-- des paroles.
+measureLyricMetrics = (self, ctxt, lastNeumeIndex) ->
+  notations = self.score.notations
+  self.lyricLineHeight = ctxt.textStyles.lyric.size * (ctxt.textStyles.lyric.lineHeight or 1.1)
+  self.lyricLineBaseline = 0
+  self.numLyricLines = 0
+  self.altLineHeight = 0
+  self.altLineBaseline = 0
+  self.numAltLines = 0
+  self.translationLineHeight = ctxt.textStyles.translation.size * (ctxt.textStyles.translation.lineHeight or 1.1)
+  self.translationLineBaseline = 0
+  self.numTranslationLines = 0
+  aboveLinesLineHeight = ctxt.textStyles.al.size * (ctxt.textStyles.al.lineHeight or 1.1)
+  usedLyricLines = {}
+  maxLyricOrigin = 0
+  for i = self.notationsStartIndex, lastNeumeIndex - 1
+    notation = notations[i + 1]
+    if notation.bounds.height != 0 or notation.bounds.width != 0
+      self.notationBounds\union notation.bounds
+    for j = 1, #notation.lyrics
+      lyric = notation.lyrics[j]
+      if not lyric.text and not lyric.verseNumber and not lyric.verseNumberInEffect
+        continue
+      usedLyricLines[j] = true
+      maxLyricOrigin = math.max maxLyricOrigin, lyric.origin.y
+    if notation.alText and self.numAltLines < #notation.alText
+      if notation.alText[1].bounds.height > self.altLineHeight
+        self.altLineHeight = notation.alText[1].bounds.height
+      self.altLineBaseline = math.max self.altLineBaseline, notation.alText[1].origin.y
+      self.numAltLines = math.max self.numAltLines, #notation.alText
+    if notation.translationText and notation.translationText[1] and notation.translationText[1].text
+      self.translationLineBaseline = math.max self.translationLineBaseline, notation.translationText[1].origin.y
+      self.numTranslationLines = math.max self.numTranslationLines, #notation.translationText
+  self.lyricRows = {}
+  for j = 1, #usedLyricLines
+    self.lyricRows[j] = self.numLyricLines
+    self.numLyricLines += 1 if usedLyricLines[j]
+  aboveLinesLineHeight, maxLyricOrigin
+
+-- Custos, accolades, liaisons et nabc entrent dans les bornes de notation.
+layoutAuxiliaryBounds = (self, ctxt, lastNeumeIndex) ->
+  notations = self.score.notations
+  self.notationBounds\union self.custos.bounds if self.custos
+  for brace in *self.braces
+    self.notationBounds\union brace.bounds
+  for slur in *self.slurs
+    self.notationBounds\union slur.bounds
+  nabcNotations = {}
+  for i = self.notationsStartIndex, lastNeumeIndex - 1
+    nabcNotations[#nabcNotations + 1] = notations[i + 1]
+  layoutNabcLines ctxt, self, nabcNotations
+
+-- Ligne de base des paroles : chaque texte ne dégage que l'encre qui le
+-- surplombe, avec la marge habituelle sous la portée ; la ligne de base reste
+-- commune à tout le système. Rend le décalage des bornes de notation.
+computeLyricBaseline = (self, ctxt, staffBottom, maxLyricOrigin, lastNeumeIndex) ->
+  notations = self.score.notations
+  -- Encre de notation susceptible de heurter un texte de paroles : une
+  -- note de mélisme que ne surplombe aucune syllabe ne descend pas la
+  -- ligne, seules comptent les encres qui tombent sous la largeur d'un
+  -- texte.
+  inkSpans = {}
+  addInkSpan = (x0, x1, bottom) ->
+    return if x1 - x0 <= 0
+    inkSpans[#inkSpans + 1] = { x0: x0, x1: x1, bottom: bottom }
+  if self.hasNotes
+    clefBounds = self.startingClef.bounds
+    addInkSpan clefBounds.x, clefBounds.x + clefBounds.width,
+      clefBounds.y + clefBounds.height
+  for i = self.notationsStartIndex, lastNeumeIndex - 1
+    notation = notations[i + 1]
+    bounds = notation.bounds
+    addInkSpan bounds.x, bounds.x + bounds.width, bounds.y + bounds.height
+    for nabc in *(notation.nabcNeumes or {})
+      nabcBounds = nabc and nabc.bounds
+      if nabcBounds
+        addInkSpan notation.bounds.x + nabcBounds.x,
+          notation.bounds.x + nabcBounds.x + nabcBounds.width,
+          nabcBounds.y + nabcBounds.height
+  if self.custos
+    addInkSpan self.custos.bounds.x, self.custos.bounds.x + self.custos.bounds.width,
+      self.custos.bounds.y + self.custos.bounds.height
+  for brace in *self.braces
+    addInkSpan brace.bounds.x, brace.bounds.x + brace.bounds.width,
+      brace.bounds.y + brace.bounds.height
+  for slur in *self.slurs
+    addInkSpan slur.bounds.x, slur.bounds.x + slur.bounds.width,
+      slur.bounds.y + slur.bounds.height
+  lowestInkUnder = (x0, x1) ->
+    lowest = staffBottom
+    for span in *inkSpans
+      if span.x0 < x1 and x0 < span.x1 and span.bottom > lowest
+        lowest = span.bottom
+    lowest
+  margin = ctxt.minSpaceBelowStaff * ctxt.staffInterval
+  optimized = maxLyricOrigin + (staffBottom + margin)
+  for i = self.notationsStartIndex, lastNeumeIndex - 1
+    notation = notations[i + 1]
+    for j = 1, #notation.lyrics
+      lyric = notation.lyrics[j]
+      continue unless lyric.text or lyric.verseNumber or lyric.verseNumberInEffect
+      x0 = notation.bounds.x + lyric\leftOffset!
+      x1 = notation.bounds.x + lyric.bounds.x + lyric.bounds.width
+      rowOffset = self\lyricRow(j - 1) * self.lyricLineHeight
+      optimized = math.max optimized,
+        lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset)
+  if self.startingClef\hasLyrics!
+    for j = 1, #self.startingClef.lyrics
+      lyric = self.startingClef.lyrics[j]
+      continue unless lyric.text or lyric.verseNumber or lyric.verseNumberInEffect
+      x0 = self.startingClef.bounds.x + lyric\leftOffset!
+      x1 = self.startingClef.bounds.x + lyric.bounds.x + lyric.bounds.width
+      rowOffset = self\lyricRow(j - 1) * self.lyricLineHeight
+      optimized = math.max optimized,
+        lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset)
+  for prefix in *self.hyphenPrefixes
+    optimized = math.max optimized,
+      prefix.origin.y + (lowestInkUnder(prefix.bounds.x,
+        prefix.bounds.x + prefix.bounds.width) + margin)
+  if self.numTranslationLines > 0
+    maxTranslationOrigin = self.translationLineBaseline
+    for i = self.notationsStartIndex, lastNeumeIndex - 1
+      notation = notations[i + 1]
+      continue unless notation.translationText
+      rowOffset = self\lyricRow(#notation.lyrics) * self.lyricLineHeight
+      for text in *notation.translationText
+        continue unless text and text.bounds and text.origin
+        x0 = notation.bounds.x + text.bounds.x
+        optimized = math.max optimized,
+          (maxLyricOrigin - maxTranslationOrigin + text.origin.y) +
+            (lowestInkUnder(x0, x0 + text.bounds.width) + margin - rowOffset)
+        rowOffset += self.translationLineHeight
+  oldBaseline = maxLyricOrigin + (self.notationBounds\bottom! + margin)
+  -- Le calcul par texte retrouve l'ancienne valeur à un arrondi près :
+  -- garder alors l'ancienne, pour que les systèmes sans note grave restent
+  -- identiques à l'octet.
+  notationBoundsOffset = self.notationBounds\bottom! + margin
+  if optimized < oldBaseline - 1e-7
+    self.lyricLineBaseline = optimized
+    notationBoundsOffset = optimized - maxLyricOrigin
+  else
+    self.lyricLineBaseline = oldBaseline
+  self.translationLineBaseline += notationBoundsOffset
+  self.altLineBaseline += self.notationBounds.y - self.altLineHeight - ctxt.staffInterval * 0.5
+  notationBoundsOffset
+
+-- Position verticale des paroles, traductions, textes `alt`, préfixes de tiret,
+-- lignes de texte seul et paroles de la clé de départ.
+placeLyricAndTextLines = (self, ctxt, lastNeumeIndex, aboveLinesLineHeight) ->
+  notations = self.score.notations
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  for i = self.notationsStartIndex, lastNeumeIndex - 1
+    notation = notations[i + 1]
+    for j = 1, #notation.lyrics
+      notation.lyrics[j].bounds.y = self\lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
+    offset = self\lyricRow(#notation.lyrics) * self.lyricLineHeight
+    if notation.translationText
+      for j = 1, #notation.translationText
+        notation.translationText[j].bounds.y = offset + self.translationLineBaseline
+        offset += self.translationLineHeight
+    if notation.alText
+      offset = 0
+      for j = 1, #notation.alText
+        notation.alText[j].bounds.y = offset + self.altLineBaseline
+        offset -= aboveLinesLineHeight
+  for prefix in *self.hyphenPrefixes or {}
+    prefix.bounds.y = self.lyricLineBaseline
+    self.notationBounds\union prefix.bounds
+  self.extraTextOnlyHeight = 0
+  if ctxt.useExtraTextOnly
+    extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
+    if self.extraTextOnlyIndex == nil
+      lastNotation = notations[lastNeumeIndex] or {}
+      lastNotation = notations[lastNeumeIndex - 1] or {} if isClass(lastNotation, ChantLineBreak)
+      if isClass(lastNotation, TextOnly) and #lastNotation.lyrics == 1 and
+          lastNotation.lyrics[1].bounds.height > self.lyricLineHeight
+        self.extraTextOnlyHeight = self.lyricLineHeight
+    else
+      xOffset = 0
+      lyricLines = self.numLyricLines
+      for i = self.notationsStartIndex, self.extraTextOnlyIndex - 1
+        for j = 1, #notations[i + 1].lyrics
+          lyric = notations[i + 1].lyrics[j]
+          if lyric.text
+            lyricLines = math.max lyricLines, self\lyricRow(j - 1) + lyric.numLines
+      offset = (lyricLines - 1) * self.lyricLineHeight
+      offset += self.numTranslationLines * self.translationLineHeight
+      extraLines = lyricLines - self.numLyricLines
+      for i = self.extraTextOnlyIndex, lastIndex - 1
+        notation = notations[i + 1]
+        lyric = notation.lyrics[extraTextOnlyLyricIndex + 1]
+        continue unless lyric
+        if lyric.lineWidth
+          -- Le texte n'a pas tenu sur la ligne : il occupe sa propre ligne
+          -- de paroles, au fer à gauche du système (le GR imprime ces
+          -- rubriques depuis la marge). Viser le bord droit débordait du
+          -- système pour une rubrique longue.
+          xOffset = self.staffLeft - (notation.bounds.x + lyric.bounds.x)
+          offset += self.lyricLineHeight
+          extraLines += 1
+        extraLines += lyric.numLines - 1
+        lyric.bounds.y = offset + self.lyricLineBaseline
+        notation.bounds.x += xOffset
+        offset += (lyric.numLines - 1) * self.lyricLineHeight
+      self.extraTextOnlyHeight = self.lyricLineHeight * extraLines
+  if self.startingClef\hasLyrics!
+    for j = 1, #self.startingClef.lyrics
+      self.startingClef.lyrics[j].bounds.y = self\lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
+
+-- Première ligne : annotation au-dessus de la portée et lettrine, ancrées sur
+-- la ligne de base des paroles.
+placeDropCapAndAnnotation = (self, ctxt) ->
+  staffLineCount = self.score.staffLineCount
+  dropCap = if self.score\dropCapOnFirstLine(ctxt) then self.score.dropCap else nil
+  if self.score.annotation != nil
+    self.score.annotation.bounds.x = self.staffLeft / 2
+    self.score.annotation.bounds.y = -ctxt.staffInterval * (staffLineCount * 2 - 1)
+    if dropCap != nil
+      self.score.annotation.bounds.y = self.score\annotationTop ctxt, self.lyricLineBaseline, true
+      if self.score.annotation.bounds.y < self.notationBounds.y
+        self.notationBounds.height += self.notationBounds.y - self.score.annotation.bounds.y
+        self.notationBounds.y = self.score.annotation.bounds.y
+    self.score.annotation.bounds.y += self.score.annotation.origin.y
+  if dropCap != nil
+    dropCap.bounds.x = dropCap\placementX self.staffLeft
+    dropCap.bounds.y = self.lyricLineBaseline - dropCap.origin.y
+    self.notationBounds\union dropCap.bounds
+    dropCap.bounds.y = self.lyricLineBaseline
+
+-- Les textes (paroles, traductions, alt) et les protrusions étendent les bornes
+-- de notation vers le bas et la droite.
+extendBoundsForTextLines = (self, ctxt, notationBoundsOffset, aboveLinesLineHeight, lastNeumeIndex) ->
+  notations = self.score.notations
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine
+  if self.numLyricLines > 0
+    textHeight = self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight +
+      self.translationLineHeight * self.numTranslationLines
+    textBottom = notationBoundsOffset + textHeight
+    -- La boîte de ligne (taille × 1,1) peut laisser moins de place sous la
+    -- ligne de base que les jambages de la police (Q, g, q, virgule),
+    -- surtout quand une parole vide ou haute relève la ligne de base. La
+    -- frontière de système passe alors dans les jambages, et la tranche
+    -- suivante les redessine en tête de page. On réserve la profondeur du
+    -- descender de la police sous la dernière ligne de paroles.
+    lyricDescender = fontDescender(ctxt, ctxt.textStyles.lyric) * ctxt.textStyles.lyric.size
+    translationDescender = fontDescender(ctxt, ctxt.textStyles.translation) *
+      ctxt.textStyles.translation.size
+    if lyricDescender > 0 or translationDescender > 0
+      for i = self.notationsStartIndex, lastIndex - 1
+        for lyric in *notations[i + 1].lyrics
+          if lyric and lyric.bounds
+            textBottom = math.max textBottom, lyric.bounds.y + lyricDescender
+        if i < lastNeumeIndex and notations[i + 1].translationText
+          for text in *notations[i + 1].translationText
+            if text and text.bounds
+              textBottom = math.max textBottom, text.bounds.y + translationDescender
+    lyricAndTextRect = Rect.new 0, notationBoundsOffset, 0, textBottom - notationBoundsOffset
+    self.notationBounds\union lyricAndTextRect
+  if self.numAltLines > 0
+    altLineTextRect = Rect.new 0,
+      self.notationBounds.y - self.altLineHeight - 0.5 * ctxt.staffInterval - aboveLinesLineHeight * (self.numAltLines - 1),
+      0, aboveLinesLineHeight * self.numAltLines
+    self.notationBounds\union altLineTextRect
+  if self.hasNotes
+    self.notationBounds\union Rect.new(0, -ctxt.staffInterval, 0,
+      (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval)
+  for i = self.notationsStartIndex, lastIndex - 1
+    for lyric in *notations[i + 1].lyrics
+      if lyric and js.truthy(lyric.protrusionWidth)
+        self.notationBounds\union Rect.new(lyric\getRight!, self.notationBounds.y, 0, 0)
+
 -- ChantLine.ts:344
 ChantLine = oop.extend ChantLayoutElement, {
   init: (self, score) ->
@@ -519,267 +1004,19 @@ ChantLine = oop.extend ChantLayoutElement, {
 
   -- ChantLine.ts:476
   performLayout: (self, ctxt) ->
-    staffSpaces = self.score.staffLineCount - 1
-    staffLineCount = self.score.staffLineCount
     notations = self.score.notations
     -- Un système sans aucune note (rubrique) se grave en texte seul : ni
     -- portée, ni clé, ni custos, et sa hauteur réservée est celle du texte.
     self.hasNotes = rangeHasNotes notations, self.notationsStartIndex, self.numNotationsOnLine
-    if self.hasNotes
-      self.notationBounds = Rect.new self.staffLeft,
-        -(ctxt.staffLineWeight / 2 + staffLineCount * 2 - 1 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval,
-        self.staffRight - self.staffLeft,
-        (ctxt.staffLineWeight + staffSpaces * 2 + ctxt.minSpaceAboveStaff) * ctxt.staffInterval
-    else
-      self.notationBounds = Rect.new self.staffLeft, 0, self.staffRight - self.staffLeft, 0
-    -- Bas de la portée seule : plancher de la ligne de paroles quand rien
-    -- ne descend plus bas.
-    staffBottom = self.notationBounds\bottom!
+    staffBottom = initializeNotationBounds self, ctxt
     lastNeumeIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
-    lastIndex = self.notationsStartIndex + self.numNotationsOnLine
-    self.notationBounds\union self.startingClef.bounds if self.hasNotes
-    self.lyricLineHeight = ctxt.textStyles.lyric.size * (ctxt.textStyles.lyric.lineHeight or 1.1)
-    self.lyricLineBaseline = 0
-    self.numLyricLines = 0
-    self.altLineHeight = 0
-    self.altLineBaseline = 0
-    self.numAltLines = 0
-    self.translationLineHeight = ctxt.textStyles.translation.size * (ctxt.textStyles.translation.lineHeight or 1.1)
-    self.translationLineBaseline = 0
-    self.numTranslationLines = 0
-    aboveLinesLineHeight = ctxt.textStyles.al.size * (ctxt.textStyles.al.lineHeight or 1.1)
-    usedLyricLines = {}
-    maxLyricOrigin = 0
-    for i = self.notationsStartIndex, lastNeumeIndex - 1
-      notation = notations[i + 1]
-      if notation.bounds.height != 0 or notation.bounds.width != 0
-        self.notationBounds\union notation.bounds
-      for j = 1, #notation.lyrics
-        lyric = notation.lyrics[j]
-        if not lyric.text and not lyric.verseNumber and not lyric.verseNumberInEffect
-          continue
-        usedLyricLines[j] = true
-        maxLyricOrigin = math.max maxLyricOrigin, lyric.origin.y
-      if notation.alText and self.numAltLines < #notation.alText
-        if notation.alText[1].bounds.height > self.altLineHeight
-          self.altLineHeight = notation.alText[1].bounds.height
-        self.altLineBaseline = math.max self.altLineBaseline, notation.alText[1].origin.y
-        self.numAltLines = math.max self.numAltLines, #notation.alText
-      if notation.translationText and notation.translationText[1] and notation.translationText[1].text
-        self.translationLineBaseline = math.max self.translationLineBaseline, notation.translationText[1].origin.y
-        self.numTranslationLines = math.max self.numTranslationLines, #notation.translationText
-    self.lyricRows = {}
-    for j = 1, #usedLyricLines
-      self.lyricRows[j] = self.numLyricLines
-      self.numLyricLines += 1 if usedLyricLines[j]
-    self.notationBounds\union self.custos.bounds if self.custos
-    for brace in *self.braces
-      self.notationBounds\union brace.bounds
-    for slur in *self.slurs
-      self.notationBounds\union slur.bounds
-    nabcNotations = {}
-    for i = self.notationsStartIndex, lastNeumeIndex - 1
-      nabcNotations[#nabcNotations + 1] = notations[i + 1]
-    layoutNabcLines ctxt, self, nabcNotations
-    -- Encre de notation susceptible de heurter un texte de paroles : une
-    -- note de mélisme que ne surplombe aucune syllabe ne descend pas la
-    -- ligne, seules comptent les encres qui tombent sous la largeur d'un
-    -- texte.
-    inkSpans = {}
-    addInkSpan = (x0, x1, bottom) ->
-      return if x1 - x0 <= 0
-      inkSpans[#inkSpans + 1] = { x0: x0, x1: x1, bottom: bottom }
-    if self.hasNotes
-      clefBounds = self.startingClef.bounds
-      addInkSpan clefBounds.x, clefBounds.x + clefBounds.width,
-        clefBounds.y + clefBounds.height
-    for i = self.notationsStartIndex, lastNeumeIndex - 1
-      notation = notations[i + 1]
-      bounds = notation.bounds
-      addInkSpan bounds.x, bounds.x + bounds.width, bounds.y + bounds.height
-      for nabc in *(notation.nabcNeumes or {})
-        nabcBounds = nabc and nabc.bounds
-        if nabcBounds
-          addInkSpan notation.bounds.x + nabcBounds.x,
-            notation.bounds.x + nabcBounds.x + nabcBounds.width,
-            nabcBounds.y + nabcBounds.height
-    if self.custos
-      addInkSpan self.custos.bounds.x, self.custos.bounds.x + self.custos.bounds.width,
-        self.custos.bounds.y + self.custos.bounds.height
-    for brace in *self.braces
-      addInkSpan brace.bounds.x, brace.bounds.x + brace.bounds.width,
-        brace.bounds.y + brace.bounds.height
-    for slur in *self.slurs
-      addInkSpan slur.bounds.x, slur.bounds.x + slur.bounds.width,
-        slur.bounds.y + slur.bounds.height
-    lowestInkUnder = (x0, x1) ->
-      lowest = staffBottom
-      for span in *inkSpans
-        if span.x0 < x1 and x0 < span.x1 and span.bottom > lowest
-          lowest = span.bottom
-      lowest
-    -- Ligne de base minimale : chaque texte ne dégage que l'encre qui le
-    -- surplombe, avec la marge habituelle sous la portée. La ligne de base
-    -- reste commune à tout le système.
-    margin = ctxt.minSpaceBelowStaff * ctxt.staffInterval
-    optimized = maxLyricOrigin + (staffBottom + margin)
-    for i = self.notationsStartIndex, lastNeumeIndex - 1
-      notation = notations[i + 1]
-      for j = 1, #notation.lyrics
-        lyric = notation.lyrics[j]
-        continue unless lyric.text or lyric.verseNumber or lyric.verseNumberInEffect
-        x0 = notation.bounds.x + lyric\leftOffset!
-        x1 = notation.bounds.x + lyric.bounds.x + lyric.bounds.width
-        rowOffset = self\lyricRow(j - 1) * self.lyricLineHeight
-        optimized = math.max optimized,
-          lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset)
-    if self.startingClef\hasLyrics!
-      for j = 1, #self.startingClef.lyrics
-        lyric = self.startingClef.lyrics[j]
-        continue unless lyric.text or lyric.verseNumber or lyric.verseNumberInEffect
-        x0 = self.startingClef.bounds.x + lyric\leftOffset!
-        x1 = self.startingClef.bounds.x + lyric.bounds.x + lyric.bounds.width
-        rowOffset = self\lyricRow(j - 1) * self.lyricLineHeight
-        optimized = math.max optimized,
-          lyric.origin.y + (lowestInkUnder(x0, x1) + margin - rowOffset)
-    for prefix in *self.hyphenPrefixes
-      optimized = math.max optimized,
-        prefix.origin.y + (lowestInkUnder(prefix.bounds.x,
-          prefix.bounds.x + prefix.bounds.width) + margin)
-    if self.numTranslationLines > 0
-      maxTranslationOrigin = self.translationLineBaseline
-      for i = self.notationsStartIndex, lastNeumeIndex - 1
-        notation = notations[i + 1]
-        continue unless notation.translationText
-        rowOffset = self\lyricRow(#notation.lyrics) * self.lyricLineHeight
-        for text in *notation.translationText
-          continue unless text and text.bounds and text.origin
-          x0 = notation.bounds.x + text.bounds.x
-          optimized = math.max optimized,
-            (maxLyricOrigin - maxTranslationOrigin + text.origin.y) +
-              (lowestInkUnder(x0, x0 + text.bounds.width) + margin - rowOffset)
-          rowOffset += self.translationLineHeight
-    oldBaseline = maxLyricOrigin + (self.notationBounds\bottom! + margin)
-    -- Le calcul par texte retrouve l'ancienne valeur à un arrondi près :
-    -- garder alors l'ancienne, pour que les systèmes sans note grave restent
-    -- identiques à l'octet.
-    notationBoundsOffset = self.notationBounds\bottom! + margin
-    if optimized < oldBaseline - 1e-7
-      self.lyricLineBaseline = optimized
-      notationBoundsOffset = optimized - maxLyricOrigin
-    else
-      self.lyricLineBaseline = oldBaseline
-    self.translationLineBaseline += notationBoundsOffset
-    self.altLineBaseline += self.notationBounds.y - self.altLineHeight - ctxt.staffInterval * 0.5
-    for i = self.notationsStartIndex, lastNeumeIndex - 1
-      notation = notations[i + 1]
-      for j = 1, #notation.lyrics
-        notation.lyrics[j].bounds.y = self\lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
-      offset = self\lyricRow(#notation.lyrics) * self.lyricLineHeight
-      if notation.translationText
-        for j = 1, #notation.translationText
-          notation.translationText[j].bounds.y = offset + self.translationLineBaseline
-          offset += self.translationLineHeight
-      if notation.alText
-        offset = 0
-        for j = 1, #notation.alText
-          notation.alText[j].bounds.y = offset + self.altLineBaseline
-          offset -= aboveLinesLineHeight
-    for prefix in *self.hyphenPrefixes or {}
-      prefix.bounds.y = self.lyricLineBaseline
-      self.notationBounds\union prefix.bounds
-    self.extraTextOnlyHeight = 0
-    if ctxt.useExtraTextOnly
-      extraTextOnlyLyricIndex = self.extraTextOnlyLyricIndex
-      if self.extraTextOnlyIndex == nil
-        lastNotation = notations[lastNeumeIndex] or {}
-        lastNotation = notations[lastNeumeIndex - 1] or {} if isClass(lastNotation, ChantLineBreak)
-        if isClass(lastNotation, TextOnly) and #lastNotation.lyrics == 1 and
-            lastNotation.lyrics[1].bounds.height > self.lyricLineHeight
-          self.extraTextOnlyHeight = self.lyricLineHeight
-      else
-        xOffset = 0
-        lyricLines = self.numLyricLines
-        for i = self.notationsStartIndex, self.extraTextOnlyIndex - 1
-          for j = 1, #notations[i + 1].lyrics
-            lyric = notations[i + 1].lyrics[j]
-            if lyric.text
-              lyricLines = math.max lyricLines, self\lyricRow(j - 1) + lyric.numLines
-        offset = (lyricLines - 1) * self.lyricLineHeight
-        offset += self.numTranslationLines * self.translationLineHeight
-        extraLines = lyricLines - self.numLyricLines
-        for i = self.extraTextOnlyIndex, lastIndex - 1
-          notation = notations[i + 1]
-          lyric = notation.lyrics[extraTextOnlyLyricIndex + 1]
-          continue unless lyric
-          if lyric.lineWidth
-            -- Le texte n'a pas tenu sur la ligne : il occupe sa propre ligne
-            -- de paroles, au fer à gauche du système (le GR imprime ces
-            -- rubriques depuis la marge). Viser le bord droit débordait du
-            -- système pour une rubrique longue.
-            xOffset = self.staffLeft - (notation.bounds.x + lyric.bounds.x)
-            offset += self.lyricLineHeight
-            extraLines += 1
-          extraLines += lyric.numLines - 1
-          lyric.bounds.y = offset + self.lyricLineBaseline
-          notation.bounds.x += xOffset
-          offset += (lyric.numLines - 1) * self.lyricLineHeight
-        self.extraTextOnlyHeight = self.lyricLineHeight * extraLines
-    if self.startingClef\hasLyrics!
-      for j = 1, #self.startingClef.lyrics
-        self.startingClef.lyrics[j].bounds.y = self\lyricRow(j - 1) * self.lyricLineHeight + self.lyricLineBaseline
+    aboveLinesLineHeight, maxLyricOrigin = measureLyricMetrics self, ctxt, lastNeumeIndex
+    layoutAuxiliaryBounds self, ctxt, lastNeumeIndex
+    notationBoundsOffset = computeLyricBaseline self, ctxt, staffBottom, maxLyricOrigin, lastNeumeIndex
+    placeLyricAndTextLines self, ctxt, lastNeumeIndex, aboveLinesLineHeight
     if self.isFirstLine
-      dropCap = if self.score\dropCapOnFirstLine(ctxt) then self.score.dropCap else nil
-      if self.score.annotation != nil
-        self.score.annotation.bounds.x = self.staffLeft / 2
-        self.score.annotation.bounds.y = -ctxt.staffInterval * (staffLineCount * 2 - 1)
-        if dropCap != nil
-          self.score.annotation.bounds.y = self.score\annotationTop ctxt, self.lyricLineBaseline, true
-          if self.score.annotation.bounds.y < self.notationBounds.y
-            self.notationBounds.height += self.notationBounds.y - self.score.annotation.bounds.y
-            self.notationBounds.y = self.score.annotation.bounds.y
-        self.score.annotation.bounds.y += self.score.annotation.origin.y
-      if dropCap != nil
-        dropCap.bounds.x = dropCap\placementX self.staffLeft
-        dropCap.bounds.y = self.lyricLineBaseline - dropCap.origin.y
-        self.notationBounds\union dropCap.bounds
-        dropCap.bounds.y = self.lyricLineBaseline
-    if self.numLyricLines > 0
-      textHeight = self.lyricLineHeight * self.numLyricLines + self.extraTextOnlyHeight +
-        self.translationLineHeight * self.numTranslationLines
-      textBottom = notationBoundsOffset + textHeight
-      -- La boîte de ligne (taille × 1,1) peut laisser moins de place sous la
-      -- ligne de base que les jambages de la police (Q, g, q, virgule),
-      -- surtout quand une parole vide ou haute relève la ligne de base. La
-      -- frontière de système passe alors dans les jambages, et la tranche
-      -- suivante les redessine en tête de page. On réserve la profondeur du
-      -- descender de la police sous la dernière ligne de paroles.
-      lyricDescender = fontDescender(ctxt, ctxt.textStyles.lyric) * ctxt.textStyles.lyric.size
-      translationDescender = fontDescender(ctxt, ctxt.textStyles.translation) *
-        ctxt.textStyles.translation.size
-      if lyricDescender > 0 or translationDescender > 0
-        for i = self.notationsStartIndex, lastIndex - 1
-          for lyric in *notations[i + 1].lyrics
-            if lyric and lyric.bounds
-              textBottom = math.max textBottom, lyric.bounds.y + lyricDescender
-          if i < lastNeumeIndex and notations[i + 1].translationText
-            for text in *notations[i + 1].translationText
-              if text and text.bounds
-                textBottom = math.max textBottom, text.bounds.y + translationDescender
-      lyricAndTextRect = Rect.new 0, notationBoundsOffset, 0, textBottom - notationBoundsOffset
-      self.notationBounds\union lyricAndTextRect
-    if self.numAltLines > 0
-      altLineTextRect = Rect.new 0,
-        self.notationBounds.y - self.altLineHeight - 0.5 * ctxt.staffInterval - aboveLinesLineHeight * (self.numAltLines - 1),
-        0, aboveLinesLineHeight * self.numAltLines
-      self.notationBounds\union altLineTextRect
-    if self.hasNotes
-      self.notationBounds\union Rect.new(0, -ctxt.staffInterval, 0,
-        (ctxt.staffLineWeight / 2 + ctxt.minSpaceBelowStaff) * ctxt.staffInterval)
-    for i = self.notationsStartIndex, lastIndex - 1
-      for lyric in *notations[i + 1].lyrics
-        if lyric and js.truthy(lyric.protrusionWidth)
-          self.notationBounds\union Rect.new(lyric\getRight!, self.notationBounds.y, 0, 0)
+      placeDropCapAndAnnotation self, ctxt
+    extendBoundsForTextLines self, ctxt, notationBoundsOffset, aboveLinesLineHeight, lastNeumeIndex
     totalHeight = self.notationBounds.height
     self.bounds.x = 0
     self.bounds.y = self.notationBounds.y
@@ -986,14 +1223,7 @@ ChantLine = oop.extend ChantLayoutElement, {
           self.staffRight
         else
           math.huge
-      forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and
-        not isClass(curr, Custos) and
-        not (isClass(curr, TextOnly) and curr\hasLyrics! and R.test(ijStarRegex, curr.lyrics[1].text)) and
-        lastNotationIndex - i > 1 and not prevNeume.keepWithNext and
-        prevNeume.bounds\right! >= rightNotationBoundary
-      forceBreak = forceBreak or self.plannedEnd == i or
-        (self.extraTextOnlyIndex != nil and not isClass(curr, TextOnly) and
-         not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr\hasLyrics!)
+      forceBreak = computeForceBreak self, curr, prevNeume, i, rightNotationBoundary
       if isClass(curr, TextOnly) and prev == prevNeume
         lastLyricsBeforeTextOnly = {}
         for lyric in *self.lastLyrics
@@ -1185,21 +1415,7 @@ ChantLine = oop.extend ChantLayoutElement, {
           -- (a null slot, as JS push(undefined) makes, when there is no custos)
           self.toJustify[#self.toJustify + 1] = if self.custos then self.custos else false
         if j - 1 >= self.notationsStartIndex and notations[j + 1].isDivider and isClass(notations[j], Custos)
-          prevOnLine = if j - 2 >= self.notationsStartIndex then notations[j - 1] else self.startingClef
-          prevLyrics = {}
-          k = j - 2
-          while k >= self.notationsStartIndex
-            if notations[k + 1]\hasLyrics!
-              LyricArray.mergeIn prevLyrics, notations[k + 1].lyrics
-              break
-            k -= 1
-          if k < self.notationsStartIndex and self.startingClef\hasLyrics!
-            LyricArray.mergeIn prevLyrics, self.startingClef.lyrics
-          condensableSpaces.sum -= table.remove(condensableSpaces).condensable
-          condensableSpaces.sum -= table.remove(condensableSpaces).condensable
-          self\positionNotationElement ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces
-          self.custos = notations[j]
-          self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+          prevLyrics = placeCustosBeforeDivider self, ctxt, j, condensableSpaces
         -- La coupure tomberait juste avant une barre : la garder sur cette
         -- ligne (même règle que ci-dessus), quitte à déborder. `i` peut avoir
         -- dépassé la dernière notation réellement gardée (le repli ne décrémente
@@ -1234,141 +1450,27 @@ ChantLine = oop.extend ChantLayoutElement, {
       elseif curr.isNeume
         self.custos = nil
       if width > 0 and curr.isDivider
-        weight = B.weight curr
-        preference = math.max 0, ctxt.barBreakPreference or 0
-        threshold = preference * barBreakGreedyFactor * (weight - 1) *
-          (self.staffRight - self.staffLeft)
-        nextNotation = notations[i + 2]
-        remaining = self\getWhitespaceOnRight ctxt
-        if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and
-            i < lastNotationIndex and nextNotation and
-            not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and
-            not nextNotation.isDivider and not hasVerseSign(ctxt, nextNotation) and
-            (nextNotation.isNeume or nextNotation.isAccidental or
-              (isClass(nextNotation, TextOnly) and nextNotation\hasLyrics!))
-          -- Même fin de ligne qu'une coupure ordinaire : self.justify garde sa
-          -- règle (la ligne n'est pas la dernière), et les neumes à étirer sont
-          -- recensés comme dans la branche de dépassement.
-          self\findNeumesToJustify prevLyrics
-          break
+        -- Même fin de ligne qu'une coupure ordinaire : self.justify garde sa
+        -- règle (la ligne n'est pas la dernière), et les neumes à étirer sont
+        -- recensés comme dans la branche de dépassement.
+        break if preferBreakAfterDivider self, ctxt, curr, i, prevLyrics
       i += 1
     -- Un système sans aucune note (rubrique) est gravé en texte seul : pas de
     -- custos, ni ici ni à la fin du système précédent (allowsCustosBefore).
-    self.hasNotes = rangeHasNotes notations, self.notationsStartIndex, self.numNotationsOnLine
-    lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
-    last = notations[lastIndex + 1] or {}
-    while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly))
-      lastIndex -= 1
-      last = notations[lastIndex + 1]
-    isLastLine = self.notationsStartIndex + self.numNotationsOnLine == #notations
-    if (self.justify and self.extraTextOnlyIndex != nil) or (width > 0 and isLastLine)
-      self\findNeumesToJustify prevLyrics unless self.toJustify
-      -- Même règle que ci-dessus : la moyenne se calcule sur les seuls
-      -- points inter-mots, l'option n'ouvre pas la dernière ligne.
-      self.justify = (not isLastLine or last.isDivider) and
-        self\getWhitespaceOnRight(ctxt) / (self\countInterWordPoints! or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-    -- Ligne étirée au-delà du plafond : quand aucune coupure antérieure ne
-    -- reste sous le plafond, garder la coupure mais laisser la ligne moins
-    -- remplie (écarts naturels, blanc au bord droit) plutôt que de l'étirer.
-    if ctxt.greedyStretchLimit and self.justify and width > 0 and not isLastLine
-      points = #(self.toJustify or {})
-      extraSpace = self\getWhitespaceOnRight ctxt
-      cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-      if points > 0 and extraSpace > 0 and extraSpace / points > cap + 1e-9
-        self.justify = false
-    if not self.custos and self.hasNotes and self\wantsEolCustos(ctxt)
-      k = self.notationsStartIndex + self.numNotationsOnLine
-      while k < #notations
-        notation = notations[k + 1]
-        if notation.isNeume
-          self.custos = Custos.new true
-          ctxt.currNotationIndex = k - 1
-          self.custos\performLayout ctxt
-          -- Toujours au bord droit du système, que la ligne soit justifiée ou
-          -- non : collé à la dernière notation (barre comprise) ou calculé sur
-          -- un prevNeume resté hors ligne, il était mal placé.
-          self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
-          break
-        k += 1
-    self.custos = nil unless self.hasNotes
+    isLastLine = settleLineJustification self, ctxt, width, prevLyrics
+    placeEndOfLineCustos self, ctxt
     -- Césure intra-syllabe : si la ligne se termine avant une syllabe qui peut
     -- être coupée à une frontière latine avant sa voyelle, le préfixe vient en
     -- fin de cette ligne (sans note, suivi du tiret) et la notation reste sur
     -- le système suivant avec le suffixe. Préférée à un étirement non plafonné ;
     -- avec justifyBetweenSyllables, l'élasticité reste prioritaire tant que
     -- l'écart par point est sous le plafond maxextraspace.
-    if ctxt.hyphenateWithinSyllables and self.extraTextOnlyIndex == nil then
-      nextIndex = self.notationsStartIndex + self.numNotationsOnLine
-      nextNotation = notations[nextIndex + 1]
-      lastPlaced = notations[nextIndex]
-      unless lastPlaced and isClass(lastPlaced, ChantLineBreak)
-        candidate = nextNotation and splitCandidates ctxt, self.score, nextNotation, nextIndex
-        if candidate
-          lyric = candidate.lyric
-          candidates = candidate.candidates
-          available = self\getWhitespaceOnRight ctxt
-          minGap = ctxt.minLyricWordSpacing or 0
-          prefer = true
-          if ctxt.justifyBetweenSyllables
-            points = if self.toJustify then self\countInterWordPoints! else 0
-            if points <= 0
-              count = 0
-              for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1
-                n = notations[i + 1]
-                count += 1 if n and n\hasLyrics!
-              points = math.max 0, count - 1
-            cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-            prefer = available / math.max(1, points) >= cap - 1e-9
-          if prefer and available > 0
-            selected = nil
-            for k = #candidates, 1, -1
-              off = candidates[k]
-              width = lyric\measureSubstring(ctxt, off) + ctxt.hyphenWidth
-              if width <= available + 1e-9
-                selected = off
-                break
-            if selected != nil
-              prefix = lyric\applyHyphenSplit ctxt, selected
-              prefix.bounds.x = self.staffRight - prefix.bounds.width
-              self.hyphenPrefixes[#self.hyphenPrefixes + 1] = prefix
-              self.hyphenPrefixReserve = math.min prefix.bounds.width + minGap, available
-              self.intraSyllableSplit = {
-                notation: nextNotation
-                lyric: lyric
-                offset: selected
-                prefix: prefix
-              }
+    tryIntraSyllableHyphenation self, ctxt
     if self.lastLyricsBeforeTextOnly
       self.lastLyrics = self.lastLyricsBeforeTextOnly
       self.lastLyricsBeforeTextOnly = nil
-    whitespace = nil
-    rightEdge = self.staffRight
-    if width > 0
-      whitespace = self\getWhitespaceOnRight!
-      rightEdge -= whitespace if whitespace < 0
-    k = 1
-    while self.lastLyrics and self.lastLyrics[k]
-      lyric = self.lastLyrics[k]
-      if lyric\allowsConnector!
-        lyric\setNeedsConnector true, 0
-        if width > 0 and ctxt.minLyricWordSpacing < ctxt.hyphenWidth
-          whitespace = rightEdge - lyric\getRight!
-          if whitespace < 0
-            shrinkConnector ctxt, lyric, #self.lastLyrics, ctxt.hyphenWidth + whitespace
-      k += 1
-    if width <= 0
-      lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
-      self.staffRight = lastNotation.bounds\right! if lastNotation
-      self.justify = false
-    self\justifyElements ctxt, self.justify, condensableSpaces
-    self\adjustConnectors ctxt
-    self\alignHiddenAccidentals!
-    self\centerDividers ctxt
-    self\keepWithinStaffRight ctxt
-    self\retreatVerseSigns ctxt
-    if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
-      lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
-      self.staffRight = lastNotation.bounds\right! if lastNotation
+    fitLineEndConnectors self, ctxt, width
+    adjustLineAfterBreak self, ctxt, width, isLastLine, condensableSpaces
     self\finishLayout ctxt
 
   -- ChantLine.ts:1700
@@ -1476,54 +1578,117 @@ ChantLine.adjustConnectors = (self, ctxt) ->
         p\setNeedsConnector false if p.needsConnector
         c.bounds.x -= gap if math.abs(gap) > 0.0001
 
+-- Étapes nommées de ChantLine.centerDividers : bornes de recul, notation
+-- précédente, compression des espaces avant une barre.
+
+-- Index (1-based) de la notation précédente qui porte des paroles, ou nil.
+previousNotationWithLyricsIndex = (self, start) ->
+  k = start
+  while k >= self.notationsStartIndex
+    return k + 1 if self.score.notations[k + 1]\hasLyrics!
+    k -= 1
+  nil
+
+-- Borne de recul entre deux notations voisines, commune aux deux cascades :
+-- espace de l'élément, espace minimal d'une barre, puis écart garanti entre
+-- la première parole déplacée et la précédente.
+dividerRecoilLimit = (self, ctxt, k, lastMoved) ->
+  notations = self.score.notations
+  notation = notations[k + 1]
+  limit = math.max 0, notation.bounds.x - notations[k].bounds\right!
+  minimum = minimumSpaceBetween ctxt, notations[k], notation
+  if minimum
+    limit = math.min limit,
+      math.max(0, notation.bounds.x - notations[k].bounds\right! - minimum)
+  if notation.isDivider
+    limit = math.min limit,
+      math.max(0, notation.bounds.x - notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
+  moved = nil
+  for m = k + 1, lastMoved
+    if notations[m]\hasLyrics!
+      moved = notations[m]
+      break
+  if moved
+    prevIndex = previousNotationWithLyricsIndex self, k - 1
+    if prevIndex
+      prevLyric = notations[prevIndex].lyrics[1]
+      wordBoundary = not continuesWord prevLyric, moved.lyrics[1]
+      required = if wordBoundary or not prevLyric\allowsConnector!
+        ctxt.minLyricWordSpacing
+      else
+        ctxt.hyphenWidth
+      limit = math.min limit,
+        math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
+  limit
+
+-- Dernière notation non TextOnly avant index : une barre terminale se cale
+-- à sa droite plutôt qu'à celle du texte qui la précède.
+previousTextOnlyRight = (self, index) ->
+  k = index - 1
+  while k >= self.notationsStartIndex
+    notation = self.score.notations[k + 1]
+    return notation.bounds\right! unless isClass notation, TextOnly
+    k -= 1
+  0
+
+-- Comprime les espaces qui précèdent la barre : chaque recul décale aussi les
+-- notations qui le suivent, donc les paroles gardent leurs écarts. Rend le
+-- dépassement restant.
+compressSpacesBeforeDivider = (self, ctxt, barIndex, over) ->
+  k = barIndex - 1
+  while over > 0.0001 and k >= self.notationsStartIndex
+    if k > self.notationsStartIndex
+      limit = dividerRecoilLimit self, ctxt, k, barIndex + 1
+      take = math.min over, limit
+      if take > 0.0001
+        for m = k + 1, barIndex + 1
+          self.score.notations[m].bounds.x -= take
+        over -= take
+    k -= 1
+  over
+
+-- Reprend l'espace manquant aux écarts antérieurs, de droite à gauche, sans
+-- faire reculer la première notation sous la clé de départ. Rend le besoin
+-- restant.
+recoverAsteriskSpace = (self, ctxt, prevIndex, need) ->
+  k = prevIndex - 1
+  while need > 0.0001 and k >= self.notationsStartIndex
+    notation = self.score.notations[k + 1]
+    limit = 0
+    if k == self.notationsStartIndex
+      -- Au début de la ligne, la première notation ne recule pas sous la clé :
+      -- elle garde la position que la mise en page lui donne après
+      -- startingClef, soit la fin de la clé plus son espace de fin
+      -- spaceafterlineclef, appliqué comme tout espace de fin par
+      -- positionNotationElement.
+      afterClef = self.startingClef.bounds\right! + self.startingClef.calculatedTrailingSpace
+      limit = math.max 0, notation.bounds.x - afterClef
+      for m = k + 1, prevIndex
+        moved = self.score.notations[m]
+        if moved\hasLyrics!
+          -- Les paroles restent dans la zone de texte de la ligne.
+          limit = math.min limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft)
+    else
+      limit = dividerRecoilLimit self, ctxt, k, prevIndex
+    take = math.min need, limit
+    if take > 0.0001
+      for m = k + 1, prevIndex
+        self.score.notations[m].bounds.x -= take
+      need -= take
+    k -= 1
+  need
+
+-- Décale les paroles de la barre avec elle.
+shiftDividerLyrics = (curr, offset) ->
+  j = #curr.lyrics
+  while j >= 1
+    curr.lyrics[j].bounds.x += offset
+    curr.lyrics[j].needsLayout = true
+    j -= 1
+
 -- ChantLine.ts:1728
 ChantLine.centerDividers = (self, ctxt) ->
   lastIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
-  -- Borne de recul entre deux notations voisines, commune aux deux cascades :
-  -- espace de l'élément, espace minimal d'une barre, puis écart garanti entre
-  -- la première parole déplacée et la précédente.
-  limitBetween = (k, lastMoved) ->
-    notations = self.score.notations
-    notation = notations[k + 1]
-    limit = math.max 0, notation.bounds.x - notations[k].bounds\right!
-    minimum = minimumSpaceBetween ctxt, notations[k], notation
-    if minimum
-      limit = math.min limit,
-        math.max(0, notation.bounds.x - notations[k].bounds\right! - minimum)
-    if notation.isDivider
-      limit = math.min limit,
-        math.max(0, notation.bounds.x - notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
-    moved = nil
-    for m = k + 1, lastMoved
-      if notations[m]\hasLyrics!
-        moved = notations[m]
-        break
-    if moved
-      prevLyric = nil
-      j = k - 1
-      while j >= self.notationsStartIndex
-        if notations[j + 1]\hasLyrics!
-          prevLyric = notations[j + 1].lyrics[1]
-          break
-        j -= 1
-      if prevLyric
-        wordBoundary = not continuesWord prevLyric, moved.lyrics[1]
-        required = if wordBoundary or not prevLyric\allowsConnector!
-          ctxt.minLyricWordSpacing
-        else
-          ctxt.hyphenWidth
-        limit = math.min limit,
-          math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
-    limit
-  -- Dernière notation non TextOnly avant index : une barre terminale se cale
-  -- à sa droite plutôt qu'à celle du texte qui la précède.
-  previousTextOnlyRight = (index) ->
-    k = index - 1
-    while k >= self.notationsStartIndex
-      notation = self.score.notations[k + 1]
-      return notation.bounds\right! unless isClass notation, TextOnly
-      k -= 1
-    0
   for i = self.notationsStartIndex, lastIndex - 1
     curr = self.score.notations[i + 1]
     if curr and curr.isDivider
@@ -1548,7 +1713,7 @@ ChantLine.centerDividers = (self, ctxt) ->
         -- le custos : à droite si la ligne est justifiée, sinon après la
         -- dernière notation ; le custos reste au bord droit.
         leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
-        leftPoint = previousTextOnlyRight i if isClass prev, TextOnly
+        leftPoint = previousTextOnlyRight self, i if isClass prev, TextOnly
         minSpace = minimumDividerSpace ctxt, curr
         rightLimit = self.staffRight - barWidth
         if self.custos
@@ -1564,7 +1729,7 @@ ChantLine.centerDividers = (self, ctxt) ->
       if prev and nxt
         leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
         rightPoint = if isClass(nxt, TextOnly) and nxt\hasLyrics! then nxt.lyrics[1]\getLeft! else nxt.bounds.x
-        leftPoint = previousTextOnlyRight i if isClass prev, TextOnly
+        leftPoint = previousTextOnlyRight self, i if isClass prev, TextOnly
         if isClass nxt, TextOnly
           nextAlt = nil
           endp = self.notationsStartIndex + self.numNotationsOnLine
@@ -1599,12 +1764,9 @@ ChantLine.centerDividers = (self, ctxt) ->
           -- de la dernière parole précédente : « vum : » dépasse sa notation
           -- à droite, et centerDividers ne regarde que les notations.
           prevLyricRight = 0
-          k = i - 1
-          while k >= self.notationsStartIndex
-            if self.score.notations[k + 1]\hasLyrics!
-              prevLyricRight = LyricArray.getRight self.score.notations[k + 1].lyrics
-              break
-            k -= 1
+          prevIndex = previousNotationWithLyricsIndex self, i - 1
+          if prevIndex
+            prevLyricRight = LyricArray.getRight self.score.notations[prevIndex].lyrics
           offset = oldBoundsX - curr.bounds.x
           if prevLyricRight > 0
             lyricLeft = oldBoundsX + curr.lyrics[1].bounds.x
@@ -1629,22 +1791,8 @@ ChantLine.centerDividers = (self, ctxt) ->
             -- 2. Comprimer les espaces antérieurs en cascade : chaque recul
             -- décale aussi les notations qui le suivent (jusqu'à la barre),
             -- donc les paroles gardent leurs écarts entre elles.
-            k = i - 1
-            while over > 0.0001 and k >= self.notationsStartIndex
-              notation = self.score.notations[k + 1]
-              if k > self.notationsStartIndex
-                limit = limitBetween k, i + 1
-                take = math.min over, limit
-                if take > 0.0001
-                  for m = k + 1, i + 1
-                    self.score.notations[m].bounds.x -= take
-                  over -= take
-              k -= 1
-          j = #curr.lyrics
-          while j >= 1
-            curr.lyrics[j].bounds.x += offset
-            curr.lyrics[j].needsLayout = true
-            j -= 1
+            over = compressSpacesBeforeDivider self, ctxt, i, over
+          shiftDividerLyrics curr, offset
           -- Barre en fin de système : l'astérisque reste centré sous la
           -- barre, qui garde son espace avant le custos. Sans cela, le
           -- recentrage de la barre et le décalage de l'astérisque divergent :
@@ -1667,13 +1815,7 @@ ChantLine.centerDividers = (self, ctxt) ->
               hi = math.min hi,
                 self.custos.bounds.x - minimumDividerSpace(ctxt, curr) - barWidth
               curr.bounds.x = math.min curr.bounds.x, hi
-              prevIndex = nil
-              k = i - 1
-              while k >= self.notationsStartIndex
-                if self.score.notations[k + 1]\hasLyrics!
-                  prevIndex = k + 1
-                  break
-                k -= 1
+              prevIndex = previousNotationWithLyricsIndex self, i - 1
               if prevIndex
                 prevLyricRight = LyricArray.getRight self.score.notations[prevIndex].lyrics
                 lo = prevLyricRight + ctxt.minLyricWordSpacing + astHalf
@@ -1685,35 +1827,7 @@ ChantLine.centerDividers = (self, ctxt) ->
                 -- Reprendre l'espace aux écarts antérieurs en déplaçant la
                 -- notation avec ses paroles, mais sans la barre : l'écart
                 -- entre la parole précédente et l'astérisque grandit d'autant.
-                k = prevIndex - 1
-                while need > 0.0001 and k >= self.notationsStartIndex
-                  notation = self.score.notations[k + 1]
-                  limit = 0
-                  if k == self.notationsStartIndex
-                    -- Au début de la ligne, la première notation ne recule pas
-                    -- sous la clé : elle garde la position que la mise en page
-                    -- lui donne après startingClef, soit la fin de la clé
-                    -- (startingClef.bounds.x = staffLeft, ligne 783) plus son
-                    -- espace de fin spaceafterlineclef (startingClef.trailingSpace,
-                    -- ligne 780), appliqué comme tout espace de fin par
-                    -- positionNotationElement (curr.bounds.x += prev.calculatedTrailingSpace,
-                    -- ligne 2650).
-                    afterClef = self.startingClef.bounds\right! + self.startingClef.calculatedTrailingSpace
-                    limit = math.max 0, notation.bounds.x - afterClef
-                    for m = k + 1, prevIndex
-                      moved = self.score.notations[m]
-                      if moved\hasLyrics!
-                        -- Les paroles restent dans la zone de texte de la ligne
-                        -- (self.textLeft, ligne 755 ; chant.moon 578-593).
-                        limit = math.min limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft)
-                  else
-                    limit = limitBetween k, prevIndex
-                  take = math.min need, limit
-                  if take > 0.0001
-                    for m = k + 1, prevIndex
-                      self.score.notations[m].bounds.x -= take
-                    need -= take
-                  k -= 1
+                need = recoverAsteriskSpace self, ctxt, prevIndex, need
                 -- Dernier recours : l'espace n'existe nulle part, décaler
                 -- l'astérisque à droite de la barre, sans quitter la portée.
                 if need > 0.0001
@@ -2524,6 +2638,147 @@ ChantLine.handleEndBrace = (self, ctxt, note, i) ->
       startBrace\getAttachmentX(startNote), note.braceEnd\getAttachmentX(note), y, startBrace.isAbove, addAcuteAccent
   ctxt.lastStartBrace = nil
 
+-- Étapes nommées de ChantLine.finishLayout : lignes supplémentaires, empilement
+-- des épisèmes, accolades et marques ouvertes en fin de ligne.
+
+-- Ajoute une ligne supplémentaire, en fusionnant avec la dernière de même
+-- position quand elles se touchent ou se suivent de près.
+addLedgerLine = (self, ctxt, x1, x2, staffPosition) ->
+  x2 = math.min x2, self.staffRight
+  last = nil
+  i = #self.ledgerLines
+  while i >= 1 and not last
+    last = self.ledgerLines[i] if self.ledgerLines[i].staffPosition == staffPosition
+    i -= 1
+  if last and x1 <= last.x2 and x2 >= last.x1
+    last.x1 = math.min last.x1, x1
+    last.x2 = math.max last.x2, x2
+    return
+  if last and x1 > last.x2 and x1 - last.x2 <= ctxt.staffInterval * ctxt.minLedgerSeparation
+    halfWidth = (x1 - last.x2) / 2
+    last.x2 += halfWidth
+    x1 -= halfWidth
+  self.ledgerLines[#self.ledgerLines + 1] = { x1: x1, x2: x2, staffPosition: staffPosition }
+
+processElementForLedgerLine = (self, ctxt, line) ->
+  offsetX = line.element.neume.bounds.x
+  overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
+  x1 = if line.x1 == nil then line.element.bounds.x else line.x1
+  x2 = if line.x2 == nil then line.endElem.bounds\right! else line.x2
+  addLedgerLine self, ctxt, offsetX + x1 - overhang, offsetX + x2 + overhang, line.staffPosition
+
+-- Lignes supplémentaires d'une notation (altération, custos, barre).
+processSignForLedgerLine = (self, ctxt, notation) ->
+  lines = {}
+  overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
+  if notation.isAccidental and not notation.hidden
+    for isAbove in *{ false, true }
+      if hasDrawnLedgerLine(notation, isAbove)
+        lines[#lines + 1] = { x1: notation.bounds.x - overhang, x2: notation.bounds\right! + overhang, isAbove: isAbove }
+  elseif isClass notation, Custos
+    custosOverhang = ctxt.staffInterval * ctxt.dimensions.custosledgerlineoverhang
+    isAbove = notation.staffPosition >= ledgerLinePosition(ctxt, true)
+    if isAbove or notation.staffPosition <= ledgerLinePosition(ctxt, false)
+      lines[#lines + 1] = {
+        x1: notation.bounds.x - custosOverhang
+        x2: notation.bounds\right! + (if notation == self.custos then 0 else custosOverhang)
+        isAbove: isAbove
+      }
+  elseif notation.isDivider and notation.ledgerLineExtent
+    extent = notation.ledgerLineExtent
+    lines[#lines + 1] = {
+      x1: notation.bounds.x + extent.x1 - overhang
+      x2: notation.bounds.x + extent.x2 + overhang
+      isAbove: true
+    }
+  for line in *lines
+    addLedgerLine self, ctxt, line.x1, line.x2, ledgerLinePosition(ctxt, line.isAbove)
+
+-- Empile les épisèmes d'une note sur ceux des notes précédentes quand ils
+-- s'alignent, et rend la pile à jour.
+stackNoteEpisemata = (self, ctxt, neume, note, episemata) ->
+  episemata = {} if #note.episemata == 0
+  for k = 1, #note.episemata
+    episema = note.episemata[k]
+    episema.bounds = episema.layoutBounds\clone! if episema.layoutBounds
+    spaceBetweenEpisemata = 0
+    if #episemata > 0
+      spaceBetweenEpisemata = neume.bounds.x + episema.bounds.x -
+        (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds\right!)
+    if #episemata == 0 or episemata[#episemata].positionHint != episema.positionHint or
+        episemata[#episemata].terminating == true or
+        episemata[#episemata].alignment == HorizontalEpisemaAlignment.Left or
+        episemata[#episemata].alignment == HorizontalEpisemaAlignment.Center or
+        episema.alignment == HorizontalEpisemaAlignment.Right or
+        episema.alignment == HorizontalEpisemaAlignment.Center or
+        (spaceBetweenEpisemata > ctxt.intraNeumeSpacing * 2 and note.glyphVisualizer.glyphCode != GlyphCode.None)
+      episemata = { episema }
+    else
+      newY = nil
+      if episema.positionHint == MarkingPositionHint.Below
+        newY = math.max episema.bounds.y, episemata[#episemata].bounds.y
+      else
+        newY = math.min episema.bounds.y, episemata[#episemata].bounds.y
+      if episema.bounds.y != newY
+        episema.bounds.y = newY
+      else
+        for l = 1, #episemata
+          episemata[l].bounds.y = newY
+      newWidth = neume.bounds.x + episema.bounds.x -
+        (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds.x)
+      if newWidth < 0
+        newWidth *= -1
+        episemata[#episemata].bounds.x -= newWidth
+      episemata[#episemata].bounds.width = newWidth
+      episemata[#episemata + 1] = episema
+  episemata
+
+-- Accolade ouverte en fin de ligne : elle se ferme sur le custos, ou se
+-- prolonge au système suivant.
+closeBraceAtLineEnd = (self, ctxt, startBrace, lastIndex) ->
+  return unless startBrace != nil
+  notations = self.score.notations
+  iAfterLoop = lastIndex
+  if self.custos
+    nextNotation = notations[lastIndex + 1]
+    nextNote = nextNotation and nextNotation.notes and nextNotation.notes[1]
+    nextNotationButOne = notations[lastIndex + 2]
+    nextNoteButOne = nextNotationButOne and nextNotationButOne.notes and nextNotationButOne.notes[1]
+    braceEnd = (nextNote and nextNote.braceEnd) or
+      (nextNotation and nextNotation.isAccidental and nextNoteButOne and nextNoteButOne.braceEnd)
+    if braceEnd
+      self.custos.braceEnd = braceEnd
+      self\handleEndBrace ctxt, self.custos, iAfterLoop
+    else
+      self.braceStart = startBrace
+      self.custos.braceEnd = BracePoint.new self.custos, startBrace.isAbove, startBrace.shape, BraceAttachment.Right
+      self\handleEndBrace ctxt, self.custos, iAfterLoop - 1
+      ctxt.lastStartBrace = BracePoint.new nil, startBrace.isAbove, startBrace.shape, BraceAttachment.Left
+      ctxt.lastStartBrace.notationIndex = iAfterLoop
+
+-- Liaisons et lignes supplémentaires ouvertes : fermées au bord droit du
+-- système quand la ligne n'est pas la dernière.
+closeOpenMarks = (self, ctxt, lastIndex, customLedgerLines) ->
+  notations = self.score.notations
+  openSlurs = ctxt.openSlurs or {}
+  for side in *{ "above", "below" }
+    startObj = openSlurs[side]
+    continue if not startObj or lastIndex >= #notations
+    self.slurs[#self.slurs + 1] = Slur.new ctxt, self\startX(startObj), startObj.y, self.staffRight, startObj.y, side == "above"
+    startObj.x = nil
+  openLedgerLines = ctxt.openLedgerLines or {}
+  for side in *{ "above", "below" }
+    startObj = openLedgerLines[side]
+    continue if not startObj or lastIndex >= #notations
+    customLedgerLines[#customLedgerLines + 1] = {
+      x1: self\startX(startObj), x2: self.staffRight, staffPosition: ledgerLinePosition(ctxt, side == "above")
+    }
+    startObj.x = nil
+  for line in *customLedgerLines
+    line.x1 = math.max line.x1, self.staffLeft
+    line.x2 = math.min line.x2, self.staffRight
+    self.ledgerLines[#self.ledgerLines + 1] = line
+
 -- ChantLine.ts:2346
 ChantLine.finishLayout = (self, ctxt) ->
   self.ledgerLines = {}
@@ -2531,53 +2786,6 @@ ChantLine.finishLayout = (self, ctxt) ->
   customLedgerLines = {}
   notations = self.score.notations
   lastIndex = self.notationsStartIndex + self.numNotationsOnLine
-  addLedgerLine = (x1, x2, staffPosition) ->
-    x2 = math.min x2, self.staffRight
-    last = nil
-    i = #self.ledgerLines
-    while i >= 1 and not last
-      last = self.ledgerLines[i] if self.ledgerLines[i].staffPosition == staffPosition
-      i -= 1
-    if last and x1 <= last.x2 and x2 >= last.x1
-      last.x1 = math.min last.x1, x1
-      last.x2 = math.max last.x2, x2
-      return
-    if last and x1 > last.x2 and x1 - last.x2 <= ctxt.staffInterval * ctxt.minLedgerSeparation
-      halfWidth = (x1 - last.x2) / 2
-      last.x2 += halfWidth
-      x1 -= halfWidth
-    self.ledgerLines[#self.ledgerLines + 1] = { x1: x1, x2: x2, staffPosition: staffPosition }
-  processElementForLedgerLine = (line) ->
-    offsetX = line.element.neume.bounds.x
-    overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
-    x1 = if line.x1 == nil then line.element.bounds.x else line.x1
-    x2 = if line.x2 == nil then line.endElem.bounds\right! else line.x2
-    addLedgerLine offsetX + x1 - overhang, offsetX + x2 + overhang, line.staffPosition
-  processSignForLedgerLine = (notation) ->
-    lines = {}
-    overhang = ctxt.staffInterval * ctxt.dimensions.ledgerlineoverhang
-    if notation.isAccidental and not notation.hidden
-      for isAbove in *{ false, true }
-        if hasDrawnLedgerLine(notation, isAbove)
-          lines[#lines + 1] = { x1: notation.bounds.x - overhang, x2: notation.bounds\right! + overhang, isAbove: isAbove }
-    elseif isClass notation, Custos
-      custosOverhang = ctxt.staffInterval * ctxt.dimensions.custosledgerlineoverhang
-      isAbove = notation.staffPosition >= ledgerLinePosition(ctxt, true)
-      if isAbove or notation.staffPosition <= ledgerLinePosition(ctxt, false)
-        lines[#lines + 1] = {
-          x1: notation.bounds.x - custosOverhang
-          x2: notation.bounds\right! + (if notation == self.custos then 0 else custosOverhang)
-          isAbove: isAbove
-        }
-    elseif notation.isDivider and notation.ledgerLineExtent
-      extent = notation.ledgerLineExtent
-      lines[#lines + 1] = {
-        x1: notation.bounds.x + extent.x1 - overhang
-        x2: notation.bounds.x + extent.x2 + overhang
-        isAbove: true
-      }
-    for line in *lines
-      addLedgerLine line.x1, line.x2, ledgerLinePosition(ctxt, line.isAbove)
   episemata = {}
   startBrace = nil
   positionNonLyricText = (text, neume, rightX, leftX) ->
@@ -2592,9 +2800,9 @@ ChantLine.finishLayout = (self, ctxt) ->
   for i = self.notationsStartIndex, lastIndex - 1
     neume = notations[i + 1]
     if isClass neume, Custos
-      processSignForLedgerLine neume
+      processSignForLedgerLine self, ctxt, neume
       continue
-    processSignForLedgerLine neume
+    processSignForLedgerLine self, ctxt, neume
     if neume.alText
       for text in *neume.alText
         positionNonLyricText text, neume
@@ -2630,43 +2838,10 @@ ChantLine.finishLayout = (self, ctxt) ->
           positionNonLyricText text, neume
     continue unless neume.isNeume
     for line in *neume.ledgerLines
-      processElementForLedgerLine line
+      processElementForLedgerLine self, ctxt, line
     for j = 1, #neume.notes
       note = neume.notes[j]
-      episemata = {} if #note.episemata == 0
-      for k = 1, #note.episemata
-        episema = note.episemata[k]
-        episema.bounds = episema.layoutBounds\clone! if episema.layoutBounds
-        spaceBetweenEpisemata = 0
-        if #episemata > 0
-          spaceBetweenEpisemata = neume.bounds.x + episema.bounds.x -
-            (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds\right!)
-        if #episemata == 0 or episemata[#episemata].positionHint != episema.positionHint or
-            episemata[#episemata].terminating == true or
-            episemata[#episemata].alignment == HorizontalEpisemaAlignment.Left or
-            episemata[#episemata].alignment == HorizontalEpisemaAlignment.Center or
-            episema.alignment == HorizontalEpisemaAlignment.Right or
-            episema.alignment == HorizontalEpisemaAlignment.Center or
-            (spaceBetweenEpisemata > ctxt.intraNeumeSpacing * 2 and note.glyphVisualizer.glyphCode != GlyphCode.None)
-          episemata = { episema }
-        else
-          newY = nil
-          if episema.positionHint == MarkingPositionHint.Below
-            newY = math.max episema.bounds.y, episemata[#episemata].bounds.y
-          else
-            newY = math.min episema.bounds.y, episemata[#episemata].bounds.y
-          if episema.bounds.y != newY
-            episema.bounds.y = newY
-          else
-            for l = 1, #episemata
-              episemata[l].bounds.y = newY
-          newWidth = neume.bounds.x + episema.bounds.x -
-            (episemata[#episemata].note.neume.bounds.x + episemata[#episemata].bounds.x)
-          if newWidth < 0
-            newWidth *= -1
-            episemata[#episemata].bounds.x -= newWidth
-          episemata[#episemata].bounds.width = newWidth
-          episemata[#episemata + 1] = episema
+      episemata = stackNoteEpisemata self, ctxt, neume, note, episemata
       self\handleSlurs ctxt, note if note.slurs
       self\handleCustomLedgerLines ctxt, note, customLedgerLines if note.customLedgerLines
       self\handleEndBrace ctxt, note, i if note.braceEnd
@@ -2678,43 +2853,9 @@ ChantLine.finishLayout = (self, ctxt) ->
   for i = self.notationsStartIndex, lastIndex - 1
     blockNotations[#blockNotations + 1] = notations[i + 1]
   self\alignEpisemaBlocks blockNotations
-  iAfterLoop = lastIndex
-  if startBrace != nil
-    if self.custos
-      nextNotation = notations[lastIndex + 1]
-      nextNote = nextNotation and nextNotation.notes and nextNotation.notes[1]
-      nextNotationButOne = notations[lastIndex + 2]
-      nextNoteButOne = nextNotationButOne and nextNotationButOne.notes and nextNotationButOne.notes[1]
-      braceEnd = (nextNote and nextNote.braceEnd) or
-        (nextNotation and nextNotation.isAccidental and nextNoteButOne and nextNoteButOne.braceEnd)
-      if braceEnd
-        self.custos.braceEnd = braceEnd
-        self\handleEndBrace ctxt, self.custos, iAfterLoop
-      else
-        self.braceStart = startBrace
-        self.custos.braceEnd = BracePoint.new self.custos, startBrace.isAbove, startBrace.shape, BraceAttachment.Right
-        self\handleEndBrace ctxt, self.custos, iAfterLoop - 1
-        ctxt.lastStartBrace = BracePoint.new nil, startBrace.isAbove, startBrace.shape, BraceAttachment.Left
-        ctxt.lastStartBrace.notationIndex = iAfterLoop
-  processSignForLedgerLine self.custos if self.custos
-  openSlurs = ctxt.openSlurs or {}
-  for side in *{ "above", "below" }
-    startObj = openSlurs[side]
-    continue if not startObj or lastIndex >= #notations
-    self.slurs[#self.slurs + 1] = Slur.new ctxt, self\startX(startObj), startObj.y, self.staffRight, startObj.y, side == "above"
-    startObj.x = nil
-  openLedgerLines = ctxt.openLedgerLines or {}
-  for side in *{ "above", "below" }
-    startObj = openLedgerLines[side]
-    continue if not startObj or lastIndex >= #notations
-    customLedgerLines[#customLedgerLines + 1] = {
-      x1: self\startX(startObj), x2: self.staffRight, staffPosition: ledgerLinePosition(ctxt, side == "above")
-    }
-    startObj.x = nil
-  for line in *customLedgerLines
-    line.x1 = math.max line.x1, self.staffLeft
-    line.x2 = math.min line.x2, self.staffRight
-    self.ledgerLines[#self.ledgerLines + 1] = line
+  closeBraceAtLineEnd self, ctxt, startBrace, lastIndex
+  processSignForLedgerLine self, ctxt, self.custos if self.custos
+  closeOpenMarks self, ctxt, lastIndex, customLedgerLines
 
 -- ChantLine.ts:2664
 ChantLine.startX = (self, startObj) ->
@@ -2798,11 +2939,11 @@ nearestStructural = (line, notation) ->
     k -= 1
   nil
 
--- ChantLine.ts:2752
-ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNotationBoundary, condensableSpaces) ->
-  condensableSpaces = { sum: 0 } if condensableSpaces == nil
-  condensableSpaces.sum = 0 if condensableSpaces.sum == nil
-  space = { notation: curr, total: 0, condensable: 0 }
+-- Étapes nommées de ChantLine.positionNotationElement : position après la
+-- notation précédente, espace condensable, paroles décalées, préfixe réservé.
+-- Mêmes ordres d'effets et mêmes arrondis que le corps d'origine.
+
+positionAfterPrev = (self, ctxt, prev, curr, prevLyrics) ->
   fixedX = false
   if (not curr.hasNoWidth or curr.firstWithNoWidth == curr) and prev.firstWithNoWidth
     curr.bounds.x = prev.firstWithNoWidth.bounds.x
@@ -2821,8 +2962,10 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
         self.staffRight - LyricArray.getRight(prevLyrics) - ctxt.minLyricWordSpacing
   elseif not fixedX
     curr.bounds.x += prev.calculatedTrailingSpace
-  -- Une barre reçoit l'espace de son type des deux côtés (bar@..., Gregorio) :
-  -- après le glyphe dans Divider.performLayout, avant ici.
+  fixedX
+
+-- Barre : espace de son type des deux côtés, puis début de mot éventuel.
+placeAfterDivider = (self, ctxt, prev, curr) ->
   if curr.isDivider
     curr.bounds.x += S.barSpace ctxt, curr
     curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
@@ -2830,6 +2973,121 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
   if startsWord
     curr.bounds.x += ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
+  startsWord
+
+-- Alignement des nabc : l'espace avant la notation absorbe le décalage.
+alignNabcSpace = (self, ctxt, prev, curr, space) ->
+  if curr.firstOfParentheses or curr.nabcNeumes
+    notations = self.score.notations
+    stop = if prev.notationIndex != nil and notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
+    shift = math.max 0, nabcRight(self, curr.notationIndex - 1, stop) - prev.bounds\right!
+    if ctxt.nabcAlignment == "neume"
+      for nabc in *(curr.nabcNeumes or {})
+        shift += math.max 0, (if nabc then -nabc.bounds.x else 0)
+    curr.bounds.x += shift
+    space.total += shift
+
+-- Décalage des paroles marquées `clear` : jusqu'à la notation précédente ou la
+-- fin des paroles précédentes.
+clearedLyricsShift = (self, curr, prev, prevLyrics) ->
+  shift = 0
+  for lyric in *curr.lyrics
+    continue unless lyric.clear
+    shift = math.max shift, prev.bounds\right! - lyric\getLeft!
+    if #prevLyrics > 0
+      shift = math.max shift, LyricArray.getRight(prevLyrics) - curr.bounds.x
+  shift
+
+-- Première notation d'une ligne : borner les paroles à gauche et rendre leur
+-- bord droit maximal (l'appelant décide alors si l'ensemble tient).
+boundFirstNotationLyrics = (self, ctxt, curr, space) ->
+  maxRight = self\notationRight(curr) + curr.calculatedTrailingSpace
+  for i = 1, #curr.lyrics
+    currLyric = curr.lyrics[i]
+    needsConnector = currLyric\allowsConnector! and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
+    currLyric\setNeedsConnector needsConnector
+    minLeft = math.max self.staffLeft - self.paddingLeft,
+      self.startingClef.bounds\right! + ctxt.intraNeumeSpacing / 2
+    if currLyric\getLeft! < minLeft
+      curr.bounds.x -= currLyric\getLeft! - minLeft
+    space.condensable = math.min space.condensable, currLyric\getLeft! - minLeft
+    maxRight = math.max maxRight, currLyric\getRight! - (currLyric.protrusionWidth or 0)
+  maxRight
+
+-- Largeurs de connecteur des paroles précédentes, de droite à gauche.
+setTrailingConnectorWidths = (self, ctxt, curr, prevLyrics) ->
+  i = math.min(#curr.lyrics, #prevLyrics) - 1
+  while i >= 0
+    pLyrics = prevLyrics[i + 1]
+    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth)
+      currLyricLeft = curr.lyrics[i + 1]\getLeft!
+      prevLyricRight = pLyrics\getRight! - pLyrics.connectorWidth
+      spaceBetweenSyls = currLyricLeft - prevLyricRight
+      spaceBetweenSyls = 0 if spaceBetweenSyls >= ctxt.hyphenWidth
+      -- Connecteur forcé (tiret écrit dans le GABC) : garder l'espace
+      -- minimal des fins de ligne, au lieu de l'écraser à l'espace restant.
+      if pLyrics.forceConnector and spaceBetweenSyls > 0 and
+          spaceBetweenSyls < ctxt.minLyricWordSpacing
+        spaceBetweenSyls = ctxt.minLyricWordSpacing
+      pLyrics\setConnectorWidth spaceBetweenSyls
+    i -= 1
+
+-- Un préfixe de paroles déborde à gauche de sa note : après une clé ou une
+-- barre, lui réserver la place, puis retirer l'excédent des espaces
+-- condensables qui précèdent. Rend le décalage appliqué (0 sans effet).
+reservePrefixSpace = (self, ctxt, curr, prevLyrics, condensableSpaces) ->
+  hasPrefix = false
+  if curr\hasLyrics!
+    for lyric in *curr.lyrics
+      hasPrefix = true if hasLyricPrefix ctxt, lyric
+  structural = if hasPrefix then nearestStructural(self, curr) else nil
+  return 0 unless structural
+  minLeft = structural.bounds\right! + ctxt.intraNeumeSpacing / 2
+  shift = 0
+  for lyric in *curr.lyrics
+    continue unless hasLyricPrefix ctxt, lyric
+    shift = math.max shift, minLeft - lyric\getLeft!
+  return 0 unless shift > 0.01
+  curr.bounds.x += shift
+  -- Réduction maximale encore permise avant de recoller à la clé/barre ou à la
+  -- parole précédente : on retire l'excédent des espaces condensables qui
+  -- précèdent, de droite à gauche.
+  allowed = math.huge
+  for i, lyric in ipairs curr.lyrics
+    continue unless hasLyricPrefix ctxt, lyric
+    allowed = math.min allowed, math.max(0, lyric\getLeft! - minLeft)
+    if prevLyrics[i]
+      allowed = math.min allowed,
+        math.max(0, lyric\getLeft! - prevLyrics[i]\getRight! - ctxt.minLyricWordSpacing)
+  if allowed < math.huge
+    runSum = 0
+    k = #condensableSpaces
+    while k >= 1
+      s = condensableSpaces[k]
+      break if s.notation\hasLyrics!
+      runSum += s.condensable
+      k -= 1
+    excess = runSum - allowed
+    k = #condensableSpaces
+    while k >= 1 and excess > 0.0001
+      s = condensableSpaces[k]
+      break if s.notation\hasLyrics!
+      take = math.min s.condensable, excess
+      s.condensable -= take
+      condensableSpaces.sum -= take
+      excess -= take
+      k -= 1
+  shift
+
+-- ChantLine.ts:2752
+ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNotationBoundary, condensableSpaces) ->
+  condensableSpaces = { sum: 0 } if condensableSpaces == nil
+  condensableSpaces.sum = 0 if condensableSpaces.sum == nil
+  space = { notation: curr, total: 0, condensable: 0 }
+  fixedX = positionAfterPrev self, ctxt, prev, curr, prevLyrics
+  -- Une barre reçoit l'espace de son type des deux côtés (bar@..., Gregorio) :
+  -- après le glyphe dans Divider.performLayout, avant ici.
+  startsWord = placeAfterDivider self, ctxt, prev, curr
   startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex != nil and
     self.score.notations[curr.notationIndex + 1] == curr and self\startsWithClefChangeAt(curr.notationIndex)
   if curr.hasNoWidth or fixedX
@@ -2854,50 +3112,23 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     if curr.isDivider
       space.condensable = math.min space.condensable,
         math.max 0, space.total - minimumDividerSpace(ctxt, curr)
-    if curr.firstOfParentheses or curr.nabcNeumes
-      notations = self.score.notations
-      stop = if prev.notationIndex != nil and notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
-      shift = math.max 0, nabcRight(self, curr.notationIndex - 1, stop) - prev.bounds\right!
-      if ctxt.nabcAlignment == "neume"
-        for nabc in *(curr.nabcNeumes or {})
-          shift += math.max 0, (if nabc then -nabc.bounds.x else 0)
-      curr.bounds.x += shift
-      space.total += shift
+    alignNabcSpace self, ctxt, prev, curr, space
   space.condensable = 0 if startsWithClefChange
   -- L'espace inter-verbal ajouté au début d'un mot est lui aussi un minimum :
   -- la condensation ne doit pas souder les notes de deux mots.
   if startsWord
     space.minimum = math.max space.minimum or 0,
       ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
-  currRight = -> self\notationRight curr
-  clearShift = ->
-    shift = 0
-    for lyric in *curr.lyrics
-      continue unless lyric.clear
-      shift = math.max shift, prev.bounds\right! - lyric\getLeft!
-      if #prevLyrics > 0
-        shift = math.max shift, LyricArray.getRight(prevLyrics) - curr.bounds.x
-    shift
   cleared = false
   for lyric in *curr.lyrics
     cleared = true if lyric.clear
   if cleared
-    shift = clearShift!
+    shift = clearedLyricsShift self, curr, prev, prevLyrics
     curr.bounds.x += shift
     space.total += shift
     space.condensable = 0
   if #prevLyrics == 0
-    maxRight = currRight! + curr.calculatedTrailingSpace
-    for i = 1, #curr.lyrics
-      currLyric = curr.lyrics[i]
-      needsConnector = currLyric\allowsConnector! and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
-      currLyric\setNeedsConnector needsConnector
-      minLeft = math.max self.staffLeft - self.paddingLeft,
-        self.startingClef.bounds\right! + ctxt.intraNeumeSpacing / 2
-      if currLyric\getLeft! < minLeft
-        curr.bounds.x -= currLyric\getLeft! - minLeft
-      space.condensable = math.min space.condensable, currLyric\getLeft! - minLeft
-      maxRight = math.max maxRight, currLyric\getRight! - (currLyric.protrusionWidth or 0)
+    maxRight = boundFirstNotationLyrics self, ctxt, curr, space
     if maxRight > rightNotationBoundary + condensableSpaces.sum + space.condensable
       return false
     condensableSpaces[#condensableSpaces + 1] = space
@@ -2910,7 +3141,7 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
       space.condensable = if startsWithClefChange then 0 else space.total * ctxt.condensingTolerance
   space.condensable = 0 if isClass curr, ChantLineBreak
   if curr\hasLyrics! == false
-    if currRight! + curr.calculatedTrailingSpace > rightNotationBoundary + condensableSpaces.sum + space.condensable
+    if self\notationRight(curr) + curr.calculatedTrailingSpace > rightNotationBoundary + condensableSpaces.sum + space.condensable
       return false
     condensableSpaces[#condensableSpaces + 1] = space
     condensableSpaces.sum += space.condensable
@@ -2994,69 +3225,15 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
             condensed = true
     break unless #curr.lyrics > 1 and hasShifted and atLeastOneWithoutConnector
   condensableSpaces.sum = sumCondensable(condensableSpaces) if condensed
-  curr.bounds.x += clearShift! if cleared
-  -- Un préfixe de paroles déborde à gauche de sa note. Après une clé ou une
-  -- barre, lui réserver la place : il ne doit pas recouvrir l'élément
-  -- structurel, et la condensation ne doit pas reprendre cet écart.
-  hasPrefix = false
-  if curr\hasLyrics!
-    for lyric in *curr.lyrics
-      hasPrefix = true if hasLyricPrefix ctxt, lyric
-  structural = if hasPrefix then nearestStructural(self, curr) else nil
-  if structural
-    minLeft = structural.bounds\right! + ctxt.intraNeumeSpacing / 2
-    shift = 0
-    for lyric in *curr.lyrics
-      continue unless hasLyricPrefix ctxt, lyric
-      shift = math.max shift, minLeft - lyric\getLeft!
-    if shift > 0.01
-      curr.bounds.x += shift
-      space.total += shift
-      space.condensable = 0
-      -- Réduction maximale encore permise avant de recoller à la clé/barre ou
-      -- à la parole précédente : on retire l'excédent des espaces condensables
-      -- qui précèdent, de droite à gauche.
-      allowed = math.huge
-      for i, lyric in ipairs curr.lyrics
-        continue unless hasLyricPrefix ctxt, lyric
-        allowed = math.min allowed, math.max(0, lyric\getLeft! - minLeft)
-        if prevLyrics[i]
-          allowed = math.min allowed,
-            math.max(0, lyric\getLeft! - prevLyrics[i]\getRight! - ctxt.minLyricWordSpacing)
-      if allowed < math.huge
-        runSum = 0
-        k = #condensableSpaces
-        while k >= 1
-          s = condensableSpaces[k]
-          break if s.notation\hasLyrics!
-          runSum += s.condensable
-          k -= 1
-        excess = runSum - allowed
-        k = #condensableSpaces
-        while k >= 1 and excess > 0.0001
-          s = condensableSpaces[k]
-          break if s.notation\hasLyrics!
-          take = math.min s.condensable, excess
-          s.condensable -= take
-          condensableSpaces.sum -= take
-          excess -= take
-          k -= 1
-  i = math.min(#curr.lyrics, #prevLyrics) - 1
-  while i >= 0
-    pLyrics = prevLyrics[i + 1]
-    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth)
-      currLyricLeft = curr.lyrics[i + 1]\getLeft!
-      prevLyricRight = pLyrics\getRight! - pLyrics.connectorWidth
-      spaceBetweenSyls = currLyricLeft - prevLyricRight
-      spaceBetweenSyls = 0 if spaceBetweenSyls >= ctxt.hyphenWidth
-      -- Connecteur forcé (tiret écrit dans le GABC) : garder l'espace
-      -- minimal des fins de ligne, au lieu de l'écraser à l'espace restant.
-      if pLyrics.forceConnector and spaceBetweenSyls > 0 and
-          spaceBetweenSyls < ctxt.minLyricWordSpacing
-        spaceBetweenSyls = ctxt.minLyricWordSpacing
-      pLyrics\setConnectorWidth spaceBetweenSyls
-    i -= 1
-  if currRight! + curr.calculatedTrailingSpace < rightNotationBoundary + condensableSpaces.sum + space.condensable and
+  curr.bounds.x += clearedLyricsShift(self, curr, prev, prevLyrics) if cleared
+  -- Un préfixe de paroles déborde à gauche de sa note : après une clé ou une
+  -- barre, lui réserver la place (voir reservePrefixSpace).
+  prefixShift = reservePrefixSpace self, ctxt, curr, prevLyrics, condensableSpaces
+  if prefixShift > 0.01
+    space.total += prefixShift
+    space.condensable = 0
+  setTrailingConnectorWidths self, ctxt, curr, prevLyrics
+  if self\notationRight(curr) + curr.calculatedTrailingSpace < rightNotationBoundary + condensableSpaces.sum + space.condensable and
       (rightNotationBoundary == math.huge or
        LyricArray.getRight(curr.lyrics, true, true) <= self.staffRight + condensableSpaces.sum + space.condensable)
     if prev.isAccidental and not prev.hidden

@@ -609,19 +609,20 @@ end
 LineBreaker.getSettings = function(self)
   return layoutSettings(self.score, self.ctxt)
 end
-LineBreaker.layOutLineFrom = function(self, start, extent)
-  self.touchedFrom = math.min(self.touchedFrom, start - 1)
-  local ctxt = self.ctxt
-  local score = self.score
-  local notations = score.notations
-  local ends = { }
-  local line = ChantLine.new(score)
+local beginLine
+beginLine = function(self, start, extent)
+  local line = ChantLine.new(self.score)
   line.notationsStartIndex = start
   line.staffLeft = extent.staffLeft
   line.paddingLeft = extent.paddingLeft
   line.staffRight = extent.staffRight
   line.extraTextOnlyIndex = nil
   line.extraTextOnlyLyricIndex = 0
+  return line
+end
+local placeStartingClef
+placeStartingClef = function(self, ctxt, line, start)
+  local notations = self.score.notations
   local beginningLyrics
   if start > 0 then
     beginningLyrics = copyBeginningLyrics(ctxt, notations[start])
@@ -652,6 +653,38 @@ LineBreaker.layOutLineFrom = function(self, start, extent)
   if curr:hasLyrics() then
     LyricArray.mergeIn(line.lastLyrics, curr.lyrics)
   end
+  return i, curr, clef
+end
+local trackTranslation
+trackTranslation = function(curr, translationStart, translationEnds)
+  if translationStart and curr == translationStart.translationText[1].endNeume then
+    translationStart = nil
+  elseif curr.translationText and #curr.translationText > 0 and curr.translationText[1].endNeume then
+    translationStart = curr
+  end
+  if curr.translationText and #curr.translationText > 0 then
+    translationEnds[#translationEnds + 1] = curr
+    translationEnds[#translationEnds + 1] = curr.translationText[1].endNeume
+  end
+  return translationStart
+end
+local updateReach
+updateReach = function(line, curr, condensableSpaces, reach)
+  local right = curr.bounds:right()
+  if curr:hasLyrics() then
+    right = math.max(right, LyricArray.getRight(curr.lyrics, false, true))
+  end
+  reach = math.max(reach, right - condensableSpaces.sum)
+  return reach, reach > line.staffRight
+end
+LineBreaker.layOutLineFrom = function(self, start, extent)
+  self.touchedFrom = math.min(self.touchedFrom, start - 1)
+  local ctxt = self.ctxt
+  local score = self.score
+  local notations = score.notations
+  local ends = { }
+  local line = beginLine(self, start, extent)
+  local i, curr, clef = placeStartingClef(self, ctxt, line, start)
   local condensableSpaces = {
     sum = 0
   }
@@ -797,15 +830,7 @@ LineBreaker.layOutLineFrom = function(self, start, extent)
       if curr:hasLyrics() then
         LyricArray.mergeIn(line.lastLyrics, curr.lyrics)
       end
-      if translationStart and curr == translationStart.translationText[1].endNeume then
-        translationStart = nil
-      elseif curr.translationText and #curr.translationText > 0 and curr.translationText[1].endNeume then
-        translationStart = curr
-      end
-      if curr.translationText and #curr.translationText > 0 then
-        translationEnds[#translationEnds + 1] = curr
-        translationEnds[#translationEnds + 1] = curr.translationText[1].endNeume
-      end
+      translationStart = trackTranslation(curr, translationStart, translationEnds)
       line.numNotationsOnLine = line.numNotationsOnLine + 1
       if not (below) then
         self:addToStretch(line, stretch, i)
@@ -827,12 +852,9 @@ LineBreaker.layOutLineFrom = function(self, start, extent)
         _continue_0 = true
         break
       end
-      local right = curr.bounds:right()
-      if curr:hasLyrics() then
-        right = math.max(right, LyricArray.getRight(curr.lyrics, false, true))
-      end
-      reach = math.max(reach, right - condensableSpaces.sum)
-      if reach > line.staffRight then
+      local reachOverflow
+      reach, reachOverflow = updateReach(line, curr, condensableSpaces, reach)
+      if reachOverflow then
         widest = line.staffRight
         break
       end

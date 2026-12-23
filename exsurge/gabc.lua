@@ -2410,6 +2410,96 @@ makeLyric = function(ctxt, text, lyricType, notation, notations, sourceIndex, op
   end
   return lyric
 end
+local takeNoteMarks
+takeNoteMarks = function(marks, noteMarks)
+  local _list_1 = marks.noteMarks
+  for _index_0 = 1, #_list_1 do
+    local mark = _list_1[_index_0]
+    noteMarks[#noteMarks + 1] = mark
+  end
+  local updated = { }
+  for k, v in pairs(marks) do
+    updated[k] = v
+  end
+  updated.noteMarks = { }
+  return updated, noteMarks
+end
+local lastParsedNote
+lastParsedNote = function(notes, notations)
+  if #notes > 0 then
+    return notes[#notes]
+  end
+  for i = #notations, 1, -1 do
+    local notationNotes = notations[i].notes
+    if notationNotes and #notationNotes > 0 then
+      return notationNotes[#notationNotes]
+    end
+  end
+  return nil
+end
+local addToLastSourceGabc
+addToLastSourceGabc = function(notes, gabc)
+  if #notes > 0 then
+    notes[#notes].sourceGabc = notes[#notes].sourceGabc .. gabc
+  end
+end
+local splitSecondClef
+splitSecondClef = function(atom)
+  local secondClef = nil
+  local secondClefMatch = R.exec_at(secondClefRegex, atom, 0)
+  if secondClefMatch then
+    secondClef = createClef(secondClefMatch[2], js.parseint(secondClefMatch[4]), js.truthy(secondClefMatch[3]))
+    atom = secondClefMatch[1]
+  end
+  return secondClef, atom
+end
+local splitBarSigns
+splitBarSigns = function(atom, bar)
+  local barSigns = ""
+  if bar then
+    local bm = R.exec_at(patterns.barSigns, bar, 0)
+    barSigns = bm.text
+  end
+  local carryover = js.includes16(barSigns, "_")
+  if barSigns ~= "" then
+    atom = js.slice16(atom, 0, js.length16(atom) - js.length16(barSigns))
+  end
+  return atom, barSigns, carryover
+end
+local finishParsedNotations
+finishParsedNotations = function(notations, endsWithSpace, nextNoteMarks)
+  local nMarks = { }
+  for k, v in pairs(marksForNext) do
+    nMarks[k] = v
+  end
+  nMarks.noteMarks = nextNoteMarks
+  marksForNext = nMarks
+  for _index_0 = 1, #notations do
+    local notation = notations[_index_0]
+    local _list_1 = (notation.notes or { })
+    for _index_1 = 1, #_list_1 do
+      local note = _list_1[_index_1]
+      if note.noLineBreak then
+        local merged = { }
+        if notation.noLineBreak then
+          for k, v in pairs(notation.noLineBreak) do
+            merged[k] = v
+          end
+        end
+        for k, v in pairs(note.noLineBreak) do
+          merged[k] = v
+        end
+        notation.noLineBreak = merged
+      end
+    end
+  end
+  if endsWithSpace then
+    local lastNotation = notations[#notations]
+    lastNotation.keepWithNext = false
+    lastNotation.allowLineBreakBeforeNext = false
+  end
+  return notations
+end
 parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
   if data == nil or data == "" then
     return {
@@ -2423,46 +2513,13 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
   local trailingSpace = DefaultTrailingSpace
   local endsWithSpace = false
   local nextNoteMarks = { }
-  local takeNoteMarks
-  takeNoteMarks = function()
-    local _list_1 = marksForNext.noteMarks
-    for _index_0 = 1, #_list_1 do
-      local mark = _list_1[_index_0]
-      nextNoteMarks[#nextNoteMarks + 1] = mark
-    end
-    local updated = { }
-    for k, v in pairs(marksForNext) do
-      updated[k] = v
-    end
-    updated.noteMarks = { }
-    marksForNext = updated
-  end
-  takeNoteMarks()
+  marksForNext, nextNoteMarks = takeNoteMarks(marksForNext, nextNoteMarks)
   local spaceBeforeNextNote = nil
   local joinsNextElement = false
   local autoFused = { }
   local autoFusing = false
   local currentMatch = nil
   local secondClef = nil
-  local lastNote
-  lastNote = function()
-    if #notes > 0 then
-      return notes[#notes]
-    end
-    for i = #notations, 1, -1 do
-      local notationNotes = notations[i].notes
-      if notationNotes and #notationNotes > 0 then
-        return notationNotes[#notationNotes]
-      end
-    end
-    return nil
-  end
-  local addToLastSourceGabc
-  addToLastSourceGabc = function(gabc)
-    if #notes > 0 then
-      notes[#notes].sourceGabc = notes[#notes].sourceGabc .. gabc
-    end
-  end
   local addNotation = nil
   local addSpace
   addSpace = function(atom, space, breakable)
@@ -2473,7 +2530,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     end
     local endsNeume = #notes > 0
     trailingSpace = space
-    addToLastSourceGabc(atom)
+    addToLastSourceGabc(notes, atom)
     addNotation(nil)
     if endsNeume and not breakable then
       notations[#notations].allowLineBreakBeforeNext = false
@@ -2556,21 +2613,9 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     sourceLength = js.length16(m.text)
     local atom = m.text
     local bar = m[1]
-    secondClef = nil
-    local secondClefMatch = R.exec_at(secondClefRegex, atom, 0)
-    if secondClefMatch then
-      secondClef = createClef(secondClefMatch[2], js.parseint(secondClefMatch[4]), js.truthy(secondClefMatch[3]))
-      atom = secondClefMatch[1]
-    end
-    local barSigns = ""
-    if bar then
-      local bm = R.exec_at(patterns.barSigns, bar, 0)
-      barSigns = bm.text
-    end
-    local barWithCarryover = js.includes16(barSigns, "_")
-    if barSigns ~= "" then
-      atom = js.slice16(atom, 0, js.length16(atom) - js.length16(barSigns))
-    end
+    secondClef, atom = splitSecondClef(atom)
+    local barSigns, barWithCarryover
+    atom, barSigns, barWithCarryover = splitBarSigns(atom, bar)
     if atom ~= " " and js.charat16(atom, 0) ~= "/" and atom ~= "[nocustos]" and not R.test(noteMarkRegex, atom) then
       endsWithSpace = false
     end
@@ -2620,7 +2665,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     elseif atom == "z0" then
       addNotation(Signs.Custos.new(true))
     elseif atom == "[nocustos]" then
-      local note = lastNote()
+      local note = lastParsedNote(notes, notations)
       if note then
         note.noCustos = true
       else
@@ -2634,7 +2679,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
         spaceBeforeNextNote = 0
       end
     elseif atom == "]]" then
-      local note = lastNote()
+      local note = lastParsedNote(notes, notations)
       if note then
         local hasBracketStart = false
         for _index_0 = 1, #nextNoteMarks do
@@ -2665,7 +2710,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
         merged["end"] = true
         n.noLineBreak = merged
       end
-      local note = lastNote()
+      local note = lastParsedNote(notes, notations)
       if note then
         markEnd(note)
       else
@@ -2675,7 +2720,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     elseif atom == "@[" then
       nextNoteMarks[#nextNoteMarks + 1] = markAutoFusionStart
     elseif atom == "]" then
-      local note = lastNote()
+      local note = lastParsedNote(notes, notations)
       if note then
         local merged = { }
         if note.autoFusion then
@@ -2697,7 +2742,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
       nextNoteMarks = filtered
     elseif atom == "!" then
       trailingSpace = 0
-      addToLastSourceGabc(atom)
+      addToLastSourceGabc(notes, atom)
       addNotation(nil)
       joinsNextElement = true
     elseif atom == " " then
@@ -2770,7 +2815,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
       trailingSpace = 0
       addNotation(nil)
       local bracketedNotations = parseNotations(ctxt, m[2], sourceIndex + 1)
-      takeNoteMarks()
+      marksForNext, nextNoteMarks = takeNoteMarks(marksForNext, nextNoteMarks)
       for _index_0 = 1, #bracketedNotations do
         local neume = bracketedNotations[_index_0]
         neume.hasNoWidth = true
@@ -2819,37 +2864,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     last = m.endpos
   end
   addNotation(nil)
-  local nMarks = { }
-  for k, v in pairs(marksForNext) do
-    nMarks[k] = v
-  end
-  nMarks.noteMarks = nextNoteMarks
-  marksForNext = nMarks
-  for _index_0 = 1, #notations do
-    local notation = notations[_index_0]
-    local _list_1 = (notation.notes or { })
-    for _index_1 = 1, #_list_1 do
-      local note = _list_1[_index_1]
-      if note.noLineBreak then
-        local merged = { }
-        if notation.noLineBreak then
-          for k, v in pairs(notation.noLineBreak) do
-            merged[k] = v
-          end
-        end
-        for k, v in pairs(note.noLineBreak) do
-          merged[k] = v
-        end
-        notation.noLineBreak = merged
-      end
-    end
-  end
-  if endsWithSpace then
-    local lastNotation = notations[#notations]
-    lastNotation.keepWithNext = false
-    lastNotation.allowLineBreakBeforeNext = false
-  end
-  return notations
+  return finishParsedNotations(notations, endsWithSpace, nextNoteMarks)
 end
 TrailingSpaceForAccidental = function(ctxt)
   return ctxt.staffInterval * ctxt.dimensions.alterationspace
@@ -3706,6 +3721,112 @@ createFusedNeumes = function(ctxt, notes, finalTrailingSpace, autoFused)
   setFinalTrailingSpace(ctxt, neumes, finalTrailingSpace)
   return neumes
 end
+Note.applyMora = function(self, ctxt, notes, haveLookahead, lookahead)
+  if #self.morae > 0 and #notes > 0 then
+    local previousNote = notes[#notes]
+    local previousMora = self.morae[#self.morae]
+    previousMora.note = previousNote
+  end
+  local mark = Markings.Mora.new(ctxt, self)
+  if haveLookahead and lookahead == "1" then
+    mark.positionHint = MarkingPositionHint.Above
+  elseif haveLookahead and lookahead == "0" then
+    mark.positionHint = MarkingPositionHint.Below
+  end
+  self.morae[#self.morae + 1] = mark
+end
+Note.applyIctus = function(self, ctxt, haveLookahead, lookahead)
+  local mark = Markings.Ictus.new(ctxt, self)
+  if haveLookahead and lookahead == "1" then
+    mark.positionHint = MarkingPositionHint.Above
+  elseif haveLookahead and lookahead == "0" then
+    mark.positionHint = MarkingPositionHint.Below
+  elseif self.shape == NoteShape.Virga then
+    mark.positionHint = MarkingPositionHint.Above
+  end
+  self.ictus = mark
+end
+Note.applyCavumModifier = function(self, ctxt, haveLookahead, lookahead)
+  if not (haveLookahead and R.test(patterns.cavumDigit, lookahead)) then
+    self.shapeModifiers = bor(self.shapeModifiers, NoteShapeModifiers.Cavum)
+    return 0
+  end
+  if lookahead == "0" then
+    self.shapeModifiers = bor(self.shapeModifiers, NoteShapeModifiers.Cavum)
+    self.shapeModifiers = bor(self.shapeModifiers, NoteShapeModifiers.Linea)
+  elseif lookahead == "1" then
+    self.accent = Markings.Accent.new(ctxt, self, GlyphCode.AcuteAccent)
+  elseif lookahead == "2" then
+    self.accent = Markings.Accent.new(ctxt, self, GlyphCode.GraveAccent)
+  elseif lookahead == "3" then
+    self.accent = Markings.Accent.new(ctxt, self, GlyphCode.Circle)
+  elseif lookahead == "4" then
+    self.accent = Markings.Accent.new(ctxt, self, GlyphCode.Semicircle)
+  elseif lookahead == "5" then
+    self.accent = Markings.Accent.new(ctxt, self, GlyphCode.ReversedSemicircle)
+  elseif lookahead == "6" then
+    self.accent = Markings.MusicaFicta.new(ctxt, self, GlyphCode.Flat)
+  elseif lookahead == "7" then
+    self.accent = Markings.MusicaFicta.new(ctxt, self, GlyphCode.Natural)
+  elseif lookahead == "8" then
+    self.accent = Markings.MusicaFicta.new(ctxt, self, GlyphCode.Sharp)
+  end
+  return 1
+end
+Note.applyOriscusVariants = function(self, haveLookahead, lookahead)
+  if haveLookahead and (lookahead == "<" or lookahead == "1") then
+    self.shapeModifiers = bor(self.shapeModifiers, NoteShapeModifiers.Ascending)
+    return 1
+  elseif haveLookahead and (lookahead == ">" or lookahead == "0") then
+    self.shapeModifiers = bor(self.shapeModifiers, NoteShapeModifiers.Descending)
+    return 1
+  else
+    return 0
+  end
+end
+Note.applyLiquescent = function(self)
+  if self.shape == NoteShape.Inclinatum then
+    self.liquescent = bor(self.liquescent, LiquescentType.Small)
+  elseif self.shape == NoteShape.Oriscus then
+    self.liquescent = bor(self.liquescent, LiquescentType.Large)
+  else
+    self.liquescent = bor(self.liquescent, LiquescentType.Small)
+  end
+end
+Note.adjustPitch = function(self, c)
+  if c == "x" or c == "X" then
+    if self.pitch.step == Step.Mi then
+      self.pitch.step = Step.Me
+    elseif self.pitch.step == Step.Ti then
+      self.pitch.step = Step.Te
+    end
+  elseif c == "y" or c == "Y" then
+    if self.pitch.step == Step.Te then
+      self.pitch.step = Step.Ti
+    elseif self.pitch.step == Step.Me then
+      self.pitch.step = Step.Mi
+    elseif self.pitch.step == Step.Du then
+      self.pitch.step = Step.Do
+    elseif self.pitch.step == Step.Fu then
+      self.pitch.step = Step.Fa
+    end
+  elseif c == "#" then
+    if self.pitch.step == Step.Do then
+      self.pitch.step = Step.Du
+    elseif self.pitch.step == Step.Fa then
+      self.pitch.step = Step.Fu
+    end
+  end
+end
+Note.readBracketInstruction = function(self, ctxt, data, i)
+  local startIndex = i + 1
+  i = i + 1
+  while i < js.length16(data) and js.charat16(data, i) ~= "]" do
+    i = i + 1
+  end
+  processInstructionForNote(ctxt, self, js.slice16(data, startIndex, i), startIndex)
+  return i
+end
 createNoteFromData = function(ctxt, clef, data, notes, sourceIndex)
   local note = Note.new()
   note.sourceIndex = sourceIndex
@@ -3769,19 +3890,7 @@ createNoteFromData = function(ctxt, clef, data, notes, sourceIndex)
       lookahead = js.charat16(data, i + 1)
     end
     if c == "." then
-      mark = nil
-      if #note.morae > 0 and #notes > 0 then
-        local previousNote = notes[#notes]
-        local previousMora = note.morae[#note.morae]
-        previousMora.note = previousNote
-      end
-      mark = Markings.Mora.new(ctxt, note)
-      if haveLookahead and lookahead == "1" then
-        mark.positionHint = MarkingPositionHint.Above
-      elseif haveLookahead and lookahead == "0" then
-        mark.positionHint = MarkingPositionHint.Below
-      end
-      note.morae[#note.morae + 1] = mark
+      note:applyMora(ctxt, notes, haveLookahead, lookahead)
     elseif c == "_" then
       local episemaHadModifier = false
       mark = Markings.HorizontalEpisema.new(episemaNote)
@@ -3820,43 +3929,11 @@ createNoteFromData = function(ctxt, clef, data, notes, sourceIndex)
         episemaNote = notes[episemaNoteIndex + 1]
       end
     elseif c == "'" then
-      mark = Markings.Ictus.new(ctxt, note)
-      if haveLookahead and lookahead == "1" then
-        mark.positionHint = MarkingPositionHint.Above
-      elseif haveLookahead and lookahead == "0" then
-        mark.positionHint = MarkingPositionHint.Below
-      elseif note.shape == NoteShape.Virga then
-        mark.positionHint = MarkingPositionHint.Above
-      end
-      note.ictus = mark
+      note:applyIctus(ctxt, haveLookahead, lookahead)
     elseif c == "|" then
       note.inclinataFlags = (note.inclinataFlags or 0) + 1
     elseif c == "r" then
-      if haveLookahead and R.test(patterns.cavumDigit, lookahead) then
-        if lookahead == "0" then
-          note.shapeModifiers = bor(note.shapeModifiers, NoteShapeModifiers.Cavum)
-          note.shapeModifiers = bor(note.shapeModifiers, NoteShapeModifiers.Linea)
-        elseif lookahead == "1" then
-          note.accent = Markings.Accent.new(ctxt, note, GlyphCode.AcuteAccent)
-        elseif lookahead == "2" then
-          note.accent = Markings.Accent.new(ctxt, note, GlyphCode.GraveAccent)
-        elseif lookahead == "3" then
-          note.accent = Markings.Accent.new(ctxt, note, GlyphCode.Circle)
-        elseif lookahead == "4" then
-          note.accent = Markings.Accent.new(ctxt, note, GlyphCode.Semicircle)
-        elseif lookahead == "5" then
-          note.accent = Markings.Accent.new(ctxt, note, GlyphCode.ReversedSemicircle)
-        elseif lookahead == "6" then
-          note.accent = Markings.MusicaFicta.new(ctxt, note, GlyphCode.Flat)
-        elseif lookahead == "7" then
-          note.accent = Markings.MusicaFicta.new(ctxt, note, GlyphCode.Natural)
-        elseif lookahead == "8" then
-          note.accent = Markings.MusicaFicta.new(ctxt, note, GlyphCode.Sharp)
-        end
-        i = i + 1
-      else
-        note.shapeModifiers = bor(note.shapeModifiers, NoteShapeModifiers.Cavum)
-      end
+      i = i + note:applyCavumModifier(ctxt, haveLookahead, lookahead)
     elseif c == "R" then
       note.shapeModifiers = bor(note.shapeModifiers, NoteShapeModifiers.Linea)
     elseif c == "s" then
@@ -3892,54 +3969,17 @@ createNoteFromData = function(ctxt, clef, data, notes, sourceIndex)
       if c == "O" then
         note.shapeModifiers = bor(note.shapeModifiers, NoteShapeModifiers.Stemmed)
       end
-      if haveLookahead and (lookahead == "<" or lookahead == "1") then
-        note.shapeModifiers = bor(note.shapeModifiers, NoteShapeModifiers.Ascending)
-        i = i + 1
-      elseif haveLookahead and (lookahead == ">" or lookahead == "0") then
-        note.shapeModifiers = bor(note.shapeModifiers, NoteShapeModifiers.Descending)
-        i = i + 1
-      end
+      i = i + note:applyOriscusVariants(haveLookahead, lookahead)
     elseif c == "~" then
-      if note.shape == NoteShape.Inclinatum then
-        note.liquescent = bor(note.liquescent, LiquescentType.Small)
-      elseif note.shape == NoteShape.Oriscus then
-        note.liquescent = bor(note.liquescent, LiquescentType.Large)
-      else
-        note.liquescent = bor(note.liquescent, LiquescentType.Small)
-      end
+      note:applyLiquescent()
     elseif c == "<" then
       note.liquescent = bor(note.liquescent, LiquescentType.Ascending)
     elseif c == ">" then
       note.liquescent = bor(note.liquescent, LiquescentType.Descending)
-    elseif c == "x" or c == "X" then
-      if note.pitch.step == Step.Mi then
-        note.pitch.step = Step.Me
-      elseif note.pitch.step == Step.Ti then
-        note.pitch.step = Step.Te
-      end
-    elseif c == "y" or c == "Y" then
-      if note.pitch.step == Step.Te then
-        note.pitch.step = Step.Ti
-      elseif note.pitch.step == Step.Me then
-        note.pitch.step = Step.Mi
-      elseif note.pitch.step == Step.Du then
-        note.pitch.step = Step.Do
-      elseif note.pitch.step == Step.Fu then
-        note.pitch.step = Step.Fa
-      end
-    elseif c == "#" then
-      if note.pitch.step == Step.Do then
-        note.pitch.step = Step.Du
-      elseif note.pitch.step == Step.Fa then
-        note.pitch.step = Step.Fu
-      end
     elseif c == "[" then
-      local startIndex = i + 1
-      i = i + 1
-      while i < js.length16(data) and js.charat16(data, i) ~= "]" do
-        i = i + 1
-      end
-      processInstructionForNote(ctxt, note, js.slice16(data, startIndex, i), startIndex)
+      i = note:readBracketInstruction(ctxt, data, i)
+    else
+      note:adjustPitch(c)
     end
     i = i + 1
   end
