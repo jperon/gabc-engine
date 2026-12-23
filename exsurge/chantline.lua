@@ -659,6 +659,218 @@ sumCondensable = function(spaces)
   end
   return sum
 end
+local computeForceBreak
+computeForceBreak = function(self, curr, prevNeume, i, rightNotationBoundary)
+  local lastNotationIndex = #self.score.notations - 1
+  local planned = self.plannedEnd ~= nil and i < self.plannedEnd
+  local forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and not (isClass(curr, TextOnly) and curr:hasLyrics() and R.test(ijStarRegex, curr.lyrics[1].text)) and lastNotationIndex - i > 1 and not prevNeume.keepWithNext and prevNeume.bounds:right() >= rightNotationBoundary
+  return forceBreak or self.plannedEnd == i or (self.extraTextOnlyIndex ~= nil and not isClass(curr, TextOnly) and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr:hasLyrics())
+end
+local preferBreakAfterDivider
+preferBreakAfterDivider = function(self, ctxt, curr, i, prevLyrics)
+  local notations = self.score.notations
+  local lastNotationIndex = #notations - 1
+  local weight = B.weight(curr)
+  local preference = math.max(0, ctxt.barBreakPreference or 0)
+  local threshold = preference * barBreakGreedyFactor * (weight - 1) * (self.staffRight - self.staffLeft)
+  local nextNotation = notations[i + 2]
+  local remaining = self:getWhitespaceOnRight(ctxt)
+  if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and i < lastNotationIndex and nextNotation and not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and not nextNotation.isDivider and not hasVerseSign(ctxt, nextNotation) and (nextNotation.isNeume or nextNotation.isAccidental or (isClass(nextNotation, TextOnly) and nextNotation:hasLyrics())) then
+    self:findNeumesToJustify(prevLyrics)
+    return true
+  else
+    return false
+  end
+end
+local placeCustosBeforeDivider
+placeCustosBeforeDivider = function(self, ctxt, j, condensableSpaces)
+  local notations = self.score.notations
+  local prevOnLine
+  if j - 2 >= self.notationsStartIndex then
+    prevOnLine = notations[j - 1]
+  else
+    prevOnLine = self.startingClef
+  end
+  local prevLyrics = { }
+  local k = j - 2
+  while k >= self.notationsStartIndex do
+    if notations[k + 1]:hasLyrics() then
+      LyricArray.mergeIn(prevLyrics, notations[k + 1].lyrics)
+      break
+    end
+    k = k - 1
+  end
+  if k < self.notationsStartIndex and self.startingClef:hasLyrics() then
+    LyricArray.mergeIn(prevLyrics, self.startingClef.lyrics)
+  end
+  condensableSpaces.sum = condensableSpaces.sum - table.remove(condensableSpaces).condensable
+  condensableSpaces.sum = condensableSpaces.sum - table.remove(condensableSpaces).condensable
+  self:positionNotationElement(ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces)
+  self.custos = notations[j]
+  self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+  return prevLyrics
+end
+local settleLineJustification
+settleLineJustification = function(self, ctxt, width, prevLyrics)
+  local notations = self.score.notations
+  self.hasNotes = rangeHasNotes(notations, self.notationsStartIndex, self.numNotationsOnLine)
+  local lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
+  local last = notations[lastIndex + 1] or { }
+  while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly)) do
+    lastIndex = lastIndex - 1
+    last = notations[lastIndex + 1]
+  end
+  local isLastLine = self.notationsStartIndex + self.numNotationsOnLine == #notations
+  if (self.justify and self.extraTextOnlyIndex ~= nil) or (width > 0 and isLastLine) then
+    if not (self.toJustify) then
+      self:findNeumesToJustify(prevLyrics)
+    end
+    self.justify = (not isLastLine or last.isDivider) and self:getWhitespaceOnRight(ctxt) / (self:countInterWordPoints() or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  end
+  if ctxt.greedyStretchLimit and self.justify and width > 0 and not isLastLine then
+    local points = #(self.toJustify or { })
+    local extraSpace = self:getWhitespaceOnRight(ctxt)
+    local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    if points > 0 and extraSpace > 0 and extraSpace / points > cap + 1e-9 then
+      self.justify = false
+    end
+  end
+  return isLastLine
+end
+local placeEndOfLineCustos
+placeEndOfLineCustos = function(self, ctxt)
+  local notations = self.score.notations
+  if not self.custos and self.hasNotes and self:wantsEolCustos(ctxt) then
+    local k = self.notationsStartIndex + self.numNotationsOnLine
+    while k < #notations do
+      local notation = notations[k + 1]
+      if notation.isNeume then
+        self.custos = Custos.new(true)
+        ctxt.currNotationIndex = k - 1
+        self.custos:performLayout(ctxt)
+        self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+        break
+      end
+      k = k + 1
+    end
+  end
+  if not (self.hasNotes) then
+    self.custos = nil
+  end
+end
+local tryIntraSyllableHyphenation
+tryIntraSyllableHyphenation = function(self, ctxt)
+  local notations = self.score.notations
+  if not (ctxt.hyphenateWithinSyllables and self.extraTextOnlyIndex == nil) then
+    return 
+  end
+  local nextIndex = self.notationsStartIndex + self.numNotationsOnLine
+  local nextNotation = notations[nextIndex + 1]
+  local lastPlaced = notations[nextIndex]
+  if lastPlaced and isClass(lastPlaced, ChantLineBreak) then
+    return 
+  end
+  local candidate = nextNotation and splitCandidates(ctxt, self.score, nextNotation, nextIndex)
+  if not (candidate) then
+    return 
+  end
+  local lyric = candidate.lyric
+  local candidates = candidate.candidates
+  local available = self:getWhitespaceOnRight(ctxt)
+  local minGap = ctxt.minLyricWordSpacing or 0
+  local prefer = true
+  if ctxt.justifyBetweenSyllables then
+    local points
+    if self.toJustify then
+      points = self:countInterWordPoints()
+    else
+      points = 0
+    end
+    if points <= 0 then
+      local count = 0
+      for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1 do
+        local n = notations[i + 1]
+        if n and n:hasLyrics() then
+          count = count + 1
+        end
+      end
+      points = math.max(0, count - 1)
+    end
+    local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    prefer = available / math.max(1, points) >= cap - 1e-9
+  end
+  if prefer and available > 0 then
+    local selected = nil
+    for k = #candidates, 1, -1 do
+      local off = candidates[k]
+      local width = lyric:measureSubstring(ctxt, off) + ctxt.hyphenWidth
+      if width <= available + 1e-9 then
+        selected = off
+        break
+      end
+    end
+    if selected ~= nil then
+      local prefix = lyric:applyHyphenSplit(ctxt, selected)
+      prefix.bounds.x = self.staffRight - prefix.bounds.width
+      self.hyphenPrefixes[#self.hyphenPrefixes + 1] = prefix
+      self.hyphenPrefixReserve = math.min(prefix.bounds.width + minGap, available)
+      self.intraSyllableSplit = {
+        notation = nextNotation,
+        lyric = lyric,
+        offset = selected,
+        prefix = prefix
+      }
+    end
+  end
+end
+local fitLineEndConnectors
+fitLineEndConnectors = function(self, ctxt, width)
+  local whitespace = nil
+  local rightEdge = self.staffRight
+  if width > 0 then
+    whitespace = self:getWhitespaceOnRight()
+    if whitespace < 0 then
+      rightEdge = rightEdge - whitespace
+    end
+  end
+  local k = 1
+  while self.lastLyrics and self.lastLyrics[k] do
+    local lyric = self.lastLyrics[k]
+    if lyric:allowsConnector() then
+      lyric:setNeedsConnector(true, 0)
+      if width > 0 and ctxt.minLyricWordSpacing < ctxt.hyphenWidth then
+        whitespace = rightEdge - lyric:getRight()
+        if whitespace < 0 then
+          shrinkConnector(ctxt, lyric, #self.lastLyrics, ctxt.hyphenWidth + whitespace)
+        end
+      end
+    end
+    k = k + 1
+  end
+end
+local adjustLineAfterBreak
+adjustLineAfterBreak = function(self, ctxt, width, isLastLine, condensableSpaces)
+  local notations = self.score.notations
+  if width <= 0 then
+    local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
+    if lastNotation then
+      self.staffRight = lastNotation.bounds:right()
+    end
+    self.justify = false
+  end
+  self:justifyElements(ctxt, self.justify, condensableSpaces)
+  self:adjustConnectors(ctxt)
+  self:alignHiddenAccidentals()
+  self:centerDividers(ctxt)
+  self:keepWithinStaffRight(ctxt)
+  self:retreatVerseSigns(ctxt)
+  if width > 0 and isLastLine and self.score.extendLastSystemStaffLines ~= true then
+    local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
+    if lastNotation then
+      self.staffRight = lastNotation.bounds:right()
+    end
+  end
+end
 local ChantLine = oop.extend(ChantLayoutElement, {
   init = function(self, score)
     ChantLayoutElement.init(self)
@@ -1352,8 +1564,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             actualRightBoundary = math.huge
           end
         end
-        local forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and not (isClass(curr, TextOnly) and curr:hasLyrics() and R.test(ijStarRegex, curr.lyrics[1].text)) and lastNotationIndex - i > 1 and not prevNeume.keepWithNext and prevNeume.bounds:right() >= rightNotationBoundary
-        forceBreak = forceBreak or self.plannedEnd == i or (self.extraTextOnlyIndex ~= nil and not isClass(curr, TextOnly) and not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr:hasLyrics())
+        local forceBreak = computeForceBreak(self, curr, prevNeume, i, rightNotationBoundary)
         if isClass(curr, TextOnly) and prev == prevNeume then
           lastLyricsBeforeTextOnly = { }
           local _list_0 = self.lastLyrics
@@ -1635,29 +1846,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
             end
           end
           if j - 1 >= self.notationsStartIndex and notations[j + 1].isDivider and isClass(notations[j], Custos) then
-            local prevOnLine
-            if j - 2 >= self.notationsStartIndex then
-              prevOnLine = notations[j - 1]
-            else
-              prevOnLine = self.startingClef
-            end
-            prevLyrics = { }
-            local k = j - 2
-            while k >= self.notationsStartIndex do
-              if notations[k + 1]:hasLyrics() then
-                LyricArray.mergeIn(prevLyrics, notations[k + 1].lyrics)
-                break
-              end
-              k = k - 1
-            end
-            if k < self.notationsStartIndex and self.startingClef:hasLyrics() then
-              LyricArray.mergeIn(prevLyrics, self.startingClef.lyrics)
-            end
-            condensableSpaces.sum = condensableSpaces.sum - table.remove(condensableSpaces).condensable
-            condensableSpaces.sum = condensableSpaces.sum - table.remove(condensableSpaces).condensable
-            self:positionNotationElement(ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces)
-            self.custos = notations[j]
-            self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+            prevLyrics = placeCustosBeforeDivider(self, ctxt, j, condensableSpaces)
           end
           local keepIndex = self.notationsStartIndex + self.numNotationsOnLine
           if self.plannedEnd ~= i and retriedDivider ~= keepIndex and notations[keepIndex + 1] and notations[keepIndex + 1].isDivider then
@@ -1695,13 +1884,7 @@ local ChantLine = oop.extend(ChantLayoutElement, {
           self.custos = nil
         end
         if width > 0 and curr.isDivider then
-          local weight = B.weight(curr)
-          local preference = math.max(0, ctxt.barBreakPreference or 0)
-          local threshold = preference * barBreakGreedyFactor * (weight - 1) * (self.staffRight - self.staffLeft)
-          local nextNotation = notations[i + 2]
-          local remaining = self:getWhitespaceOnRight(ctxt)
-          if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and i < lastNotationIndex and nextNotation and not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and not nextNotation.isDivider and not hasVerseSign(ctxt, nextNotation) and (nextNotation.isNeume or nextNotation.isAccidental or (isClass(nextNotation, TextOnly) and nextNotation:hasLyrics())) then
-            self:findNeumesToJustify(prevLyrics)
+          if preferBreakAfterDivider(self, ctxt, curr, i, prevLyrics) then
             break
           end
         end
@@ -1712,148 +1895,15 @@ local ChantLine = oop.extend(ChantLayoutElement, {
         break
       end
     end
-    self.hasNotes = rangeHasNotes(notations, self.notationsStartIndex, self.numNotationsOnLine)
-    local lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
-    local last = notations[lastIndex + 1] or { }
-    while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly)) do
-      lastIndex = lastIndex - 1
-      last = notations[lastIndex + 1]
-    end
-    local isLastLine = self.notationsStartIndex + self.numNotationsOnLine == #notations
-    if (self.justify and self.extraTextOnlyIndex ~= nil) or (width > 0 and isLastLine) then
-      if not (self.toJustify) then
-        self:findNeumesToJustify(prevLyrics)
-      end
-      self.justify = (not isLastLine or last.isDivider) and self:getWhitespaceOnRight(ctxt) / (self:countInterWordPoints() or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-    end
-    if ctxt.greedyStretchLimit and self.justify and width > 0 and not isLastLine then
-      local points = #(self.toJustify or { })
-      local extraSpace = self:getWhitespaceOnRight(ctxt)
-      local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-      if points > 0 and extraSpace > 0 and extraSpace / points > cap + 1e-9 then
-        self.justify = false
-      end
-    end
-    if not self.custos and self.hasNotes and self:wantsEolCustos(ctxt) then
-      local k = self.notationsStartIndex + self.numNotationsOnLine
-      while k < #notations do
-        local notation = notations[k + 1]
-        if notation.isNeume then
-          self.custos = Custos.new(true)
-          ctxt.currNotationIndex = k - 1
-          self.custos:performLayout(ctxt)
-          self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
-          break
-        end
-        k = k + 1
-      end
-    end
-    if not (self.hasNotes) then
-      self.custos = nil
-    end
-    if ctxt.hyphenateWithinSyllables and self.extraTextOnlyIndex == nil then
-      local nextIndex = self.notationsStartIndex + self.numNotationsOnLine
-      local nextNotation = notations[nextIndex + 1]
-      local lastPlaced = notations[nextIndex]
-      if not (lastPlaced and isClass(lastPlaced, ChantLineBreak)) then
-        local candidate = nextNotation and splitCandidates(ctxt, self.score, nextNotation, nextIndex)
-        if candidate then
-          local lyric = candidate.lyric
-          local candidates = candidate.candidates
-          local available = self:getWhitespaceOnRight(ctxt)
-          local minGap = ctxt.minLyricWordSpacing or 0
-          local prefer = true
-          if ctxt.justifyBetweenSyllables then
-            local points
-            if self.toJustify then
-              points = self:countInterWordPoints()
-            else
-              points = 0
-            end
-            if points <= 0 then
-              local count = 0
-              for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1 do
-                local n = notations[i + 1]
-                if n and n:hasLyrics() then
-                  count = count + 1
-                end
-              end
-              points = math.max(0, count - 1)
-            end
-            local cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-            prefer = available / math.max(1, points) >= cap - 1e-9
-          end
-          if prefer and available > 0 then
-            local selected = nil
-            for k = #candidates, 1, -1 do
-              local off = candidates[k]
-              width = lyric:measureSubstring(ctxt, off) + ctxt.hyphenWidth
-              if width <= available + 1e-9 then
-                selected = off
-                break
-              end
-            end
-            if selected ~= nil then
-              local prefix = lyric:applyHyphenSplit(ctxt, selected)
-              prefix.bounds.x = self.staffRight - prefix.bounds.width
-              self.hyphenPrefixes[#self.hyphenPrefixes + 1] = prefix
-              self.hyphenPrefixReserve = math.min(prefix.bounds.width + minGap, available)
-              self.intraSyllableSplit = {
-                notation = nextNotation,
-                lyric = lyric,
-                offset = selected,
-                prefix = prefix
-              }
-            end
-          end
-        end
-      end
-    end
+    local isLastLine = settleLineJustification(self, ctxt, width, prevLyrics)
+    placeEndOfLineCustos(self, ctxt)
+    tryIntraSyllableHyphenation(self, ctxt)
     if self.lastLyricsBeforeTextOnly then
       self.lastLyrics = self.lastLyricsBeforeTextOnly
       self.lastLyricsBeforeTextOnly = nil
     end
-    local whitespace = nil
-    local rightEdge = self.staffRight
-    if width > 0 then
-      whitespace = self:getWhitespaceOnRight()
-      if whitespace < 0 then
-        rightEdge = rightEdge - whitespace
-      end
-    end
-    local k = 1
-    while self.lastLyrics and self.lastLyrics[k] do
-      local lyric = self.lastLyrics[k]
-      if lyric:allowsConnector() then
-        lyric:setNeedsConnector(true, 0)
-        if width > 0 and ctxt.minLyricWordSpacing < ctxt.hyphenWidth then
-          whitespace = rightEdge - lyric:getRight()
-          if whitespace < 0 then
-            shrinkConnector(ctxt, lyric, #self.lastLyrics, ctxt.hyphenWidth + whitespace)
-          end
-        end
-      end
-      k = k + 1
-    end
-    if width <= 0 then
-      local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
-      if lastNotation then
-        self.staffRight = lastNotation.bounds:right()
-      end
-      self.justify = false
-    end
-    self:justifyElements(ctxt, self.justify, condensableSpaces)
-    self:adjustConnectors(ctxt)
-    self:alignHiddenAccidentals()
-    self:centerDividers(ctxt)
-    self:keepWithinStaffRight(ctxt)
-    self:retreatVerseSigns(ctxt)
-    if width > 0 and isLastLine and self.score.extendLastSystemStaffLines ~= true then
-      local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
-      if lastNotation then
-        self.staffRight = lastNotation.bounds:right()
-      end
-    end
+    fitLineEndConnectors(self, ctxt, width)
+    adjustLineAfterBreak(self, ctxt, width, isLastLine, condensableSpaces)
     return self:finishLayout(ctxt)
   end,
   readEnd = function(self, ctxt)

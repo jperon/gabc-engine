@@ -481,6 +481,198 @@ sumCondensable = (spaces) ->
     sum += space.condensable
   sum
 
+-- Étapes nommées de ChantLine.buildFromChantNotationIndex : mêmes ordres
+-- d'effets, mêmes arrondis et mêmes branches que le corps d'origine.
+
+-- Rupture forcée après `curr` quand la notation suivante déborderait à droite.
+computeForceBreak = (self, curr, prevNeume, i, rightNotationBoundary) ->
+  lastNotationIndex = #self.score.notations - 1
+  planned = self.plannedEnd != nil and i < self.plannedEnd
+  forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and
+    not isClass(curr, Custos) and
+    not (isClass(curr, TextOnly) and curr\hasLyrics! and R.test(ijStarRegex, curr.lyrics[1].text)) and
+    lastNotationIndex - i > 1 and not prevNeume.keepWithNext and
+    prevNeume.bounds\right! >= rightNotationBoundary
+  forceBreak or self.plannedEnd == i or
+    (self.extraTextOnlyIndex != nil and not isClass(curr, TextOnly) and
+     not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr\hasLyrics!)
+
+-- Coupure préférée après une barre d'au moins une mineure quand il reste moins
+-- de barBreakPreference × k × (poids − 1) de portée : mêmes fins de ligne
+-- qu'une coupure ordinaire (justification recalculée, neumes recensés).
+preferBreakAfterDivider = (self, ctxt, curr, i, prevLyrics) ->
+  notations = self.score.notations
+  lastNotationIndex = #notations - 1
+  weight = B.weight curr
+  preference = math.max 0, ctxt.barBreakPreference or 0
+  threshold = preference * barBreakGreedyFactor * (weight - 1) *
+    (self.staffRight - self.staffLeft)
+  nextNotation = notations[i + 2]
+  remaining = self\getWhitespaceOnRight ctxt
+  if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and
+      i < lastNotationIndex and nextNotation and
+      not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and
+      not nextNotation.isDivider and not hasVerseSign(ctxt, nextNotation) and
+      (nextNotation.isNeume or nextNotation.isAccidental or
+        (isClass(nextNotation, TextOnly) and nextNotation\hasLyrics!))
+    self\findNeumesToJustify prevLyrics
+    true
+  else
+    false
+
+-- Repose le custos et la barre qui le précède après une coupure, et rend les
+-- paroles de la notation qui commence la ligne (l'appelant les réutilise).
+placeCustosBeforeDivider = (self, ctxt, j, condensableSpaces) ->
+  notations = self.score.notations
+  prevOnLine = if j - 2 >= self.notationsStartIndex then notations[j - 1] else self.startingClef
+  prevLyrics = {}
+  k = j - 2
+  while k >= self.notationsStartIndex
+    if notations[k + 1]\hasLyrics!
+      LyricArray.mergeIn prevLyrics, notations[k + 1].lyrics
+      break
+    k -= 1
+  if k < self.notationsStartIndex and self.startingClef\hasLyrics!
+    LyricArray.mergeIn prevLyrics, self.startingClef.lyrics
+  condensableSpaces.sum -= table.remove(condensableSpaces).condensable
+  condensableSpaces.sum -= table.remove(condensableSpaces).condensable
+  self\positionNotationElement ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces
+  self.custos = notations[j]
+  self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+  prevLyrics
+
+-- Fixe hasNotes, la dernière notation réelle de la ligne et la justification,
+-- puis rend si la ligne est la dernière du morceau.
+settleLineJustification = (self, ctxt, width, prevLyrics) ->
+  notations = self.score.notations
+  self.hasNotes = rangeHasNotes notations, self.notationsStartIndex, self.numNotationsOnLine
+  lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
+  last = notations[lastIndex + 1] or {}
+  while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly))
+    lastIndex -= 1
+    last = notations[lastIndex + 1]
+  isLastLine = self.notationsStartIndex + self.numNotationsOnLine == #notations
+  if (self.justify and self.extraTextOnlyIndex != nil) or (width > 0 and isLastLine)
+    self\findNeumesToJustify prevLyrics unless self.toJustify
+    -- Même règle que ci-dessus : la moyenne se calcule sur les seuls
+    -- points inter-mots, l'option n'ouvre pas la dernière ligne.
+    self.justify = (not isLastLine or last.isDivider) and
+      self\getWhitespaceOnRight(ctxt) / (self\countInterWordPoints! or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+  -- Ligne étirée au-delà du plafond : quand aucune coupure antérieure ne
+  -- reste sous le plafond, garder la coupure mais laisser la ligne moins
+  -- remplie (écarts naturels, blanc au bord droit) plutôt que de l'étirer.
+  if ctxt.greedyStretchLimit and self.justify and width > 0 and not isLastLine
+    points = #(self.toJustify or {})
+    extraSpace = self\getWhitespaceOnRight ctxt
+    cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    if points > 0 and extraSpace > 0 and extraSpace / points > cap + 1e-9
+      self.justify = false
+  isLastLine
+
+-- Custos automatique de fin de ligne, puis oubli du custos sur une ligne sans
+-- note (rubrique).
+placeEndOfLineCustos = (self, ctxt) ->
+  notations = self.score.notations
+  if not self.custos and self.hasNotes and self\wantsEolCustos(ctxt)
+    k = self.notationsStartIndex + self.numNotationsOnLine
+    while k < #notations
+      notation = notations[k + 1]
+      if notation.isNeume
+        self.custos = Custos.new true
+        ctxt.currNotationIndex = k - 1
+        self.custos\performLayout ctxt
+        -- Toujours au bord droit du système, que la ligne soit justifiée ou
+        -- non : collé à la dernière notation (barre comprise) ou calculé sur
+        -- un prevNeume resté hors ligne, il était mal placé.
+        self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+        break
+      k += 1
+  self.custos = nil unless self.hasNotes
+
+-- Césure intra-syllabe en fin de ligne : le préfixe latin reste sur la ligne,
+-- la notation et le suffixe passent au système suivant.
+tryIntraSyllableHyphenation = (self, ctxt) ->
+  notations = self.score.notations
+  return unless ctxt.hyphenateWithinSyllables and self.extraTextOnlyIndex == nil
+  nextIndex = self.notationsStartIndex + self.numNotationsOnLine
+  nextNotation = notations[nextIndex + 1]
+  lastPlaced = notations[nextIndex]
+  return if lastPlaced and isClass(lastPlaced, ChantLineBreak)
+  candidate = nextNotation and splitCandidates ctxt, self.score, nextNotation, nextIndex
+  return unless candidate
+  lyric = candidate.lyric
+  candidates = candidate.candidates
+  available = self\getWhitespaceOnRight ctxt
+  minGap = ctxt.minLyricWordSpacing or 0
+  prefer = true
+  if ctxt.justifyBetweenSyllables
+    points = if self.toJustify then self\countInterWordPoints! else 0
+    if points <= 0
+      count = 0
+      for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1
+        n = notations[i + 1]
+        count += 1 if n and n\hasLyrics!
+      points = math.max 0, count - 1
+    cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
+    prefer = available / math.max(1, points) >= cap - 1e-9
+  if prefer and available > 0
+    selected = nil
+    for k = #candidates, 1, -1
+      off = candidates[k]
+      width = lyric\measureSubstring(ctxt, off) + ctxt.hyphenWidth
+      if width <= available + 1e-9
+        selected = off
+        break
+    if selected != nil
+      prefix = lyric\applyHyphenSplit ctxt, selected
+      prefix.bounds.x = self.staffRight - prefix.bounds.width
+      self.hyphenPrefixes[#self.hyphenPrefixes + 1] = prefix
+      self.hyphenPrefixReserve = math.min prefix.bounds.width + minGap, available
+      self.intraSyllableSplit = {
+        notation: nextNotation
+        lyric: lyric
+        offset: selected
+        prefix: prefix
+      }
+
+-- Connecteurs de fin de ligne : le tiret de la dernière parole reste dans la
+-- largeur, rétréci si le bord droit le serre.
+fitLineEndConnectors = (self, ctxt, width) ->
+  whitespace = nil
+  rightEdge = self.staffRight
+  if width > 0
+    whitespace = self\getWhitespaceOnRight!
+    rightEdge -= whitespace if whitespace < 0
+  k = 1
+  while self.lastLyrics and self.lastLyrics[k]
+    lyric = self.lastLyrics[k]
+    if lyric\allowsConnector!
+      lyric\setNeedsConnector true, 0
+      if width > 0 and ctxt.minLyricWordSpacing < ctxt.hyphenWidth
+        whitespace = rightEdge - lyric\getRight!
+        if whitespace < 0
+          shrinkConnector ctxt, lyric, #self.lastLyrics, ctxt.hyphenWidth + whitespace
+    k += 1
+
+-- Dernières retouches d'une ligne coupée : justification, connecteurs,
+-- altérations cachées, barres, bord droit, signes de verset, puis bord droit
+-- ramené à la dernière notation sur une dernière ligne non étendue.
+adjustLineAfterBreak = (self, ctxt, width, isLastLine, condensableSpaces) ->
+  notations = self.score.notations
+  if width <= 0
+    lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
+    self.staffRight = lastNotation.bounds\right! if lastNotation
+    self.justify = false
+  self\justifyElements ctxt, self.justify, condensableSpaces
+  self\adjustConnectors ctxt
+  self\alignHiddenAccidentals!
+  self\centerDividers ctxt
+  self\keepWithinStaffRight ctxt
+  self\retreatVerseSigns ctxt
+  if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
+    lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
+    self.staffRight = lastNotation.bounds\right! if lastNotation
+
 -- ChantLine.ts:344
 ChantLine = oop.extend ChantLayoutElement, {
   init: (self, score) ->
@@ -986,14 +1178,7 @@ ChantLine = oop.extend ChantLayoutElement, {
           self.staffRight
         else
           math.huge
-      forceBreak = not planned and not curr.isDivider and not isClass(curr, ChantLineBreak) and
-        not isClass(curr, Custos) and
-        not (isClass(curr, TextOnly) and curr\hasLyrics! and R.test(ijStarRegex, curr.lyrics[1].text)) and
-        lastNotationIndex - i > 1 and not prevNeume.keepWithNext and
-        prevNeume.bounds\right! >= rightNotationBoundary
-      forceBreak = forceBreak or self.plannedEnd == i or
-        (self.extraTextOnlyIndex != nil and not isClass(curr, TextOnly) and
-         not isClass(curr, ChantLineBreak) and not isClass(curr, Custos) and curr\hasLyrics!)
+      forceBreak = computeForceBreak self, curr, prevNeume, i, rightNotationBoundary
       if isClass(curr, TextOnly) and prev == prevNeume
         lastLyricsBeforeTextOnly = {}
         for lyric in *self.lastLyrics
@@ -1185,21 +1370,7 @@ ChantLine = oop.extend ChantLayoutElement, {
           -- (a null slot, as JS push(undefined) makes, when there is no custos)
           self.toJustify[#self.toJustify + 1] = if self.custos then self.custos else false
         if j - 1 >= self.notationsStartIndex and notations[j + 1].isDivider and isClass(notations[j], Custos)
-          prevOnLine = if j - 2 >= self.notationsStartIndex then notations[j - 1] else self.startingClef
-          prevLyrics = {}
-          k = j - 2
-          while k >= self.notationsStartIndex
-            if notations[k + 1]\hasLyrics!
-              LyricArray.mergeIn prevLyrics, notations[k + 1].lyrics
-              break
-            k -= 1
-          if k < self.notationsStartIndex and self.startingClef\hasLyrics!
-            LyricArray.mergeIn prevLyrics, self.startingClef.lyrics
-          condensableSpaces.sum -= table.remove(condensableSpaces).condensable
-          condensableSpaces.sum -= table.remove(condensableSpaces).condensable
-          self\positionNotationElement ctxt, prevLyrics, prevOnLine, notations[j + 1], self.staffRight, condensableSpaces
-          self.custos = notations[j]
-          self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
+          prevLyrics = placeCustosBeforeDivider self, ctxt, j, condensableSpaces
         -- La coupure tomberait juste avant une barre : la garder sur cette
         -- ligne (même règle que ci-dessus), quitte à déborder. `i` peut avoir
         -- dépassé la dernière notation réellement gardée (le repli ne décrémente
@@ -1234,141 +1405,23 @@ ChantLine = oop.extend ChantLayoutElement, {
       elseif curr.isNeume
         self.custos = nil
       if width > 0 and curr.isDivider
-        weight = B.weight curr
-        preference = math.max 0, ctxt.barBreakPreference or 0
-        threshold = preference * barBreakGreedyFactor * (weight - 1) *
-          (self.staffRight - self.staffLeft)
-        nextNotation = notations[i + 2]
-        remaining = self\getWhitespaceOnRight ctxt
-        if weight >= 2 and threshold > 0 and remaining > 0 and remaining < threshold and
-            i < lastNotationIndex and nextNotation and
-            not isClass(nextNotation, Custos) and not isClass(nextNotation, ChantLineBreak) and
-            not nextNotation.isDivider and not hasVerseSign(ctxt, nextNotation) and
-            (nextNotation.isNeume or nextNotation.isAccidental or
-              (isClass(nextNotation, TextOnly) and nextNotation\hasLyrics!))
-          -- Même fin de ligne qu'une coupure ordinaire : self.justify garde sa
-          -- règle (la ligne n'est pas la dernière), et les neumes à étirer sont
-          -- recensés comme dans la branche de dépassement.
-          self\findNeumesToJustify prevLyrics
-          break
+        -- Même fin de ligne qu'une coupure ordinaire : self.justify garde sa
+        -- règle (la ligne n'est pas la dernière), et les neumes à étirer sont
+        -- recensés comme dans la branche de dépassement.
+        break if preferBreakAfterDivider self, ctxt, curr, i, prevLyrics
       i += 1
     -- Un système sans aucune note (rubrique) est gravé en texte seul : pas de
     -- custos, ni ici ni à la fin du système précédent (allowsCustosBefore).
-    self.hasNotes = rangeHasNotes notations, self.notationsStartIndex, self.numNotationsOnLine
-    lastIndex = self.notationsStartIndex + self.numNotationsOnLine - 1
-    last = notations[lastIndex + 1] or {}
-    while lastIndex > 0 and (isClass(last, ChantLineBreak) or isClass(last, Custos) or isClass(last, TextOnly))
-      lastIndex -= 1
-      last = notations[lastIndex + 1]
-    isLastLine = self.notationsStartIndex + self.numNotationsOnLine == #notations
-    if (self.justify and self.extraTextOnlyIndex != nil) or (width > 0 and isLastLine)
-      self\findNeumesToJustify prevLyrics unless self.toJustify
-      -- Même règle que ci-dessus : la moyenne se calcule sur les seuls
-      -- points inter-mots, l'option n'ouvre pas la dernière ligne.
-      self.justify = (not isLastLine or last.isDivider) and
-        self\getWhitespaceOnRight(ctxt) / (self\countInterWordPoints! or 1) <= ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-    -- Ligne étirée au-delà du plafond : quand aucune coupure antérieure ne
-    -- reste sous le plafond, garder la coupure mais laisser la ligne moins
-    -- remplie (écarts naturels, blanc au bord droit) plutôt que de l'étirer.
-    if ctxt.greedyStretchLimit and self.justify and width > 0 and not isLastLine
-      points = #(self.toJustify or {})
-      extraSpace = self\getWhitespaceOnRight ctxt
-      cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-      if points > 0 and extraSpace > 0 and extraSpace / points > cap + 1e-9
-        self.justify = false
-    if not self.custos and self.hasNotes and self\wantsEolCustos(ctxt)
-      k = self.notationsStartIndex + self.numNotationsOnLine
-      while k < #notations
-        notation = notations[k + 1]
-        if notation.isNeume
-          self.custos = Custos.new true
-          ctxt.currNotationIndex = k - 1
-          self.custos\performLayout ctxt
-          -- Toujours au bord droit du système, que la ligne soit justifiée ou
-          -- non : collé à la dernière notation (barre comprise) ou calculé sur
-          -- un prevNeume resté hors ligne, il était mal placé.
-          self.custos.bounds.x = self.staffRight - self.custos.bounds.width - self.custos.leadingSpace
-          break
-        k += 1
-    self.custos = nil unless self.hasNotes
-    -- Césure intra-syllabe : si la ligne se termine avant une syllabe qui peut
-    -- être coupée à une frontière latine avant sa voyelle, le préfixe vient en
-    -- fin de cette ligne (sans note, suivi du tiret) et la notation reste sur
-    -- le système suivant avec le suffixe. Préférée à un étirement non plafonné ;
-    -- avec justifyBetweenSyllables, l'élasticité reste prioritaire tant que
-    -- l'écart par point est sous le plafond maxextraspace.
-    if ctxt.hyphenateWithinSyllables and self.extraTextOnlyIndex == nil then
-      nextIndex = self.notationsStartIndex + self.numNotationsOnLine
-      nextNotation = notations[nextIndex + 1]
-      lastPlaced = notations[nextIndex]
-      unless lastPlaced and isClass(lastPlaced, ChantLineBreak)
-        candidate = nextNotation and splitCandidates ctxt, self.score, nextNotation, nextIndex
-        if candidate
-          lyric = candidate.lyric
-          candidates = candidate.candidates
-          available = self\getWhitespaceOnRight ctxt
-          minGap = ctxt.minLyricWordSpacing or 0
-          prefer = true
-          if ctxt.justifyBetweenSyllables
-            points = if self.toJustify then self\countInterWordPoints! else 0
-            if points <= 0
-              count = 0
-              for i = self.notationsStartIndex, self.notationsStartIndex + self.numNotationsOnLine - 1
-                n = notations[i + 1]
-                count += 1 if n and n\hasLyrics!
-              points = math.max 0, count - 1
-            cap = ctxt.staffInterval * ctxt.maxExtraSpaceInStaffIntervals
-            prefer = available / math.max(1, points) >= cap - 1e-9
-          if prefer and available > 0
-            selected = nil
-            for k = #candidates, 1, -1
-              off = candidates[k]
-              width = lyric\measureSubstring(ctxt, off) + ctxt.hyphenWidth
-              if width <= available + 1e-9
-                selected = off
-                break
-            if selected != nil
-              prefix = lyric\applyHyphenSplit ctxt, selected
-              prefix.bounds.x = self.staffRight - prefix.bounds.width
-              self.hyphenPrefixes[#self.hyphenPrefixes + 1] = prefix
-              self.hyphenPrefixReserve = math.min prefix.bounds.width + minGap, available
-              self.intraSyllableSplit = {
-                notation: nextNotation
-                lyric: lyric
-                offset: selected
-                prefix: prefix
-              }
+    isLastLine = settleLineJustification self, ctxt, width, prevLyrics
+    placeEndOfLineCustos self, ctxt
+    -- Césure intra-syllabe : le préfixe reste en fin de ligne, la notation et
+    -- le suffixe passent au système suivant (voir tryIntraSyllableHyphenation).
+    tryIntraSyllableHyphenation self, ctxt
     if self.lastLyricsBeforeTextOnly
       self.lastLyrics = self.lastLyricsBeforeTextOnly
       self.lastLyricsBeforeTextOnly = nil
-    whitespace = nil
-    rightEdge = self.staffRight
-    if width > 0
-      whitespace = self\getWhitespaceOnRight!
-      rightEdge -= whitespace if whitespace < 0
-    k = 1
-    while self.lastLyrics and self.lastLyrics[k]
-      lyric = self.lastLyrics[k]
-      if lyric\allowsConnector!
-        lyric\setNeedsConnector true, 0
-        if width > 0 and ctxt.minLyricWordSpacing < ctxt.hyphenWidth
-          whitespace = rightEdge - lyric\getRight!
-          if whitespace < 0
-            shrinkConnector ctxt, lyric, #self.lastLyrics, ctxt.hyphenWidth + whitespace
-      k += 1
-    if width <= 0
-      lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
-      self.staffRight = lastNotation.bounds\right! if lastNotation
-      self.justify = false
-    self\justifyElements ctxt, self.justify, condensableSpaces
-    self\adjustConnectors ctxt
-    self\alignHiddenAccidentals!
-    self\centerDividers ctxt
-    self\keepWithinStaffRight ctxt
-    self\retreatVerseSigns ctxt
-    if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
-      lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
-      self.staffRight = lastNotation.bounds\right! if lastNotation
+    fitLineEndConnectors self, ctxt, width
+    adjustLineAfterBreak self, ctxt, width, isLastLine, condensableSpaces
     self\finishLayout ctxt
 
   -- ChantLine.ts:1700
