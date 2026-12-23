@@ -767,9 +767,6 @@ local ChantContext = oop.extend(nil, {
   convertStaffPositionToSymmetric = function(self, staffPosition)
     return staffPosition - self.staffLineCount
   end,
-  convertSymmetricStaffPosition = function(self, staffPositionSymmetric)
-    return staffPositionSymmetric + self.staffLineCount
-  end,
   getFontForProperties = function(self, properties, fontFamily)
     if properties == nil then
       properties = { }
@@ -914,13 +911,6 @@ local ChantContext = oop.extend(nil, {
       self.mergeAnnotationWithTextLeft = nil
     end
   end,
-  setScaleDefs = function(self, scaleDefs)
-    scaleDefs = js.truthy(scaleDefs)
-    if self.scaleDefs ~= scaleDefs then
-      self.scaleDefs = scaleDefs
-      return self:setGlyphScaling(self.glyphScaling)
-    end
-  end,
   getSvgClass = function(self)
     return "Exsurge ChantScore" .. ((function()
       if self.defIdPrefix ~= "" then
@@ -950,12 +940,6 @@ local ChantContext = oop.extend(nil, {
       style[#style + 1] = tostring(svgSelector) .. " ." .. tostring(cssClass) .. "{fill:" .. tostring(color) .. ";font-family:" .. tostring(font) .. ";font-size:" .. tostring(js.numstr(size)) .. "px;font-kerning:normal}"
     end
     return table.concat(style)
-  end,
-  createStyleNode = function(self)
-    return error("DOM non porté")
-  end,
-  createStyleTree = function(self)
-    return error("DOM non porté")
   end,
   createStyle = function(self)
     return "<style>" .. self:createStyleCss() .. "</style>"
@@ -1083,18 +1067,6 @@ local ChantContext = oop.extend(nil, {
       i = i + 1
     end
     return nil
-  end,
-  makeCanvasIfNeeded = function(self)
-    return error("canvas non porté")
-  end,
-  setCanvasSize = function(self, width, height, scale)
-    return error("canvas non porté")
-  end,
-  measureCanvasText = function(self, font, text)
-    return error("canvas non porté")
-  end,
-  measureSvgText = function(self, node)
-    return error("DOM non porté")
   end
 })
 local ordered_get
@@ -2334,23 +2306,6 @@ local TextElement = oop.extend(ChantLayoutElement, {
       properties = span:mergedProperties()
     end
     return self:lineSpacing(ctxt) * self:fontSizeForProperties(ctxt, properties) * (parseNewLine(span.newLine) or 1)
-  end,
-  getCanvasFontForProperties = function(self, ctxt, properties)
-    if properties == nil then
-      properties = { }
-    end
-    local font = ""
-    if ordered_get(properties, "font-style") == "italic" then
-      font = font .. "italic "
-    end
-    if ordered_get(properties, "font-variant") == "small-caps" then
-      font = font .. "small-caps "
-    end
-    if ordered_get(properties, "font-weight") == "bold" then
-      font = font .. "bold "
-    end
-    font = font .. js.numstr(self:fontSizeForProperties(ctxt, properties)) .. "px "
-    return font .. (ordered_get(properties, "font-family") or self.fontFamily(ctxt))
   end,
   measureSubstringBBox = function(self, ctxt, length)
     return self:measureSubstring(ctxt, length, true)
@@ -4259,17 +4214,6 @@ local Annotations = oop.extend(ChantLayoutElement, {
     end
     self.padding = js.jsmax(unpack(pads))
   end,
-  updateBounds = function(self, multiplier)
-    if not multiplier then
-      multiplier = 1
-    end
-    local _list_0 = self.annotations
-    for _index_0 = 1, #_list_0 do
-      local annotation = _list_0[_index_0]
-      annotation.bounds.x = annotation.bounds.x + (self.bounds.x * multiplier)
-      annotation.bounds.y = annotation.bounds.y + (self.bounds.y * multiplier)
-    end
-  end,
   recalculateMetrics = function(self, ctxt)
     self.bounds.x = 0
     self.bounds.y = 0
@@ -4344,34 +4288,6 @@ local ChantNotationElement = oop.extend(ChantLayoutElement, {
   hasLyrics = function(self)
     return #self.lyrics ~= 0
   end,
-  getAllLyricsLeft = function(self)
-    if #self.lyrics == 0 then
-      return self.bounds:right()
-    end
-    local x = 1.7976931348623157e308
-    local _list_0 = self.lyrics
-    for _index_0 = 1, #_list_0 do
-      local lyric = _list_0[_index_0]
-      if lyric then
-        x = math.min(x, lyric:leftOffset())
-      end
-    end
-    return self.bounds.x + x
-  end,
-  getAllLyricsRight = function(self)
-    if #self.lyrics == 0 then
-      return self.bounds.x
-    end
-    local x = -math.huge
-    local _list_0 = self.lyrics
-    for _index_0 = 1, #_list_0 do
-      local lyric = _list_0[_index_0]
-      if lyric then
-        x = math.max(x, lyric.bounds.x + lyric.bounds.width)
-      end
-    end
-    return self.bounds.x + x
-  end,
   addVisualizer = function(self, element)
     if not (element.ignoreBounds) then
       if self.bounds:isEmpty() then
@@ -4381,14 +4297,6 @@ local ChantNotationElement = oop.extend(ChantLayoutElement, {
       end
     end
     self.visualizers[#self.visualizers + 1] = element
-  end,
-  prependVisualizer = function(self, element)
-    if self.bounds:isEmpty() then
-      self.bounds = element.bounds:clone()
-    else
-      self.bounds:union(element.bounds)
-    end
-    return table.insert(self.visualizers, 1, element)
   end,
   parsedNabc = function(self)
     if not (self.nabc) then

@@ -63,13 +63,6 @@ local Note = oop.extend(ChantLayoutElement, {
     self.origin.x = self.glyphVisualizer.origin.x
     self.origin.y = self.glyphVisualizer.origin.y
   end,
-  shapeModifierMatches = function(self, shapeModifier)
-    if shapeModifier == NoteShapeModifiers.None then
-      return self.shapeModifiers == NoteShapeModifiers.None
-    else
-      return band(self.shapeModifiers, shapeModifier) ~= 0
-    end
-  end,
   createSvgFragment = function(self, ctxt)
     self.glyphVisualizer.bounds.x = self.bounds.x
     self.glyphVisualizer.bounds.y = self.bounds.y
@@ -432,26 +425,6 @@ local ChantScore = oop.extend(nil, {
       return self:updateNotations(ctxt)
     end
   end,
-  copyLines = function(self, startLine, endLine)
-    local result = getmetatable(self).new()
-    result.lines = { }
-    for i = startLine + 1, endLine do
-      result.lines[#result.lines + 1] = self.lines[i]
-    end
-    result.bounds = self.bounds:clone()
-    local lastLine = result.lines[#result.lines]
-    result.bounds.height = lastLine.bounds:bottom() - lastLine.origin.y
-    if startLine == 0 then
-      result.titles = self.titles
-      result.dropCap = self.dropCap
-      result.annotation = self.annotation
-      local dropCap = self.dropCap
-      if dropCap and endLine <= self:lastLineBesideDropCap() then
-        result.bounds.height = math.max(result.bounds.height, result.lines[1].bounds.y + dropCap.bounds.y - dropCap.origin.y + dropCap.bounds.height)
-      end
-    end
-    return result
-  end,
   updateSelection = function(self, selection)
     self.selection = selection
     local elementSelection = (selection and selection.element) or {
@@ -806,15 +779,6 @@ local ChantScore = oop.extend(nil, {
       end
     end
     self.needsLayout = false
-  end,
-  performLayoutAsync = function(self, ctxt, finishedCallback)
-    self:performLayout(ctxt)
-    if finishedCallback then
-      return finishedCallback(self)
-    end
-  end,
-  waitForLyricFont = function(self, ctxt, ready)
-    return ready()
   end,
   linesBesideDropCap = function(self)
     if self.dropCap then
@@ -1430,47 +1394,6 @@ local ChantScore = oop.extend(nil, {
     parts[#parts + 1] = js.numstr(self.annotationScale or 1)
     return table.concat(parts, ";")
   end,
-  paginate = function(self, height, firstPageHeight)
-    if firstPageHeight == nil then
-      firstPageHeight = height
-    end
-    if not (height) then
-      return 
-    end
-    local laidOut = self.laidOutLines
-    if laidOut and laidOut.lines == self.lines then
-      for i = 1, #self.lines do
-        self.lines[i].bounds.y = laidOut.ys[i]
-      end
-    end
-    self.pages = { }
-    local pageHeight
-    if firstPageHeight < math.huge then
-      pageHeight = math.min(firstPageHeight, height)
-    else
-      pageHeight = height
-    end
-    self.firstPageEmpty = pageHeight < height and self:copyLines(0, self:lastLineBesideDropCap() + 1).bounds.height > pageHeight
-    if self.firstPageEmpty then
-      pageHeight = height
-    end
-    local pageHeightOffset = 0
-    local startLineIndex = 0
-    for i = 1, #self.lines - 1 do
-      local line = self.lines[i + 1]
-      local bottom = line.bounds:bottom() - pageHeightOffset - line.origin.y
-      if bottom > pageHeight and i > self:lastLineBesideDropCap() then
-        self.pages[#self.pages + 1] = self:copyLines(startLineIndex, i)
-        startLineIndex = i
-        pageHeightOffset = line.bounds.y - line.origin.y
-        line.bounds.y = line.origin.y
-        pageHeight = height
-      else
-        line.bounds.y = line.bounds.y - pageHeightOffset
-      end
-    end
-    self.pages[#self.pages + 1] = self:copyLines(startLineIndex, #self.lines)
-  end,
   getSvgProps = function(self, ctxt, zoom)
     local width
     if type(zoom) == "number" then
@@ -1508,14 +1431,6 @@ local ChantScore = oop.extend(nil, {
     end
     fragment[#fragment + 1] = ctxt:createStyle()
     return QuickSvg.createFragment("defs", A(), table.concat(fragment))
-  end,
-  lineSvgProps = function(self, ctxt, height)
-    return A("xmlns", QuickSvg.ns, "version", "1.1", "class", ctxt:getSvgClass(), "width", self.bounds.width, "height", height, "viewBox", table.concat({
-      js.numstr(0),
-      js.numstr(0),
-      js.numstr(self.bounds.width),
-      js.numstr(height)
-    }, " "))
   end,
   createSvg = function(self, ctxt)
     local fragment = {
@@ -1589,34 +1504,6 @@ local ChantScore = oop.extend(nil, {
       key = key .. "|" .. score:dropCapAndAnnotationSizes() .. "|" .. table.concat(placed, ",")
     end
     return key
-  end,
-  dropCapTransformBesideLine = function(self, i, top)
-    local first = self.lines[1]
-    if self.dropCap and i > 0 and i <= self:lastLineBesideDropCap() then
-      return "translate(" .. js.numstr(first.bounds.x) .. "," .. js.numstr(first.bounds.y - top) .. ")"
-    else
-      return nil
-    end
-  end,
-  createSvgForEachLine = function(self, ctxt)
-    local fragment = { }
-    local fragmentDefs = self:createDefsFragment(ctxt)
-    local top = 0
-    for i = 1, #self.lines do
-      local lineFragment = fragmentDefs .. self.lines[i]:createSvgFragment(ctxt, top)
-      local dropCapTransform = self:dropCapTransformBesideLine(i - 1, top)
-      if dropCapTransform then
-        lineFragment = lineFragment .. QuickSvg.createFragment("g", A("transform", dropCapTransform), self.dropCap:createSvgFragment(ctxt))
-      end
-      local height = self.lines[i].bounds.height + ctxt.staffInterval * 1.5
-      lineFragment = QuickSvg.createFragment("g", A(), lineFragment)
-      local props = self:lineSvgProps(ctxt, height)
-      put(props, "xmlns:xlink", QuickSvg.xlink)
-      lineFragment = QuickSvg.createFragment("svg", props, lineFragment)
-      fragment[#fragment + 1] = lineFragment
-      top = top + height
-    end
-    return table.concat(fragment)
   end,
   serializeToJson = function(self)
     local data = {

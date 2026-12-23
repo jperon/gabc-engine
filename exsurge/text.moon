@@ -53,11 +53,6 @@ Latin = oop.extend Language, {
   init: (self) ->
     Language.init self, "Latin"
     self.diphthongs = { "ae", "au", "oe", "aé", "áu", "oé" }
-    self.possibleDiphthongs = {}
-    for d in *self.diphthongs
-      self.possibleDiphthongs[#self.possibleDiphthongs + 1] = d
-    for d in *{ "ei", "eu", "ui", "éi", "éu", "úi" }
-      self.possibleDiphthongs[#self.possibleDiphthongs + 1] = d
     self.regexVowel = R.compile [[(i|(?:[qg]|^)u)?([eé][iu]|[uú]i|[ao][eé]|[aá]u|[aeiouáéíóúäëïöüāēīōūăĕĭŏŭåe̊o̊ůæœǽyýÿ)]], "gi"
 
     wordExceptions = {}
@@ -83,17 +78,12 @@ Latin = oop.extend Language, {
   isVowel: (self, c) -> has self.vowels, c
   -- Text.ts:184
   isVowelThatMightBeConsonant: (self, c) -> has self.vowelsThatMightBeConsonants, c
-  -- Text.ts:189
-  isVowelActingAsConsonant: (self, substring) ->
-    self\isVowelThatMightBeConsonant(js.charat16(substring, 0)) and self\isVowel(js.charat16(substring, 1))
   -- Text.ts:203
   isMuteConsonantOrF: (self, c) -> has self.muteConsonantsAndF, c
   -- Text.ts:212
   isLiquidConsonant: (self, c) -> has self.liquidConsonants, c
   -- Text.ts:221
   isDiphthong: (self, s) -> has self.diphthongs, s
-  -- Text.ts:230
-  isPossibleDiphthong: (self, s) -> has self.possibleDiphthongs, s
 
   -- Text.ts:254
   syllabifyWord: (self, word) ->
@@ -189,7 +179,6 @@ Spanish = oop.extend Language, {
   init: (self) ->
     Language.init self, "Spanish"
     self.vowels = { "a", "e", "i", "o", "u", "y", "á", "é", "í", "ó", "ú", "ü" }
-    self.weakVowels = { "i", "u", "ü", "y" }
     self.strongVowels = { "a", "e", "o", "á", "é", "í", "ó", "ú" }
     self.diphthongs = {
       "ai", "ei", "oi", "ui", "ia", "ie", "io", "iu", "au", "eu", "ou", "ua"
@@ -203,8 +192,6 @@ Spanish = oop.extend Language, {
 
   -- Text.ts:453
   isVowel: (self, c) -> has self.vowels, c
-  -- Text.ts:461
-  isWeakVowel: (self, c) -> has self.weakVowels, c
   -- Text.ts:469
   isStrongVowel: (self, c) -> has self.strongVowels, c
   -- Text.ts:478
