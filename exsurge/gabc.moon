@@ -2400,6 +2400,105 @@ createFusedNeumes = (ctxt, notes, finalTrailingSpace, autoFused) ->
   neumes
 
 -- Gabc.ts:3927
+-- Étapes nommées de createNoteFromData : lecture des modificateurs d'une note.
+-- Elles reçoivent la note courante et les seules valeurs qu'elles lisent, et
+-- rendent ce qu'elles déplacent (note répétée, index de caractère).
+
+-- Point d'augmentation (mora), avec son placement éventuel.
+Note.applyMora = (self, ctxt, notes, haveLookahead, lookahead) ->
+  if #self.morae > 0 and #notes > 0
+    previousNote = notes[#notes]
+    previousMora = self.morae[#self.morae]
+    previousMora.note = previousNote
+  mark = Markings.Mora.new ctxt, self
+  if haveLookahead and lookahead == "1"
+    mark.positionHint = MarkingPositionHint.Above
+  elseif haveLookahead and lookahead == "0"
+    mark.positionHint = MarkingPositionHint.Below
+  self.morae[#self.morae + 1] = mark
+
+-- Ictus, au-dessus par défaut sur une virga.
+Note.applyIctus = (self, ctxt, haveLookahead, lookahead) ->
+  mark = Markings.Ictus.new ctxt, self
+  if haveLookahead and lookahead == "1"
+    mark.positionHint = MarkingPositionHint.Above
+  elseif haveLookahead and lookahead == "0"
+    mark.positionHint = MarkingPositionHint.Below
+  elseif self.shape == NoteShape.Virga
+    mark.positionHint = MarkingPositionHint.Above
+  self.ictus = mark
+
+-- Modificateur « r » : cavum, ou accent / musica ficta du chiffre qui suit.
+-- Rend le nombre de caractères consommés (1 quand un chiffre est lu).
+Note.applyCavumModifier = (self, ctxt, haveLookahead, lookahead) ->
+  unless haveLookahead and R.test(patterns.cavumDigit, lookahead)
+    self.shapeModifiers = bor self.shapeModifiers, NoteShapeModifiers.Cavum
+    return 0
+  if lookahead == "0"
+    self.shapeModifiers = bor self.shapeModifiers, NoteShapeModifiers.Cavum
+    self.shapeModifiers = bor self.shapeModifiers, NoteShapeModifiers.Linea
+  elseif lookahead == "1"
+    self.accent = Markings.Accent.new ctxt, self, GlyphCode.AcuteAccent
+  elseif lookahead == "2"
+    self.accent = Markings.Accent.new ctxt, self, GlyphCode.GraveAccent
+  elseif lookahead == "3"
+    self.accent = Markings.Accent.new ctxt, self, GlyphCode.Circle
+  elseif lookahead == "4"
+    self.accent = Markings.Accent.new ctxt, self, GlyphCode.Semicircle
+  elseif lookahead == "5"
+    self.accent = Markings.Accent.new ctxt, self, GlyphCode.ReversedSemicircle
+  elseif lookahead == "6"
+    self.accent = Markings.MusicaFicta.new ctxt, self, GlyphCode.Flat
+  elseif lookahead == "7"
+    self.accent = Markings.MusicaFicta.new ctxt, self, GlyphCode.Natural
+  elseif lookahead == "8"
+    self.accent = Markings.MusicaFicta.new ctxt, self, GlyphCode.Sharp
+  1
+
+-- Oriscus : orientation éventuelle après le glyphe ; rend le caractère consommé.
+Note.applyOriscusVariants = (self, haveLookahead, lookahead) ->
+  if haveLookahead and (lookahead == "<" or lookahead == "1")
+    self.shapeModifiers = bor self.shapeModifiers, NoteShapeModifiers.Ascending
+    1
+  elseif haveLookahead and (lookahead == ">" or lookahead == "0")
+    self.shapeModifiers = bor self.shapeModifiers, NoteShapeModifiers.Descending
+    1
+  else
+    0
+
+-- Liquescence « ~ », de taille selon la forme de la note.
+Note.applyLiquescent = (self) ->
+  if self.shape == NoteShape.Inclinatum
+    self.liquescent = bor self.liquescent, LiquescentType.Small
+  elseif self.shape == NoteShape.Oriscus
+    self.liquescent = bor self.liquescent, LiquescentType.Large
+  else
+    self.liquescent = bor self.liquescent, LiquescentType.Small
+
+-- Altérations de pitch dues aux lettres x, y et #.
+Note.adjustPitch = (self, c) ->
+  if c == "x" or c == "X"
+    if self.pitch.step == Step.Mi then self.pitch.step = Step.Me
+    elseif self.pitch.step == Step.Ti then self.pitch.step = Step.Te
+  elseif c == "y" or c == "Y"
+    if self.pitch.step == Step.Te then self.pitch.step = Step.Ti
+    elseif self.pitch.step == Step.Me then self.pitch.step = Step.Mi
+    elseif self.pitch.step == Step.Du then self.pitch.step = Step.Do
+    elseif self.pitch.step == Step.Fu then self.pitch.step = Step.Fa
+  elseif c == "#"
+    if self.pitch.step == Step.Do then self.pitch.step = Step.Du
+    elseif self.pitch.step == Step.Fa then self.pitch.step = Step.Fu
+
+-- Instruction entre crochets : lue jusqu'au « ] », puis appliquée à la note.
+-- Rend l'index du « ] ».
+Note.readBracketInstruction = (self, ctxt, data, i) ->
+  startIndex = i + 1
+  i += 1
+  while i < js.length16(data) and js.charat16(data, i) != "]"
+    i += 1
+  processInstructionForNote ctxt, self, js.slice16(data, startIndex, i), startIndex
+  i
+
 createNoteFromData = (ctxt, clef, data, notes, sourceIndex) ->
   note = Note.new!
   note.sourceIndex = sourceIndex
@@ -2443,17 +2542,7 @@ createNoteFromData = (ctxt, clef, data, notes, sourceIndex) ->
     haveLookahead = i + 1 < js.length16(data)
     lookahead = js.charat16(data, i + 1) if haveLookahead
     if c == "."
-      mark = nil
-      if #note.morae > 0 and #notes > 0
-        previousNote = notes[#notes]
-        previousMora = note.morae[#note.morae]
-        previousMora.note = previousNote
-      mark = Markings.Mora.new ctxt, note
-      if haveLookahead and lookahead == "1"
-        mark.positionHint = MarkingPositionHint.Above
-      elseif haveLookahead and lookahead == "0"
-        mark.positionHint = MarkingPositionHint.Below
-      note.morae[#note.morae + 1] = mark
+      note\applyMora ctxt, notes, haveLookahead, lookahead
     elseif c == "_"
       episemaHadModifier = false
       mark = Markings.HorizontalEpisema.new episemaNote
@@ -2484,40 +2573,11 @@ createNoteFromData = (ctxt, clef, data, notes, sourceIndex) ->
         episemaNoteIndex -= 1
         episemaNote = notes[episemaNoteIndex + 1]
     elseif c == "'"
-      mark = Markings.Ictus.new ctxt, note
-      if haveLookahead and lookahead == "1"
-        mark.positionHint = MarkingPositionHint.Above
-      elseif haveLookahead and lookahead == "0"
-        mark.positionHint = MarkingPositionHint.Below
-      elseif note.shape == NoteShape.Virga
-        mark.positionHint = MarkingPositionHint.Above
-      note.ictus = mark
+      note\applyIctus ctxt, haveLookahead, lookahead
     elseif c == "|"
       note.inclinataFlags = (note.inclinataFlags or 0) + 1
     elseif c == "r"
-      if haveLookahead and R.test(patterns.cavumDigit, lookahead)
-        if lookahead == "0"
-          note.shapeModifiers = bor note.shapeModifiers, NoteShapeModifiers.Cavum
-          note.shapeModifiers = bor note.shapeModifiers, NoteShapeModifiers.Linea
-        elseif lookahead == "1"
-          note.accent = Markings.Accent.new ctxt, note, GlyphCode.AcuteAccent
-        elseif lookahead == "2"
-          note.accent = Markings.Accent.new ctxt, note, GlyphCode.GraveAccent
-        elseif lookahead == "3"
-          note.accent = Markings.Accent.new ctxt, note, GlyphCode.Circle
-        elseif lookahead == "4"
-          note.accent = Markings.Accent.new ctxt, note, GlyphCode.Semicircle
-        elseif lookahead == "5"
-          note.accent = Markings.Accent.new ctxt, note, GlyphCode.ReversedSemicircle
-        elseif lookahead == "6"
-          note.accent = Markings.MusicaFicta.new ctxt, note, GlyphCode.Flat
-        elseif lookahead == "7"
-          note.accent = Markings.MusicaFicta.new ctxt, note, GlyphCode.Natural
-        elseif lookahead == "8"
-          note.accent = Markings.MusicaFicta.new ctxt, note, GlyphCode.Sharp
-        i += 1
-      else
-        note.shapeModifiers = bor note.shapeModifiers, NoteShapeModifiers.Cavum
+      i += note\applyCavumModifier ctxt, haveLookahead, lookahead
     elseif c == "R"
       note.shapeModifiers = bor note.shapeModifiers, NoteShapeModifiers.Linea
     elseif c == "s"
@@ -2546,40 +2606,17 @@ createNoteFromData = (ctxt, clef, data, notes, sourceIndex) ->
     elseif c == "o" or c == "O"
       note.shape = NoteShape.Oriscus
       note.shapeModifiers = bor(note.shapeModifiers, NoteShapeModifiers.Stemmed) if c == "O"
-      if haveLookahead and (lookahead == "<" or lookahead == "1")
-        note.shapeModifiers = bor note.shapeModifiers, NoteShapeModifiers.Ascending
-        i += 1
-      elseif haveLookahead and (lookahead == ">" or lookahead == "0")
-        note.shapeModifiers = bor note.shapeModifiers, NoteShapeModifiers.Descending
-        i += 1
+      i += note\applyOriscusVariants haveLookahead, lookahead
     elseif c == "~"
-      if note.shape == NoteShape.Inclinatum
-        note.liquescent = bor note.liquescent, LiquescentType.Small
-      elseif note.shape == NoteShape.Oriscus
-        note.liquescent = bor note.liquescent, LiquescentType.Large
-      else
-        note.liquescent = bor note.liquescent, LiquescentType.Small
+      note\applyLiquescent!
     elseif c == "<"
       note.liquescent = bor note.liquescent, LiquescentType.Ascending
     elseif c == ">"
       note.liquescent = bor note.liquescent, LiquescentType.Descending
-    elseif c == "x" or c == "X"
-      if note.pitch.step == Step.Mi then note.pitch.step = Step.Me
-      elseif note.pitch.step == Step.Ti then note.pitch.step = Step.Te
-    elseif c == "y" or c == "Y"
-      if note.pitch.step == Step.Te then note.pitch.step = Step.Ti
-      elseif note.pitch.step == Step.Me then note.pitch.step = Step.Mi
-      elseif note.pitch.step == Step.Du then note.pitch.step = Step.Do
-      elseif note.pitch.step == Step.Fu then note.pitch.step = Step.Fa
-    elseif c == "#"
-      if note.pitch.step == Step.Do then note.pitch.step = Step.Du
-      elseif note.pitch.step == Step.Fa then note.pitch.step = Step.Fu
     elseif c == "["
-      startIndex = i + 1
-      i += 1
-      while i < js.length16(data) and js.charat16(data, i) != "]"
-        i += 1
-      processInstructionForNote ctxt, note, js.slice16(data, startIndex, i), startIndex
+      i = note\readBracketInstruction ctxt, data, i
+    else
+      note\adjustPitch c
     i += 1
   notes[#notes + 1] = note
 
