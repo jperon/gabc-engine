@@ -2381,8 +2381,9 @@ Lyric = oop.extend TextElement, {
     items
 
   -- Plages de rubrique du texte courant (voir exsurge/rubrics.moon).
-  rubricRanges: (self) ->
-    rubrics.ranges self\rubricItems!, self.textOnly
+  -- `items` facultatif : les items déjà construits par l'appelant.
+  rubricRanges: (self, items) ->
+    rubrics.ranges (items or self\rubricItems!), self.textOnly
 
   -- Longueur UTF-16 du texte chanté : le texte entier, sauf s'il finit
   -- (espaces de fin compris) par une ou plusieurs rubriques après au moins
@@ -2764,7 +2765,7 @@ Lyric = oop.extend TextElement, {
     return if ctxt.rubric_italics == false
     self\applyVerseNumberColor ctxt
     items = self\rubricItems!
-    ranges = self\rubricRanges!
+    ranges = self\rubricRanges items
     return if #ranges == 0
     spans = {}
     position = 0

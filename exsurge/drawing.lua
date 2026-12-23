@@ -3077,8 +3077,8 @@ local Lyric = oop.extend(TextElement, {
     end
     return items
   end,
-  rubricRanges = function(self)
-    return rubrics.ranges(self:rubricItems(), self.textOnly)
+  rubricRanges = function(self, items)
+    return rubrics.ranges((items or self:rubricItems()), self.textOnly)
   end,
   sungLength = function(self)
     local text = self.text
@@ -3641,7 +3641,7 @@ local Lyric = oop.extend(TextElement, {
     end
     self:applyVerseNumberColor(ctxt)
     local items = self:rubricItems()
-    local ranges = self:rubricRanges()
+    local ranges = self:rubricRanges(items)
     if #ranges == 0 then
       return 
     end

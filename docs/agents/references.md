@@ -17,8 +17,10 @@ que le chemin oracle n'a pas changé.
   depuis le port Lua : `GABC_BLESS_REFERENCE=1 sh test/run.sh svg_spec.lua`,
   puis vérification en relançant `svg_spec` sans la variable. Le message de
   commit doit justifier chaque écart à l'oracle.
-- Dernière régénération : 22 décembre 2026, 8 fichiers, le blanc neumatique
-  vaut une note (section « Passe du 22 décembre 2026 »). La passe précédente
+- Dernière régénération : 23 décembre 2026, 1 fichier,
+  `fixture-ad-te-domine-verse-1` (section « Passe du 23 décembre 2026 »).
+  Passe précédente : 22 décembre 2026, 8 fichiers, le blanc neumatique vaut
+  une note (section « Passe du 22 décembre 2026 »). Celle d'avant
   (5 fichiers, après `8206c23`) colorait le numéro de verset qui suit ℣./℟.
   comme le signe : seul le `<tspan>` du numéro gagne `class="rubric"` et
   `fill: #d00`, aucun dessin ne bouge.
@@ -33,6 +35,13 @@ rendu : `unisonBreakBehavior = "breakable"`, `avoidFinalWidow = false`,
 épinglages s'appliquent aussi à la bénédiction : une référence régénérée
 reflète le port **avec** ces options, pas ses défauts nus. Ne les retirer que
 si l'oracle JS ne les justifie plus.
+
+## Passe du 23 décembre 2026 (1 fichier)
+
+- `fixture-ad-te-domine-verse-1` : `* Etenim. <i>(ut infra)</i>` sans note.
+  Seule l'origine interne du groupe change (`translate(112.2125)` + `x=-90`
+  devient `translate(25.8125)` + `x=-3.6`) ; la position absolue du texte
+  reste 22.2125, donc le rendu est identique.
 
 ## Passe du 22 décembre 2026 (8 fichiers)
 
