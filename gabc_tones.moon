@@ -526,6 +526,187 @@ letter_of = (height, clef) ->
         p -= 7
     string.char(("c"\byte!) + p)
 
+-- Réduction d'une suite de notes en hauteurs consécutives distinctes, en
+-- gardant qui porte chaque note : un jeton de la formule peut partager une
+-- note avec son voisin (j j successifs), et une note de l'EUOUAE peut couvrir
+-- plusieurs positions (h h tenus).
+formula_runs = (formula) ->
+    fnotes, owners = {}, {}
+    for t, tok in ipairs formula
+        for c in euouae_group(tok.notes)\gmatch "[a-m]"
+            if #fnotes == 0 or fnotes[#fnotes] != c
+                fnotes[#fnotes + 1] = c
+                owners[#owners + 1] = { t }
+            else
+                table.insert owners[#owners], t
+    fnotes, owners
+
+-- Même réduction pour l'EUOUAE (une position par note).
+euouae_runs = (eu) ->
+    enotes, runs = {}, {}
+    for i, c in ipairs eu
+        if #enotes == 0 or enotes[#enotes] != c
+            enotes[#enotes + 1] = c
+            runs[#runs + 1] = { i }
+        else
+            table.insert runs[#runs], i
+    enotes, runs
+
+-- Jeton propriétaire d'une note réduite : le premier porteur, sauf un accent
+-- (le jeton accentué l'emporte) ; à défaut, un jeton non ouvert.
+owner_of = (formula, owners_k) ->
+    owner = owners_k[1]
+    for t in *owners_k
+        owner = t if formula[t].accent
+    unless formula[owner].accent
+        for t in *owners_k
+            owner = t unless formula[t].open
+    owner
+
+-- Dernier jeton accentué : la queue après lui est celle des syllabes
+-- post-toniques (J6).
+last_accent_of = (formula) ->
+    last_accent = 0
+    for t = 1, #formula
+        last_accent = t if formula[t].accent
+    last_accent
+
+-- Une répétition immédiate qui traverse plusieurs syllabes de l'EUOUAE
+-- (E-u-o-u-a-e distincts) est la récitation du ténor, pas un neume.
+run_spans = (run, eu_token) ->
+    for i = 2, #run
+        return true if eu_token[run[i]] != eu_token[run[1]]
+    false
+
+-- Jeton ouvert après l'accent resté sans note : il partage `note`, pour la
+-- syllabe post-tonique surnuméraire (J6).
+share_open_after_accent = (st, assigned, k, owner, note) ->
+    formula = st.formula
+    last_accent = st.last_accent
+    for t in *st.owners[k]
+        if t > last_accent and t != owner and formula[t].open and not assigned[t]
+            assigned[t] = { note }
+
+-- Répétition traversant plusieurs syllabes : un jeton par groupe de l'EUOUAE,
+-- dans l'ordre de la série ; les groupes en trop sont la récitation, portée
+-- par le ténor. Un groupe de plusieurs notes (strophae « hh ») reste entier
+-- sur un seul jeton.
+assign_spans = (st, assigned, k, run, owner) ->
+    segments = {}
+    for i in *run
+        ti = st.eu_token[i]
+        if #segments == 0 or segments[#segments].ti != ti
+            segments[#segments + 1] = { ti: ti, notes: { i } }
+        else
+            table.insert segments[#segments].notes, i
+    targets, seen = {}, {}
+    for t in *st.owners[k]
+        unless seen[t]
+            seen[t] = true
+            targets[#targets + 1] = t unless t == #st.formula
+    si = 1
+    for t in *targets
+        break if si > #segments
+        assigned[t] or= {}
+        for i in *segments[si].notes
+            table.insert assigned[t], i
+        si += 1
+    -- Le dernier jeton de la formule garde la note finale du groupe : la
+    -- consolidation du dernier neume l'y replace de toute façon.
+    if seen[#st.formula]
+        assigned[#st.formula] or= {}
+        table.insert assigned[#st.formula], run[#run]
+    share_open_after_accent st, assigned, k, owner, run[#run]
+
+-- Positions retenues (indices dans eu), pas les lettres : la consolidation du
+-- dernier neume doit pouvoir les déplacer.
+assign_run = (st, assigned, k, run, owner) ->
+    notes = {}
+    for i in *run
+        notes[#notes + 1] = i
+    -- Un jeton ouvert ne prend qu'une note : ses répétitions viennent de sa
+    -- propre répétition sur les syllabes surnuméraires.
+    notes = { notes[#notes] } if st.formula[owner].open and #notes > 1
+    assigned[owner] or= {}
+    for i in *notes
+        assigned[owner][#assigned[owner] + 1] = i
+    -- Un jeton ouvert qui partage cette note la garde aussi : c'est lui qui
+    -- remplit la syllabe post-tonique surnuméraire d'un proparoxyton (J6).
+    -- L'EUOUAE ne distingue pas deux positions d'une même hauteur.
+    share_open_after_accent st, assigned, k, owner, notes[#notes]
+
+-- Répartition des notes réduites de l'EUOUAE sur les jetons de la formule.
+assign_formula = (st, assigned) ->
+    for k = 1, #st.fnotes
+        owner = owner_of st.formula, st.owners[k]
+        run = st.runs[st.offset + k]
+        if run_spans(run, st.eu_token) and #run > 1
+            assign_spans st, assigned, k, run, owner
+        else
+            assign_run st, assigned, k, run, owner
+    assigned
+
+-- Dernier neume de l'EUOUAE (syllabe « e » de « sæculórum amen ») : il
+-- appartient ENTIER à la dernière syllabe du verset. Sans cela, quand sa
+-- première note est de même hauteur que la fin de la syllabe précédente,
+-- la réduction des répétitions la soude à celle-ci et le neume composé est
+-- coupé entre la syllabe accentuée et la finale (Ps 109 v. 1 du 08-12 :
+-- « me » recevait g g h, « is » g, au lieu de « me » g et « is » g h g).
+consolidate_final = (st, tokens, eu, assigned) ->
+    formula = st.formula
+    last_token = #tokens
+    last_first = #eu
+    while last_first > 1 and st.eu_token[last_first - 1] == last_token
+        last_first -= 1
+    -- Rien à déplacer quand la première note du dernier neume n'a pas été
+    -- soudée à la syllabe précédente : la répartition ordinaire la donne déjà
+    -- entière à la finale.
+    merged = false
+    for run in *st.runs
+        if run[1] < last_first and run[#run] >= last_first
+            merged = true
+            break
+    final_owner = #formula
+    final = {}
+    for i = last_first, #eu
+        final[#final + 1] = i
+    if merged and #final > 0 and not formula[final_owner].open
+        for t = 1, #formula
+            if assigned[t]
+                kept = {}
+                for i in *assigned[t]
+                    kept[#kept + 1] = i if i < last_first
+                assigned[t] = #kept > 0 and kept or nil
+        -- Remplacement, pas ajout : la part du neume final déjà donnée au
+        -- dernier jeton (après retrait des positions antérieures) ne doit pas
+        -- être comptée deux fois. Sinon la dernière syllabe d'un spondaïque
+        -- porte ff au lieu de f (ton II d, « Dé-us » : De(e) us(f), LU p. 114).
+        assigned[final_owner] = final
+        -- Le jeton ouvert qui suit l'accent garde la première note du neume
+        -- (J6) : sans lui, une syllabe post-tonique surnuméraire n'aurait
+        -- aucune note creuse.
+        for t = st.last_accent + 1, final_owner - 1
+            if formula[t].open and not assigned[t]
+                assigned[t] = { final[1] }
+
+-- GABC de la terminaison répartie : chaque jeton garde ses marques d'accent,
+-- de punctum morum et d'ouverture.
+render_termination = (formula, assigned, eu) ->
+    parts = {}
+    for t = 1, #formula
+        tok, notes = formula[t], assigned[t]
+        continue unless notes
+        if #notes == 0
+            continue unless tok.accent
+            return nil
+        s = table.concat [eu[i] for i in *notes]
+        s = "'" .. s if tok.accent
+        s ..= string.rep ".", tok.dots
+        s ..= "r" if tok.open
+        parts[#parts + 1] = s
+    return nil if #parts == 0
+    table.concat parts, " "
+
 -- Terminaison exacte de l'EUOUAE, transposée dans la clef du ton et calée sur
 -- la formule imprimée de la différence : chaque jeton de la formule garde ses
 -- marques d'accent et d'ouverture, mais reçoit les notes de l'EUOUAE. Un jeton
@@ -552,160 +733,26 @@ euouae_termination = (gabc, mode) ->
             eu[#eu + 1] = letter_of height_of(c, clef), tone.clef
             eu_token[#eu_token + 1] = ti
     formula = parse_notes term.notes
-    -- Réductions des deux côtés en gardant qui porte chaque note : un jeton de
-    -- la formule peut partager une note avec son voisin (j j successifs), et
-    -- une note de l'EUOUAE peut couvrir plusieurs positions (h h tenus).
-    fnotes, owners = {}, {}
-    for t, tok in ipairs formula
-        for c in euouae_group(tok.notes)\gmatch "[a-m]"
-            if #fnotes == 0 or fnotes[#fnotes] != c
-                fnotes[#fnotes + 1] = c
-                owners[#owners + 1] = { t }
-            else
-                table.insert owners[#owners], t
-    enotes, runs = {}, {}
-    for i, c in ipairs eu
-        if #enotes == 0 or enotes[#enotes] != c
-            enotes[#enotes + 1] = c
-            runs[#runs + 1] = { i }
-        else
-            table.insert runs[#runs], i
+    fnotes, owners = formula_runs formula
+    enotes, runs = euouae_runs eu
     -- La formule est un suffixe de l'EUOUAE (difference_of a déjà comparé les
     -- contours) : le préfixe restant est la récitation du début.
     offset = #enotes - #fnotes
     return nil if offset < 0
     for k = 1, #fnotes
         return nil if enotes[offset + k] != fnotes[k]
+    st =
+        :formula
+        :owners
+        :runs
+        :eu_token
+        :offset
+        :fnotes
+        last_accent: last_accent_of formula
     assigned = {}
-    -- Dernier jeton accentué : la queue après lui est celle des syllabes
-    -- post-toniques (J6).
-    last_accent = 0
-    for t = 1, #formula
-        last_accent = t if formula[t].accent
-    for k = 1, #fnotes
-        owner = owners[k][1]
-        for t in *owners[k]
-            owner = t if formula[t].accent
-        unless formula[owner].accent
-            for t in *owners[k]
-                owner = t unless formula[t].open
-        run = runs[offset + k]
-        -- Une répétition immédiate qui traverse plusieurs syllabes de l'EUOUAE
-        -- (E-u-o-u-a-e distincts) est la récitation du ténor, pas un neume :
-        -- elle se répartit entre les jetons propriétaires, une note par jeton,
-        -- comme la formule imprimée. Les répétitions d'un même groupe
-        -- (strophae « hh » sur une syllabe) restent entières.
-        spans = false
-        for i = 2, #run
-            if eu_token[run[i]] != eu_token[run[1]]
-                spans = true
-                break
-        if spans and #run > 1
-            -- Un jeton par groupe de l'EUOUAE, dans l'ordre de la série : les
-            -- groupes en trop sont la récitation, portée par le ténor. Un
-            -- groupe de plusieurs notes (strophae « hh ») reste entier sur un
-            -- seul jeton.
-            segments = {}
-            for i in *run
-                ti = eu_token[i]
-                if #segments == 0 or segments[#segments].ti != ti
-                    segments[#segments + 1] = { ti: ti, notes: { i } }
-                else
-                    table.insert segments[#segments].notes, i
-            targets, seen = {}, {}
-            for t in *owners[k]
-                unless seen[t]
-                    seen[t] = true
-                    targets[#targets + 1] = t unless t == #formula
-            si = 1
-            for t in *targets
-                break if si > #segments
-                assigned[t] or= {}
-                for i in *segments[si].notes
-                    table.insert assigned[t], i
-                si += 1
-            -- Le dernier jeton de la formule garde la note finale du groupe :
-            -- la consolidation du dernier neume l'y replace de toute façon.
-            if seen[#formula]
-                assigned[#formula] or= {}
-                table.insert assigned[#formula], run[#run]
-            -- Jeton ouvert après l'accent resté sans note : il partage la
-            -- dernière, pour la syllabe post-tonique surnuméraire (J6).
-            for t in *owners[k]
-                if t > last_accent and t != owner and formula[t].open and not assigned[t]
-                    assigned[t] = { run[#run] }
-        else
-            -- Positions retenues (indices dans eu), pas les lettres : la
-            -- consolidation du dernier neume doit pouvoir les déplacer.
-            notes = {}
-            for i in *run
-                notes[#notes + 1] = i
-            -- Un jeton ouvert ne prend qu'une note : ses répétitions viennent de
-            -- sa propre répétition sur les syllabes surnuméraires.
-            notes = { notes[#notes] } if formula[owner].open and #notes > 1
-            assigned[owner] or= {}
-            for i in *notes
-                assigned[owner][#assigned[owner] + 1] = i
-            -- Un jeton ouvert qui partage cette note la garde aussi : c'est lui
-            -- qui remplit la syllabe post-tonique surnuméraire d'un proparoxyton
-            -- (J6). L'EUOUAE ne distingue pas deux positions d'une même hauteur.
-            for t in *owners[k]
-                if t > last_accent and t != owner and formula[t].open and not assigned[t]
-                    assigned[t] = { notes[#notes] }
-    -- Dernier neume de l'EUOUAE (syllabe « e » de « sæculórum amen ») : il
-    -- appartient ENTIER à la dernière syllabe du verset. Sans cela, quand sa
-    -- première note est de même hauteur que la fin de la syllabe précédente,
-    -- la réduction des répétitions la soude à celle-ci et le neume composé est
-    -- coupé entre la syllabe accentuée et la finale (Ps 109 v. 1 du 08-12 :
-    -- « me » recevait g g h, « is » g, au lieu de « me » g et « is » g h g).
-    last_token = #tokens
-    last_first = #eu
-    while last_first > 1 and eu_token[last_first - 1] == last_token
-        last_first -= 1
-    -- Rien à déplacer quand la première note du dernier neume n'a pas été
-    -- soudée à la syllabe précédente : la répartition ordinaire la donne déjà
-    -- entière à la finale.
-    merged = false
-    for run in *runs
-        if run[1] < last_first and run[#run] >= last_first
-            merged = true
-            break
-    final_owner = #formula
-    final = {}
-    for i = last_first, #eu
-        final[#final + 1] = i
-    if merged and #final > 0 and not formula[final_owner].open
-        for t = 1, #formula
-            if assigned[t]
-                kept = {}
-                for i in *assigned[t]
-                    kept[#kept + 1] = i if i < last_first
-                assigned[t] = #kept > 0 and kept or nil
-        -- Remplacement, pas ajout : la part du neume final déjà donnée au
-        -- dernier jeton (après retrait des positions antérieures) ne doit pas
-        -- être comptée deux fois. Sinon la dernière syllabe d'un spondaïque
-        -- porte ff au lieu de f (ton II d, « Dé-us » : De(e) us(f), LU p. 114).
-        assigned[final_owner] = final
-        -- Le jeton ouvert qui suit l'accent garde la première note du neume
-        -- (J6) : sans lui, une syllabe post-tonique surnuméraire n'aurait
-        -- aucune note creuse.
-        for t = last_accent + 1, final_owner - 1
-            if formula[t].open and not assigned[t]
-                assigned[t] = { final[1] }
-    parts = {}
-    for t = 1, #formula
-        tok, notes = formula[t], assigned[t]
-        continue unless notes
-        if #notes == 0
-            continue unless tok.accent
-            return nil
-        s = table.concat [eu[i] for i in *notes]
-        s = "'" .. s if tok.accent
-        s ..= string.rep ".", tok.dots
-        s ..= "r" if tok.open
-        parts[#parts + 1] = s
-    return nil if #parts == 0
-    table.concat parts, " "
+    assign_formula st, assigned
+    consolidate_final st, tokens, eu, assigned
+    render_termination formula, assigned, eu
 
 gabc_tones.euouae_termination = euouae_termination
 
@@ -775,37 +822,28 @@ parse_verse = (text) ->
 
 gabc_tones.parse_verse = parse_verse
 
--- Place les notes d'une cadence sur les syllabes d'une moitié de verset en
--- suivant les rôles calculés par `mark_roles` (unique calcul des positions) :
--- le jeton accentué tombe sur la dernière syllabe de rôle accent, les jetons
--- suivants s'alignent depuis la fin, et un jeton ouvert (`r`, non accentué)
--- se répète sur les syllabes surnuméraires. C'est la marche arrière de jgabc
--- applyPsalmTone (psalmtone.js l. 753–1080) : `lastOpen` n'est pas consommé
--- et remplit tant qu'il reste plus de syllabes que de jetons
--- (`while(si > ti && s)` l. 941, `while(!s.accent && count < 2)` l. 821).
-apply_cadence = (syls, tokens, tone, first_i, last_i) ->
-    for i = first_i, last_i
-        syls[i].notes = tone.tenor
-    return if #tokens == 0
-    -- Syllabe de cadence : rôle marqué par mark_roles, ou après l'accent
-    -- (post-accent). Les autres sont la corde de récitation.
-    in_cadence = (i, a) ->
-        a != nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
-    -- Une note n'est creuse (`r`) que sur une syllabe de la cadence qui n'est
-    -- pas une préparation fixe de la formule : note flexible voisine de
-    -- l'accent (rôle accent) ou syllabe post-accent surnuméraire d'un
-    -- proparoxyton (dactyle). La récitation, les préparations de la formule et
-    -- la note finale restent pleines (convention des livres de Solesmes : la
-    -- syllabe ajoutée est la creuse). jgabc marque de même la note ouverte de
-    -- la syllabe voisine de l'accent (`[ocba]`, psalmtone.js l. 833/905).
-    note_of = (tok, i, a) ->
-        if tok.open and not tok.accent and i != last_i and
-                in_cadence(i, a) and syls[i].role != "prep"
-            return tok.notes
-        (tok.notes\gsub "r", "")
-    -- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
-    -- accent. jgabc cale le premier sur `lastAccentI` du second
-    -- (psalmtone.js l. 792).
+-- Syllabe de cadence : rôle marqué par mark_roles, ou après l'accent
+-- (post-accent). Les autres sont la corde de récitation.
+in_cadence = (syls, i, a) ->
+    a != nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
+
+-- Une note n'est creuse (`r`) que sur une syllabe de la cadence qui n'est
+-- pas une préparation fixe de la formule : note flexible voisine de
+-- l'accent (rôle accent) ou syllabe post-accent surnuméraire d'un
+-- proparoxyton (dactyle). La récitation, les préparations de la formule et
+-- la note finale restent pleines (convention des livres de Solesmes : la
+-- syllabe ajoutée est la creuse). jgabc marque de même la note ouverte de
+-- la syllabe voisine de l'accent (`[ocba]`, psalmtone.js l. 833/905).
+note_of = (tok, i, a, syls, last_i) ->
+    if tok.open and not tok.accent and i != last_i and
+            in_cadence(syls, i, a) and syls[i].role != "prep"
+        return tok.notes
+    (tok.notes\gsub "r", "")
+
+-- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
+-- accent. jgabc cale le premier sur `lastAccentI` du second
+-- (psalmtone.js l. 792).
+accent_anchor = (syls, tokens, first_i, last_i) ->
     acc_tok = nil
     for t = #tokens, 1, -1
         if tokens[t].accent
@@ -816,34 +854,59 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         if syls[i].role == "accent"
             anchor = i
             break
-    unless acc_tok and anchor
-        -- Formule sans accent ou syllabes sans rôle : ancien alignement, les
-        -- N derniers jetons sur les N dernières syllabes.
-        best_k = math.min #tokens, last_i - first_i + 1
-        for j = 0, best_k - 1
-            syls[last_i - j].notes = note_of tokens[#tokens - j], last_i - j, nil
-        return
-    syls[anchor].notes = note_of tokens[acc_tok], anchor, anchor
-    -- Après l'accent : du dernier jeton vers la fin ; syllabes post-toniques
-    -- surnuméraires (dactyle) remplies par le jeton ouvert le plus proche.
+    acc_tok, anchor
+
+-- Formule sans accent ou syllabes sans rôle : ancien alignement, les N
+-- derniers jetons sur les N dernières syllabes.
+place_tail = (syls, tokens, first_i, last_i) ->
+    best_k = math.min #tokens, last_i - first_i + 1
+    for j = 0, best_k - 1
+        syls[last_i - j].notes = note_of tokens[#tokens - j], last_i - j, nil, syls, last_i
+
+-- Après l'accent : du dernier jeton vers la fin ; syllabes post-toniques
+-- surnuméraires (dactyle) remplies par le jeton ouvert le plus proche.
+place_after_accent = (syls, tokens, acc_tok, anchor, last_i) ->
     t, i = #tokens, last_i
     while t > acc_tok and i > anchor
         tok = tokens[t]
-        syls[i].notes = note_of tok, i, anchor
+        syls[i].notes = note_of tok, i, anchor, syls, last_i
         if tok.open and not tok.accent
             while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor
                 i -= 1
-                syls[i].notes = note_of tok, i, anchor
+                syls[i].notes = note_of tok, i, anchor, syls, last_i
         i -= 1
         t -= 1
-    -- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
-    -- (accent -> syllabe accentuée, autre -> préparatoire), et un jeton ouvert
-    -- se répète sur les syllabes restantes tant qu'il en reste plus que de
-    -- jetons. Entre deux accents d'une cadence à deux accents (médiante du
-    -- ton 7, terminaison du ton 5), les jetons intermédiaires se répartissent
-    -- sur les syllabes intermédiaires, bornées par l'accent précédent : un
-    -- jeton ouvert y absorbe les syllabes surnuméraires comme après le
-    -- dernier accent, au lieu de déborder sur la syllabe de l'accent.
+
+-- Segment entre deux accents : répétition du jeton ouvert tant qu'il reste
+-- plus de syllabes que de jetons du segment. Une seule syllabe creuse par
+-- segment : le premier jeton ouvert rencontré en remontant depuis l'accent
+-- suivant (le plus proche de lui) la porte. Les autres jetons ouverts du
+-- segment et les répétitions sont pleins (convention des livres de Solesmes,
+-- jgabc psalmtone.js l. 552–575 : `gabcClosed` pour les répétitions).
+-- Renvoie la position courante et si la syllabe creuse est posée.
+place_open_segment = (syls, tokens, tok, t, i, floor, open_used) ->
+    seg_tok = t - 1
+    while seg_tok >= 1 and not tokens[seg_tok].accent
+        seg_tok -= 1
+    closed = tok.notes\gsub "r", ""
+    syls[i].notes = closed
+    while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor
+        i -= 1
+        syls[i].notes = closed
+    unless open_used
+        syls[i].notes = tok.notes
+        open_used = true
+    i, open_used
+
+-- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
+-- (accent -> syllabe accentuée, autre -> préparatoire), et un jeton ouvert
+-- se répète sur les syllabes restantes tant qu'il en reste plus que de
+-- jetons. Entre deux accents d'une cadence à deux accents (médiante du
+-- ton 7, terminaison du ton 5), les jetons intermédiaires se répartissent
+-- sur les syllabes intermédiaires, bornées par l'accent précédent : un
+-- jeton ouvert y absorbe les syllabes surnuméraires comme après le
+-- dernier accent, au lieu de déborder sur la syllabe de l'accent.
+place_before_accent = (syls, tokens, acc_tok, anchor, first_i, last_i) ->
     t, i = acc_tok - 1, anchor - 1
     -- Segment courant (borné par l'accent à gauche) et note creuse déjà posée.
     open_floor, open_used = nil, false
@@ -871,33 +934,15 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         consumed = true
         if tok.open and not tok.accent
             if floor >= first_i
-                -- Segment entre deux accents : répétition du jeton ouvert
-                -- tant qu'il reste plus de syllabes que de jetons du segment.
-                seg_tok = t - 1
-                while seg_tok >= 1 and not tokens[seg_tok].accent
-                    seg_tok -= 1
-                -- Une seule syllabe creuse par segment : le premier jeton
-                -- ouvert rencontré en remontant depuis l'accent suivant (le
-                -- plus proche de lui) la porte. Les autres jetons ouverts du
-                -- segment et les répétitions sont pleins (convention des
-                -- livres de Solesmes, jgabc psalmtone.js l. 552–575 :
-                -- `gabcClosed` pour les répétitions).
-                closed = tok.notes\gsub "r", ""
-                syls[i].notes = closed
-                while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor
-                    i -= 1
-                    syls[i].notes = closed
-                unless open_used
-                    syls[i].notes = tok.notes
-                    open_used = true
+                i, open_used = place_open_segment syls, tokens, tok, t, i, floor, open_used
             elseif syls[i].role == "prep" or (i == anchor - 1 and syls[i].role == "accent")
                 -- Préparation fixe (ou voisine immédiate de l'accent pour la
                 -- note creuse d'un proparoxyton) : le jeton ouvert s'y pose et
                 -- se répète sur les préparations.
-                syls[i].notes = note_of tok, i, anchor
+                syls[i].notes = note_of tok, i, anchor, syls, last_i
                 while (i - first_i) > (t - 1) and (i - 1) >= first_i and syls[i - 1].role == "prep"
                     i -= 1
-                    syls[i].notes = note_of tok, i, anchor
+                    syls[i].notes = note_of tok, i, anchor, syls, last_i
             else
                 -- Jeton ouvert sans place : il ne consomme pas de syllabe
                 -- (jgabc le laisse en attente, psalmtone.js l. 857 `++si`).
@@ -905,21 +950,41 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         elseif tok.accent
             while i >= first_i and syls[i].role != "accent"
                 i -= 1
-            syls[i].notes = note_of(tok, i, anchor) if i >= first_i
+            syls[i].notes = note_of(tok, i, anchor, syls, last_i) if i >= first_i
         else
             j = i
             while j > floor and syls[j].role != "prep"
                 j -= 1
             if j > floor and syls[j].role == "prep"
                 -- Préparation fixe de la formule : le jeton s'y pose.
-                syls[j].notes = note_of tok, j, anchor
+                syls[j].notes = note_of tok, j, anchor, syls, last_i
                 i = j
             else
                 -- Plus de préparation à sa portée : le jeton consomme la
                 -- syllabe courante au lieu de traverser la cadence.
-                syls[i].notes = note_of tok, i, anchor
+                syls[i].notes = note_of tok, i, anchor, syls, last_i
         i -= 1 if consumed
         t -= 1
+
+-- Place les notes d'une cadence sur les syllabes d'une moitié de verset en
+-- suivant les rôles calculés par `mark_roles` (unique calcul des positions) :
+-- le jeton accentué tombe sur la dernière syllabe de rôle accent, les jetons
+-- suivants s'alignent depuis la fin, et un jeton ouvert (`r`, non accentué)
+-- se répète sur les syllabes surnuméraires. C'est la marche arrière de jgabc
+-- applyPsalmTone (psalmtone.js l. 753–1080) : `lastOpen` n'est pas consommé
+-- et remplit tant qu'il reste plus de syllabes que de jetons
+-- (`while(si > ti && s)` l. 941, `while(!s.accent && count < 2)` l. 821).
+apply_cadence = (syls, tokens, tone, first_i, last_i) ->
+    for i = first_i, last_i
+        syls[i].notes = tone.tenor
+    return if #tokens == 0
+    acc_tok, anchor = accent_anchor syls, tokens, first_i, last_i
+    unless acc_tok and anchor
+        place_tail syls, tokens, first_i, last_i
+        return
+    syls[anchor].notes = note_of tokens[acc_tok], anchor, anchor, syls, last_i
+    place_after_accent syls, tokens, acc_tok, anchor, last_i
+    place_before_accent syls, tokens, acc_tok, anchor, first_i, last_i
 
 -- Pointage des syllabes d'un verset : accents (gras) et préparatoires
 -- (italique) des deux cadences. C'est l'unique calcul des rôles, partagé par
@@ -957,34 +1022,20 @@ style_of = (s) ->
     return "<i>", "</i>" if s.role == "prep"
     "", ""
 
--- GABC d'un verset. `opts.intone` (défaut true) chante l'intonation au
--- premier verset (LU p. 112) ; `opts.difference` choisit la terminaison ;
--- `opts.solemn` emploie la médiation ornée des cantiques (LU p. 113).
-psalm_verse = (text, tone_name, opts) ->
+-- Ton et différence d'un verset (ou nil et l'erreur). Une différence d'une
+-- autre position du même ton (4A…) se chante avec le ténor et la médiante de
+-- cette position, pas ceux du ton ordinaire.
+verse_tone = (tone_name, opts) ->
     tone, err = resolve tone_name
     return nil, err unless tone
-    opts = {} unless opts
-    intone = opts.intone
-    intone = true if intone == nil
-    -- Une différence d'une autre position du même ton (4A…) se chante avec
-    -- le ténor et la médiante de cette position, pas ceux du ton ordinaire.
     requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
     diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
     if tone.alt and not tone.terminations[diff] and TONES[tone.alt].terminations[diff]
         tone = TONES[tone.alt]
-    parsed = parse_verse text
-    syls = parsed.syls
-    return nil, "verset vide" unless #syls > 0
-    med_at = parsed.med_at or #syls
-    med_at = #syls if med_at == 0
+    tone, diff
 
-    -- Rôles d'abord : mark_roles est l'unique calcul des positions d'accent
-    -- et de préparation, et apply_cadence s'y conforme. Mêmes rôles que le
-    -- texte pointé : la syllabe accentuée de chaque cadence est en gras, les
-    -- préparatoires en italique, dans la parole gravée comme dans le texte
-    -- non noté.
-    mark_roles syls, tone, med_at
-
+-- Intonation du premier verset et cadence de médiation.
+intone_mediant = (tone, opts, syls, med_at, intone) ->
     -- Formule de médiation : solennelle des cantiques si demandée, sinon la
     -- médiante ordinaire (ou sa variante mediant_alt, qui l'emporte).
     solemn = opts.solemn and tone.solemn and not (opts.mediant_alt and tone.mediant_alt)
@@ -1017,32 +1068,35 @@ psalm_verse = (text, tone_name, opts) ->
     cad_start = 1 if cad_start > med_at
     apply_cadence syls, med_cad, tone, cad_start, med_at
 
-    -- Les différences peuvent porter un suffixe numérique (g2, D2, a3).
+-- Notes de la terminaison (ou nil et l'erreur). Les différences peuvent
+-- porter un suffixe numérique (g2, D2, a3). EUOUAE fournie (GABC de
+-- l'antienne) : la terminaison chantée est celle de l'EUOUAE, transposée dans
+-- la clef du ton (règle : LU pp. 112–117, la terminaison du psaume reprend la
+-- formule notée à la fin de l'antienne).
+termination_notes = (tone, diff, tone_name, opts) ->
     term = tone.terminations[diff]
     unless term
         return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
     term_notes = term.notes
-    -- EUOUAE fournie (GABC de l'antienne) : la terminaison chantée est celle
-    -- de l'EUOUAE, transposée dans la clef du ton (règle : LU pp. 112–117, la
-    -- terminaison du psaume reprend la formule notée à la fin de l'antienne).
     if opts.euouae
         exact = euouae_termination opts.euouae, tone_name
         term_notes = exact if exact
-    if med_at < #syls
-        apply_cadence syls, parse_notes(term_notes), tone, med_at + 1, #syls
+    term_notes
 
-    -- Ponctuation d'une syllabe : elle reste avec sa syllabe. En GABC, le
-    -- texte qui suit un groupe de notes est celui de la syllabe SUIVANTE :
-    -- `is(g). (::)` fait de « . » une syllabe collée à la barre, d'où un « is- »
-    -- parasite (et `ne(h), quis` met la virgule sur « quis »). On écrit donc la
-    -- ponctuation avant les notes, les espaces restant après.
-    split_tail = (tail) ->
-        cleaned = tail or ""
-        (cleaned\gsub("%s+", "")), (cleaned\gsub("[^%s]", ""))
-    -- Dernière syllabe gravée : ponctuation finale `. ! ?` gardée, `, ; :`
-    -- remplacée par `.`, point ajouté s'il manque, et jamais de tiret de
-    -- liaison. Le texte DO peut arriver nettoyé de sa ponctuation par
-    -- l'appelant (psalmodia.cleanVerse).
+-- Ponctuation d'une syllabe : elle reste avec sa syllabe. En GABC, le texte
+-- qui suit un groupe de notes est celui de la syllabe SUIVANTE :
+-- `is(g). (::)` fait de « . » une syllabe collée à la barre, d'où un « is- »
+-- parasite (et `ne(h), quis` met la virgule sur « quis »). On écrit donc la
+-- ponctuation avant les notes, les espaces restant après.
+split_tail = (tail) ->
+    cleaned = tail or ""
+    (cleaned\gsub("%s+", "")), (cleaned\gsub("[^%s]", ""))
+
+-- Dernière syllabe gravée : ponctuation finale `. ! ?` gardée, `, ; :`
+-- remplacée par `.`, point ajouté s'il manque, et jamais de tiret de liaison.
+-- Le texte DO peut arriver nettoyé de sa ponctuation par l'appelant
+-- (psalmodia.cleanVerse). Renvoie la ponctuation retenue pour cette syllabe.
+final_punctuation = (syls) ->
     last = syls[#syls]
     tail = (last.tail or "")\gsub "%-+%s*$", ""
     trimmed = tail\gsub "%s+$", ""
@@ -1056,32 +1110,71 @@ psalm_verse = (text, tone_name, opts) ->
     else
         trimmed ..= "."
     last.tail = " "
+    trimmed
+
+-- Hiatus entre deux syllabes d'un même mot (« tu-um », « mi-éntes »,
+-- « requi-escámus ») : le Liber écrit le trait d'union, qui donne aussi son
+-- espace à la syllabe suivante. En GABC, un tiret final force le connecteur
+-- (makeLyric, exsurge/gabc.moon) ; il doit suivre la balise de style, sinon
+-- la fin du texte est « </b> » et non « - ».
+hiatus_connector = (s, nxt) ->
+    return "" unless nxt and s.word and s.word == nxt.word and
+        (nxt.index or 0) == (s.index or 0) + 1
+    -- gabc_text porte le j consonantique : « cu-ius » n'est pas un hiatus,
+    -- « tu-um » oui.
+    cur_chars = latin.chars_of(s.gabc_text or s.text or "")
+    nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
+    if #cur_chars > 0 and #nxt_chars > 0 and
+            latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1])
+        return "-"
+    ""
+
+-- GABC du verset : une syllabe par groupe, avec ses balises de style, sa
+-- ponctuation et son connecteur d'hiatus.
+verse_gabc = (syls, tone, med_at, trimmed) ->
     out = { "(#{tone.clef})" }
     for i, s in ipairs syls
         open, close = style_of s
         punc, space = split_tail s.tail
         punc = trimmed if i == #syls
-        -- Hiatus entre deux syllabes d'un même mot (« tu-um », « mi-éntes »,
-        -- « requi-escámus ») : le Liber écrit le trait d'union, qui donne
-        -- aussi son espace à la syllabe suivante. En GABC, un tiret final
-        -- force le connecteur (makeLyric, exsurge/gabc.moon) ; il doit suivre
-        -- la balise de style, sinon la fin du texte est « </b> » et non « - ».
-        connector = ""
-        nxt = syls[i + 1]
-        if nxt and s.word and s.word == nxt.word and
-                (nxt.index or 0) == (s.index or 0) + 1
-            -- gabc_text porte le j consonantique : « cu-ius » n'est pas un
-            -- hiatus, « tu-um » oui.
-            cur_chars = latin.chars_of(s.gabc_text or s.text or "")
-            nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
-            if #cur_chars > 0 and #nxt_chars > 0 and
-                    latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1])
-                connector = "-"
+        connector = hiatus_connector s, syls[i + 1]
         out[#out + 1] = "#{open}#{s.text or ""}#{close}#{s.mark or ""}#{punc}#{connector}(#{s.notes or tone.tenor})#{space}"
         out[#out + 1] = "(,)" if s.mark == "†"
         out[#out + 1] = "(;)" if s.mark == "*"
     out[#out + 1] = if med_at < #syls then "(::)" else "(;)"
     table.concat out
+
+-- GABC d'un verset. `opts.intone` (défaut true) chante l'intonation au
+-- premier verset (LU p. 112) ; `opts.difference` choisit la terminaison ;
+-- `opts.solemn` emploie la médiation ornée des cantiques (LU p. 113).
+psalm_verse = (text, tone_name, opts) ->
+    opts = {} unless opts
+    tone, diff = verse_tone tone_name, opts
+    return nil, diff unless tone
+    intone = opts.intone
+    intone = true if intone == nil
+    parsed = parse_verse text
+    syls = parsed.syls
+    return nil, "verset vide" unless #syls > 0
+    med_at = parsed.med_at or #syls
+    med_at = #syls if med_at == 0
+
+    -- Rôles d'abord : mark_roles est l'unique calcul des positions d'accent
+    -- et de préparation, et apply_cadence s'y conforme. Mêmes rôles que le
+    -- texte pointé : la syllabe accentuée de chaque cadence est en gras, les
+    -- préparatoires en italique, dans la parole gravée comme dans le texte
+    -- non noté.
+    mark_roles syls, tone, med_at
+
+    intone_mediant tone, opts, syls, med_at, intone
+
+    term_notes, err = termination_notes tone, diff, tone_name, opts
+    return nil, err unless term_notes
+    if med_at < #syls
+        apply_cadence syls, parse_notes(term_notes), tone, med_at + 1, #syls
+
+    trimmed = final_punctuation syls
+    verse_gabc syls, tone, med_at, trimmed
 
 gabc_tones.psalm_verse = psalm_verse
 

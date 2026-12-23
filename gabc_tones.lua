@@ -835,33 +835,8 @@ letter_of = function(height, clef)
   end
   return string.char((("c"):byte()) + p)
 end
-local euouae_termination
-euouae_termination = function(gabc, mode)
-  local tokens = euouae_tokens(gabc)
-  if not (tokens) then
-    return nil
-  end
-  local diff = difference_of(gabc, mode)
-  if not (diff) then
-    return nil
-  end
-  local tone = resolve(mode)
-  local term = tone and tone.terminations[diff]
-  if not (term) then
-    return nil
-  end
-  local clef = euouae_clef(gabc)
-  if not (clef) then
-    return nil
-  end
-  local eu, eu_token = { }, { }
-  for ti, tok in ipairs(tokens) do
-    for c in tok:gmatch("[a-m]") do
-      eu[#eu + 1] = letter_of(height_of(c, clef), tone.clef)
-      eu_token[#eu_token + 1] = ti
-    end
-  end
-  local formula = parse_notes(term.notes)
+local formula_runs
+formula_runs = function(formula)
   local fnotes, owners = { }, { }
   for t, tok in ipairs(formula) do
     for c in euouae_group(tok.notes):gmatch("[a-m]") do
@@ -875,6 +850,10 @@ euouae_termination = function(gabc, mode)
       end
     end
   end
+  return fnotes, owners
+end
+local euouae_runs
+euouae_runs = function(eu)
   local enotes, runs = { }, { }
   for i, c in ipairs(eu) do
     if #enotes == 0 or enotes[#enotes] ~= c then
@@ -886,140 +865,155 @@ euouae_termination = function(gabc, mode)
       table.insert(runs[#runs], i)
     end
   end
-  local offset = #enotes - #fnotes
-  if offset < 0 then
-    return nil
-  end
-  for k = 1, #fnotes do
-    if enotes[offset + k] ~= fnotes[k] then
-      return nil
+  return enotes, runs
+end
+local owner_of
+owner_of = function(formula, owners_k)
+  local owner = owners_k[1]
+  for _index_0 = 1, #owners_k do
+    local t = owners_k[_index_0]
+    if formula[t].accent then
+      owner = t
     end
   end
-  local assigned = { }
+  if not (formula[owner].accent) then
+    for _index_0 = 1, #owners_k do
+      local t = owners_k[_index_0]
+      if not (formula[t].open) then
+        owner = t
+      end
+    end
+  end
+  return owner
+end
+local last_accent_of
+last_accent_of = function(formula)
   local last_accent = 0
   for t = 1, #formula do
     if formula[t].accent then
       last_accent = t
     end
   end
-  for k = 1, #fnotes do
-    local owner = owners[k][1]
-    local _list_1 = owners[k]
-    for _index_0 = 1, #_list_1 do
-      local t = _list_1[_index_0]
-      if formula[t].accent then
-        owner = t
-      end
+  return last_accent
+end
+local run_spans
+run_spans = function(run, eu_token)
+  for i = 2, #run do
+    if eu_token[run[i]] ~= eu_token[run[1]] then
+      return true
     end
-    if not (formula[owner].accent) then
-      local _list_2 = owners[k]
-      for _index_0 = 1, #_list_2 do
-        local t = _list_2[_index_0]
-        if not (formula[t].open) then
-          owner = t
-        end
-      end
+  end
+  return false
+end
+local share_open_after_accent
+share_open_after_accent = function(st, assigned, k, owner, note)
+  local formula = st.formula
+  local last_accent = st.last_accent
+  local _list_1 = st.owners[k]
+  for _index_0 = 1, #_list_1 do
+    local t = _list_1[_index_0]
+    if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
+      assigned[t] = {
+        note
+      }
     end
-    local run = runs[offset + k]
-    local spans = false
-    for i = 2, #run do
-      if eu_token[run[i]] ~= eu_token[run[1]] then
-        spans = true
-        break
-      end
-    end
-    if spans and #run > 1 then
-      local segments = { }
-      for _index_0 = 1, #run do
-        local i = run[_index_0]
-        local ti = eu_token[i]
-        if #segments == 0 or segments[#segments].ti ~= ti then
-          segments[#segments + 1] = {
-            ti = ti,
-            notes = {
-              i
-            }
-          }
-        else
-          table.insert(segments[#segments].notes, i)
-        end
-      end
-      local targets, seen = { }, { }
-      local _list_2 = owners[k]
-      for _index_0 = 1, #_list_2 do
-        local t = _list_2[_index_0]
-        if not (seen[t]) then
-          seen[t] = true
-          if not (t == #formula) then
-            targets[#targets + 1] = t
-          end
-        end
-      end
-      local si = 1
-      for _index_0 = 1, #targets do
-        local t = targets[_index_0]
-        if si > #segments then
-          break
-        end
-        local _update_0 = t
-        assigned[_update_0] = assigned[_update_0] or { }
-        local _list_3 = segments[si].notes
-        for _index_1 = 1, #_list_3 do
-          local i = _list_3[_index_1]
-          table.insert(assigned[t], i)
-        end
-        si = si + 1
-      end
-      if seen[#formula] then
-        local _update_0 = #formula
-        assigned[_update_0] = assigned[_update_0] or { }
-        table.insert(assigned[#formula], run[#run])
-      end
-      local _list_3 = owners[k]
-      for _index_0 = 1, #_list_3 do
-        local t = _list_3[_index_0]
-        if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
-          assigned[t] = {
-            run[#run]
-          }
-        end
-      end
-    else
-      local notes = { }
-      for _index_0 = 1, #run do
-        local i = run[_index_0]
-        notes[#notes + 1] = i
-      end
-      if formula[owner].open and #notes > 1 then
+  end
+end
+local assign_spans
+assign_spans = function(st, assigned, k, run, owner)
+  local segments = { }
+  for _index_0 = 1, #run do
+    local i = run[_index_0]
+    local ti = st.eu_token[i]
+    if #segments == 0 or segments[#segments].ti ~= ti then
+      segments[#segments + 1] = {
+        ti = ti,
         notes = {
-          notes[#notes]
+          i
         }
-      end
-      local _update_0 = owner
-      assigned[_update_0] = assigned[_update_0] or { }
-      for _index_0 = 1, #notes do
-        local i = notes[_index_0]
-        assigned[owner][#assigned[owner] + 1] = i
-      end
-      local _list_2 = owners[k]
-      for _index_0 = 1, #_list_2 do
-        local t = _list_2[_index_0]
-        if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
-          assigned[t] = {
-            notes[#notes]
-          }
-        end
+      }
+    else
+      table.insert(segments[#segments].notes, i)
+    end
+  end
+  local targets, seen = { }, { }
+  local _list_1 = st.owners[k]
+  for _index_0 = 1, #_list_1 do
+    local t = _list_1[_index_0]
+    if not (seen[t]) then
+      seen[t] = true
+      if not (t == #st.formula) then
+        targets[#targets + 1] = t
       end
     end
   end
+  local si = 1
+  for _index_0 = 1, #targets do
+    local t = targets[_index_0]
+    if si > #segments then
+      break
+    end
+    local _update_0 = t
+    assigned[_update_0] = assigned[_update_0] or { }
+    local _list_2 = segments[si].notes
+    for _index_1 = 1, #_list_2 do
+      local i = _list_2[_index_1]
+      table.insert(assigned[t], i)
+    end
+    si = si + 1
+  end
+  if seen[#st.formula] then
+    local _update_0 = #st.formula
+    assigned[_update_0] = assigned[_update_0] or { }
+    table.insert(assigned[#st.formula], run[#run])
+  end
+  return share_open_after_accent(st, assigned, k, owner, run[#run])
+end
+local assign_run
+assign_run = function(st, assigned, k, run, owner)
+  local notes = { }
+  for _index_0 = 1, #run do
+    local i = run[_index_0]
+    notes[#notes + 1] = i
+  end
+  if st.formula[owner].open and #notes > 1 then
+    notes = {
+      notes[#notes]
+    }
+  end
+  local _update_0 = owner
+  assigned[_update_0] = assigned[_update_0] or { }
+  for _index_0 = 1, #notes do
+    local i = notes[_index_0]
+    assigned[owner][#assigned[owner] + 1] = i
+  end
+  return share_open_after_accent(st, assigned, k, owner, notes[#notes])
+end
+local assign_formula
+assign_formula = function(st, assigned)
+  for k = 1, #st.fnotes do
+    local owner = owner_of(st.formula, st.owners[k])
+    local run = st.runs[st.offset + k]
+    if run_spans(run, st.eu_token) and #run > 1 then
+      assign_spans(st, assigned, k, run, owner)
+    else
+      assign_run(st, assigned, k, run, owner)
+    end
+  end
+  return assigned
+end
+local consolidate_final
+consolidate_final = function(st, tokens, eu, assigned)
+  local formula = st.formula
   local last_token = #tokens
   local last_first = #eu
-  while last_first > 1 and eu_token[last_first - 1] == last_token do
+  while last_first > 1 and st.eu_token[last_first - 1] == last_token do
     last_first = last_first - 1
   end
   local merged = false
-  for _index_0 = 1, #runs do
-    local run = runs[_index_0]
+  local _list_1 = st.runs
+  for _index_0 = 1, #_list_1 do
+    local run = _list_1[_index_0]
     if run[1] < last_first and run[#run] >= last_first then
       merged = true
       break
@@ -1034,9 +1028,9 @@ euouae_termination = function(gabc, mode)
     for t = 1, #formula do
       if assigned[t] then
         local kept = { }
-        local _list_1 = assigned[t]
-        for _index_0 = 1, #_list_1 do
-          local i = _list_1[_index_0]
+        local _list_2 = assigned[t]
+        for _index_0 = 1, #_list_2 do
+          local i = _list_2[_index_0]
           if i < last_first then
             kept[#kept + 1] = i
           end
@@ -1045,7 +1039,7 @@ euouae_termination = function(gabc, mode)
       end
     end
     assigned[final_owner] = final
-    for t = last_accent + 1, final_owner - 1 do
+    for t = st.last_accent + 1, final_owner - 1 do
       if formula[t].open and not assigned[t] then
         assigned[t] = {
           final[1]
@@ -1053,6 +1047,9 @@ euouae_termination = function(gabc, mode)
       end
     end
   end
+end
+local render_termination
+render_termination = function(formula, assigned, eu)
   local parts = { }
   for t = 1, #formula do
     local _continue_0 = false
@@ -1097,6 +1094,58 @@ euouae_termination = function(gabc, mode)
     return nil
   end
   return table.concat(parts, " ")
+end
+local euouae_termination
+euouae_termination = function(gabc, mode)
+  local tokens = euouae_tokens(gabc)
+  if not (tokens) then
+    return nil
+  end
+  local diff = difference_of(gabc, mode)
+  if not (diff) then
+    return nil
+  end
+  local tone = resolve(mode)
+  local term = tone and tone.terminations[diff]
+  if not (term) then
+    return nil
+  end
+  local clef = euouae_clef(gabc)
+  if not (clef) then
+    return nil
+  end
+  local eu, eu_token = { }, { }
+  for ti, tok in ipairs(tokens) do
+    for c in tok:gmatch("[a-m]") do
+      eu[#eu + 1] = letter_of(height_of(c, clef), tone.clef)
+      eu_token[#eu_token + 1] = ti
+    end
+  end
+  local formula = parse_notes(term.notes)
+  local fnotes, owners = formula_runs(formula)
+  local enotes, runs = euouae_runs(eu)
+  local offset = #enotes - #fnotes
+  if offset < 0 then
+    return nil
+  end
+  for k = 1, #fnotes do
+    if enotes[offset + k] ~= fnotes[k] then
+      return nil
+    end
+  end
+  local st = {
+    formula = formula,
+    owners = owners,
+    runs = runs,
+    eu_token = eu_token,
+    offset = offset,
+    fnotes = fnotes,
+    last_accent = last_accent_of(formula)
+  }
+  local assigned = { }
+  assign_formula(st, assigned)
+  consolidate_final(st, tokens, eu, assigned)
+  return render_termination(formula, assigned, eu)
 end
 gabc_tones.euouae_termination = euouae_termination
 local FIXED = {
@@ -1182,25 +1231,19 @@ parse_verse = function(text)
   }
 end
 gabc_tones.parse_verse = parse_verse
-local apply_cadence
-apply_cadence = function(syls, tokens, tone, first_i, last_i)
-  for i = first_i, last_i do
-    syls[i].notes = tone.tenor
+local in_cadence
+in_cadence = function(syls, i, a)
+  return a ~= nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
+end
+local note_of
+note_of = function(tok, i, a, syls, last_i)
+  if tok.open and not tok.accent and i ~= last_i and in_cadence(syls, i, a) and syls[i].role ~= "prep" then
+    return tok.notes
   end
-  if #tokens == 0 then
-    return 
-  end
-  local in_cadence
-  in_cadence = function(i, a)
-    return a ~= nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
-  end
-  local note_of
-  note_of = function(tok, i, a)
-    if tok.open and not tok.accent and i ~= last_i and in_cadence(i, a) and syls[i].role ~= "prep" then
-      return tok.notes
-    end
-    return (tok.notes:gsub("r", ""))
-  end
+  return (tok.notes:gsub("r", ""))
+end
+local accent_anchor
+accent_anchor = function(syls, tokens, first_i, last_i)
   local acc_tok = nil
   for t = #tokens, 1, -1 do
     if tokens[t].accent then
@@ -1215,28 +1258,52 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
       break
     end
   end
-  if not (acc_tok and anchor) then
-    local best_k = math.min(#tokens, last_i - first_i + 1)
-    for j = 0, best_k - 1 do
-      syls[last_i - j].notes = note_of(tokens[#tokens - j], last_i - j, nil)
-    end
-    return 
+  return acc_tok, anchor
+end
+local place_tail
+place_tail = function(syls, tokens, first_i, last_i)
+  local best_k = math.min(#tokens, last_i - first_i + 1)
+  for j = 0, best_k - 1 do
+    syls[last_i - j].notes = note_of(tokens[#tokens - j], last_i - j, nil, syls, last_i)
   end
-  syls[anchor].notes = note_of(tokens[acc_tok], anchor, anchor)
+end
+local place_after_accent
+place_after_accent = function(syls, tokens, acc_tok, anchor, last_i)
   local t, i = #tokens, last_i
   while t > acc_tok and i > anchor do
     local tok = tokens[t]
-    syls[i].notes = note_of(tok, i, anchor)
+    syls[i].notes = note_of(tok, i, anchor, syls, last_i)
     if tok.open and not tok.accent then
       while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor do
         i = i - 1
-        syls[i].notes = note_of(tok, i, anchor)
+        syls[i].notes = note_of(tok, i, anchor, syls, last_i)
       end
     end
     i = i - 1
     t = t - 1
   end
-  t, i = acc_tok - 1, anchor - 1
+end
+local place_open_segment
+place_open_segment = function(syls, tokens, tok, t, i, floor, open_used)
+  local seg_tok = t - 1
+  while seg_tok >= 1 and not tokens[seg_tok].accent do
+    seg_tok = seg_tok - 1
+  end
+  local closed = tok.notes:gsub("r", "")
+  syls[i].notes = closed
+  while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor do
+    i = i - 1
+    syls[i].notes = closed
+  end
+  if not (open_used) then
+    syls[i].notes = tok.notes
+    open_used = true
+  end
+  return i, open_used
+end
+local place_before_accent
+place_before_accent = function(syls, tokens, acc_tok, anchor, first_i, last_i)
+  local t, i = acc_tok - 1, anchor - 1
   local open_floor, open_used = nil, false
   if t >= 1 and tokens[t].open and not tokens[t].accent and syls[anchor].accent then
     local has_prev_accent = false
@@ -1265,25 +1332,12 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
     local consumed = true
     if tok.open and not tok.accent then
       if floor >= first_i then
-        local seg_tok = t - 1
-        while seg_tok >= 1 and not tokens[seg_tok].accent do
-          seg_tok = seg_tok - 1
-        end
-        local closed = tok.notes:gsub("r", "")
-        syls[i].notes = closed
-        while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor do
-          i = i - 1
-          syls[i].notes = closed
-        end
-        if not (open_used) then
-          syls[i].notes = tok.notes
-          open_used = true
-        end
+        i, open_used = place_open_segment(syls, tokens, tok, t, i, floor, open_used)
       elseif syls[i].role == "prep" or (i == anchor - 1 and syls[i].role == "accent") then
-        syls[i].notes = note_of(tok, i, anchor)
+        syls[i].notes = note_of(tok, i, anchor, syls, last_i)
         while (i - first_i) > (t - 1) and (i - 1) >= first_i and syls[i - 1].role == "prep" do
           i = i - 1
-          syls[i].notes = note_of(tok, i, anchor)
+          syls[i].notes = note_of(tok, i, anchor, syls, last_i)
         end
       else
         consumed = false
@@ -1293,7 +1347,7 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
         i = i - 1
       end
       if i >= first_i then
-        syls[i].notes = note_of(tok, i, anchor)
+        syls[i].notes = note_of(tok, i, anchor, syls, last_i)
       end
     else
       local j = i
@@ -1301,10 +1355,10 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
         j = j - 1
       end
       if j > floor and syls[j].role == "prep" then
-        syls[j].notes = note_of(tok, j, anchor)
+        syls[j].notes = note_of(tok, j, anchor, syls, last_i)
         i = j
       else
-        syls[i].notes = note_of(tok, i, anchor)
+        syls[i].notes = note_of(tok, i, anchor, syls, last_i)
       end
     end
     if consumed then
@@ -1312,6 +1366,23 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
     end
     t = t - 1
   end
+end
+local apply_cadence
+apply_cadence = function(syls, tokens, tone, first_i, last_i)
+  for i = first_i, last_i do
+    syls[i].notes = tone.tenor
+  end
+  if #tokens == 0 then
+    return 
+  end
+  local acc_tok, anchor = accent_anchor(syls, tokens, first_i, last_i)
+  if not (acc_tok and anchor) then
+    place_tail(syls, tokens, first_i, last_i)
+    return 
+  end
+  syls[anchor].notes = note_of(tokens[acc_tok], anchor, anchor, syls, last_i)
+  place_after_accent(syls, tokens, acc_tok, anchor, last_i)
+  return place_before_accent(syls, tokens, acc_tok, anchor, first_i, last_i)
 end
 local mark_roles
 mark_roles = function(syls, tone, med_at)
@@ -1348,34 +1419,21 @@ style_of = function(s)
   end
   return "", ""
 end
-local psalm_verse
-psalm_verse = function(text, tone_name, opts)
+local verse_tone
+verse_tone = function(tone_name, opts)
   local tone, err = resolve(tone_name)
   if not (tone) then
     return nil, err
-  end
-  if not (opts) then
-    opts = { }
-  end
-  local intone = opts.intone
-  if intone == nil then
-    intone = true
   end
   local requested = (tostring(tone_name)):match("^%d+([A-Za-z0-9%*%-]+)$")
   local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
   if tone.alt and not tone.terminations[diff] and TONES[tone.alt].terminations[diff] then
     tone = TONES[tone.alt]
   end
-  local parsed = parse_verse(text)
-  local syls = parsed.syls
-  if not (#syls > 0) then
-    return nil, "verset vide"
-  end
-  local med_at = parsed.med_at or #syls
-  if med_at == 0 then
-    med_at = #syls
-  end
-  mark_roles(syls, tone, med_at)
+  return tone, diff
+end
+local intone_mediant
+intone_mediant = function(tone, opts, syls, med_at, intone)
   local solemn = opts.solemn and tone.solemn and not (opts.mediant_alt and tone.mediant_alt)
   local med_source
   if solemn then
@@ -1419,7 +1477,10 @@ psalm_verse = function(text, tone_name, opts)
   if cad_start > med_at then
     cad_start = 1
   end
-  apply_cadence(syls, med_cad, tone, cad_start, med_at)
+  return apply_cadence(syls, med_cad, tone, cad_start, med_at)
+end
+local termination_notes
+termination_notes = function(tone, diff, tone_name, opts)
   local term = tone.terminations[diff]
   if not (term) then
     return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
@@ -1431,14 +1492,15 @@ psalm_verse = function(text, tone_name, opts)
       term_notes = exact
     end
   end
-  if med_at < #syls then
-    apply_cadence(syls, parse_notes(term_notes), tone, med_at + 1, #syls)
-  end
-  local split_tail
-  split_tail = function(tail)
-    local cleaned = tail or ""
-    return (cleaned:gsub("%s+", "")), (cleaned:gsub("[^%s]", ""))
-  end
+  return term_notes
+end
+local split_tail
+split_tail = function(tail)
+  local cleaned = tail or ""
+  return (cleaned:gsub("%s+", "")), (cleaned:gsub("[^%s]", ""))
+end
+local final_punctuation
+final_punctuation = function(syls)
   local last = syls[#syls]
   local tail = (last.tail or ""):gsub("%-+%s*$", "")
   local trimmed = tail:gsub("%s+$", "")
@@ -1454,6 +1516,22 @@ psalm_verse = function(text, tone_name, opts)
     trimmed = trimmed .. "."
   end
   last.tail = " "
+  return trimmed
+end
+local hiatus_connector
+hiatus_connector = function(s, nxt)
+  if not (nxt and s.word and s.word == nxt.word and (nxt.index or 0) == (s.index or 0) + 1) then
+    return ""
+  end
+  local cur_chars = latin.chars_of(s.gabc_text or s.text or "")
+  local nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
+  if #cur_chars > 0 and #nxt_chars > 0 and latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1]) then
+    return "-"
+  end
+  return ""
+end
+local verse_gabc
+verse_gabc = function(syls, tone, med_at, trimmed)
   local out = {
     "(" .. tostring(tone.clef) .. ")"
   }
@@ -1463,15 +1541,7 @@ psalm_verse = function(text, tone_name, opts)
     if i == #syls then
       punc = trimmed
     end
-    local connector = ""
-    local nxt = syls[i + 1]
-    if nxt and s.word and s.word == nxt.word and (nxt.index or 0) == (s.index or 0) + 1 then
-      local cur_chars = latin.chars_of(s.gabc_text or s.text or "")
-      local nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
-      if #cur_chars > 0 and #nxt_chars > 0 and latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1]) then
-        connector = "-"
-      end
-    end
+    local connector = hiatus_connector(s, syls[i + 1])
     out[#out + 1] = tostring(open) .. tostring(s.text or "") .. tostring(close) .. tostring(s.mark or "") .. tostring(punc) .. tostring(connector) .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(space)
     if s.mark == "†" then
       out[#out + 1] = "(,)"
@@ -1486,6 +1556,40 @@ psalm_verse = function(text, tone_name, opts)
     out[#out + 1] = "(;)"
   end
   return table.concat(out)
+end
+local psalm_verse
+psalm_verse = function(text, tone_name, opts)
+  if not (opts) then
+    opts = { }
+  end
+  local tone, diff = verse_tone(tone_name, opts)
+  if not (tone) then
+    return nil, diff
+  end
+  local intone = opts.intone
+  if intone == nil then
+    intone = true
+  end
+  local parsed = parse_verse(text)
+  local syls = parsed.syls
+  if not (#syls > 0) then
+    return nil, "verset vide"
+  end
+  local med_at = parsed.med_at or #syls
+  if med_at == 0 then
+    med_at = #syls
+  end
+  mark_roles(syls, tone, med_at)
+  intone_mediant(tone, opts, syls, med_at, intone)
+  local term_notes, err = termination_notes(tone, diff, tone_name, opts)
+  if not (term_notes) then
+    return nil, err
+  end
+  if med_at < #syls then
+    apply_cadence(syls, parse_notes(term_notes), tone, med_at + 1, #syls)
+  end
+  local trimmed = final_punctuation(syls)
+  return verse_gabc(syls, tone, med_at, trimmed)
 end
 gabc_tones.psalm_verse = psalm_verse
 local pointed_text

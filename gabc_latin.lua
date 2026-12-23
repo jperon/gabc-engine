@@ -187,6 +187,12 @@ local VOWELS = {
   "ú",
   "ý"
 }
+local DEFAULT_VOWELS = {
+  "æ",
+  "œ",
+  "Æ",
+  "Œ"
+}
 local has_acute
 has_acute = function(s)
   for _index_0 = 1, #ACUTES do
@@ -322,6 +328,110 @@ add_implicit_accents = function(syls)
   return syls
 end
 latin.add_implicit_accents = add_implicit_accents
+local plain_word
+plain_word = function(word)
+  local plain = { }
+  local _list_0 = chars_of(word)
+  for _index_0 = 1, #_list_0 do
+    local c = _list_0[_index_0]
+    if ACCENT_MAP[c] then
+      plain[#plain + 1] = ACCENT_MAP[c] or ""
+    end
+    if not (ACCENT_MAP[c]) then
+      plain[#plain + 1] = c
+    end
+  end
+  return table.concat(plain, "")
+end
+local word_bounds
+word_bounds = function(parts)
+  local at = 1
+  local bounds = { }
+  for _index_0 = 1, #parts do
+    local p = parts[_index_0]
+    local count = #(chars_of(p))
+    bounds[#bounds + 1] = {
+      at,
+      at + count - 1
+    }
+    at = at + count
+  end
+  return bounds
+end
+local add_word
+add_word = function(out, word, word_id)
+  local parts = hyphenate(plain_word(word))
+  local original = chars_of(word)
+  local bounds = word_bounds(parts)
+  local gabc_parts = consonantal_j(parts)
+  for n = 1, #parts do
+    local syl = ""
+    for k = bounds[n][1], bounds[n][2] do
+      syl = syl .. original[k]
+    end
+    out[#out + 1] = {
+      text = syl,
+      gabc_text = gabc_parts[n],
+      word = word_id,
+      word_count = #parts,
+      index = n,
+      accent = has_acute(syl),
+      implicit = false,
+      role = nil,
+      mark = nil,
+      tail = ""
+    }
+  end
+end
+local default_vowel
+default_vowel = function(s)
+  if s:match("[AEIOUY]") then
+    return true
+  end
+  for _index_0 = 1, #DEFAULT_VOWELS do
+    local v = DEFAULT_VOWELS[_index_0]
+    if s:find(v, 1, true) then
+      return true
+    end
+  end
+  return false
+end
+local apply_default_accents
+apply_default_accents = function(out)
+  local words = { }
+  for _index_0 = 1, #out do
+    local s = out[_index_0]
+    if not (words[s.word]) then
+      words[s.word] = { }
+    end
+    words[s.word][#words[s.word] + 1] = s
+  end
+  for _, ws in pairs(words) do
+    local accented = false
+    for _index_0 = 1, #ws do
+      local s = ws[_index_0]
+      if s.accent then
+        accented = true
+      end
+    end
+    if not (accented) then
+      if #ws == 2 then
+        ws[1].accent = true
+      elseif #ws > 2 then
+        local found = { }
+        for i = math.max(1, #ws - 2), #ws do
+          if default_vowel(ws[i].text) then
+            found[#found + 1] = ws[i]
+          end
+        end
+        if #found == 1 then
+          found[1].accent = true
+        end
+      end
+    end
+  end
+  return out
+end
 local syllables
 syllables = function(text)
   local t = tostring(text or "")
@@ -343,51 +453,8 @@ syllables = function(text)
           raw[#raw + 1] = chars[i]
           i = i + 1
         end
-        local word = table.concat(raw, "")
         word_id = word_id + 1
-        local plain = { }
-        local _list_0 = chars_of(word)
-        for _index_0 = 1, #_list_0 do
-          local c = _list_0[_index_0]
-          if ACCENT_MAP[c] then
-            plain[#plain + 1] = ACCENT_MAP[c] or ""
-          end
-          if not (ACCENT_MAP[c]) then
-            plain[#plain + 1] = c
-          end
-        end
-        local parts = hyphenate(table.concat(plain, ""))
-        local original = chars_of(word)
-        local at = 1
-        local bounds = { }
-        for _index_0 = 1, #parts do
-          local p = parts[_index_0]
-          local count = #(chars_of(p))
-          bounds[#bounds + 1] = {
-            at,
-            at + count - 1
-          }
-          at = at + count
-        end
-        local gabc_parts = consonantal_j(parts)
-        for n = 1, #parts do
-          local syl = ""
-          for k = bounds[n][1], bounds[n][2] do
-            syl = syl .. original[k]
-          end
-          out[#out + 1] = {
-            text = syl,
-            gabc_text = gabc_parts[n],
-            word = word_id,
-            word_count = #parts,
-            index = n,
-            accent = has_acute(syl),
-            implicit = false,
-            role = nil,
-            mark = nil,
-            tail = ""
-          }
-        end
+        add_word(out, table.concat(raw, ""), word_id)
         _continue_0 = true
         break
       end
@@ -419,57 +486,7 @@ syllables = function(text)
       break
     end
   end
-  local has_default_vowel
-  has_default_vowel = function(s)
-    if s:match("[AEIOUY]") then
-      return true
-    end
-    local _list_0 = {
-      "æ",
-      "œ",
-      "Æ",
-      "Œ"
-    }
-    for _index_0 = 1, #_list_0 do
-      local v = _list_0[_index_0]
-      if s:find(v, 1, true) then
-        return true
-      end
-    end
-    return false
-  end
-  local words = { }
-  for _index_0 = 1, #out do
-    local s = out[_index_0]
-    if not (words[s.word]) then
-      words[s.word] = { }
-    end
-    words[s.word][#words[s.word] + 1] = s
-  end
-  for _, ws in pairs(words) do
-    local accented = false
-    for _index_0 = 1, #ws do
-      local s = ws[_index_0]
-      if s.accent then
-        accented = true
-      end
-    end
-    if not (accented) then
-      if #ws == 2 then
-        ws[1].accent = true
-      elseif #ws > 2 then
-        local found = { }
-        for i = math.max(1, #ws - 2), #ws do
-          if has_default_vowel(ws[i].text) then
-            found[#found + 1] = ws[i]
-          end
-        end
-        if #found == 1 then
-          found[1].accent = true
-        end
-      end
-    end
-  end
+  apply_default_accents(out)
   return add_implicit_accents(out)
 end
 latin.syllables = syllables

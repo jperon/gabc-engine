@@ -427,6 +427,77 @@ targetlines_bounds = (render_opts) ->
   hi = math.max 0.01, math.min 4, hi
   lo, hi
 
+-- Clé de cache d'une échelle : assez de chiffres pour distinguer deux
+-- évaluations voisines de la dichotomie.
+scale_key = (scale) ->
+  string.format "%.9f", scale
+
+-- État de la recherche : cache des rendus par échelle, passes consommées,
+-- meilleur rendu et rang des cibles (du plus préféré au moins préféré).
+search_state = (render_at, targets, base_scale) ->
+  rank = {}
+  for i, target in ipairs targets
+    rank[target] = i
+  { :render_at, :base_scale, :rank, cache: {}, passes: 0, best: nil }
+
+-- Retient le rendu s'il atteint une cible, en préférant la cible la plus
+-- préférée puis l'échelle la plus proche de l'échelle de base.
+search_consider = (st, scale, svg, lines) ->
+  count = #lines
+  r = st.rank[count]
+  return nil unless r
+  best = st.best
+  if not best or r < best.rank or
+      (r == best.rank and math.abs(scale - st.base_scale) < math.abs(best.scale - st.base_scale))
+    st.best = { :scale, :svg, :lines, :count, rank: r }
+
+-- Évalue une échelle, une fois par clé et dans la limite des passes.
+search_evaluate = (st, scale, limit, keep = true) ->
+  key = scale_key scale
+  return st.cache[key] if st.cache[key]
+  return nil if st.passes >= limit
+  st.passes += 1
+  svg, lines, err = st.render_at scale
+  return nil, err unless svg
+  entry = { :scale, :svg, :lines, count: #lines }
+  st.cache[key] = entry
+  search_consider st, scale, svg, lines if keep
+  entry
+
+-- Échelle déjà connue pour la première cible : évaluée sans trace (ni
+-- meilleur rendu, ni passe consommée). Renvoie true si elle atteint la cible,
+-- auquel cas elle évite la dichotomie ; sinon cache et passes sont restaurés.
+try_start_scale = (st, target, limit, start_scale, lo, hi) ->
+  return false unless start_scale and start_scale >= lo and start_scale <= hi
+  key = scale_key start_scale
+  saved = st.passes
+  existed = st.cache[key] != nil
+  entry = search_evaluate st, start_scale, limit, false
+  if entry and entry.count == target
+    search_consider st, entry.scale, entry.svg, entry.lines
+    return true
+  st.cache[key] = nil unless existed
+  st.passes = saved
+  false
+
+-- Dichotomie entre deux échelles connues, vers le côté où le compte s'éloigne
+-- de `target` : `upper` quand la cible est au-dessus du compte de base.
+bisect = (st, left, right, target, limit, upper) ->
+  while st.passes < limit and right - left > 0.0001
+    mid = (left + right) / 2
+    entry = search_evaluate st, mid, limit
+    break unless entry
+    if upper
+      if entry.count < target
+        left = mid
+      else
+        right = mid
+    else
+      if entry.count > target
+        right = mid
+      else
+        left = mid
+
 -- Recherche dichotomique bornée de l'échelle des paroles pour atteindre un des
 -- nombres de systèmes de `targets` (du plus préféré au moins préféré).
 -- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
@@ -438,78 +509,31 @@ targetlines_bounds = (render_opts) ->
 -- l'échelle de base), l'échelle retenue, si une cible est atteinte et le nombre
 -- de passes. Déterministe : mêmes entrées, mêmes évaluations, même résultat.
 search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes, start_scale) ->
-  rank = {}
-  for i, target in ipairs targets
-    rank[target] = i
-  cache = {}
-  passes = 0
-  best = nil
-  consider = (scale, svg, lines) ->
-    count = #lines
-    r = rank[count]
-    return nil unless r
-    if not best or r < best.rank or
-        (r == best.rank and math.abs(scale - base_scale) < math.abs(best.scale - base_scale))
-      best = { :scale, :svg, :lines, :count, rank: r }
-  evaluate = (scale, limit, keep = true) ->
-    key = string.format "%.9f", scale
-    return cache[key] if cache[key]
-    return nil if passes >= limit
-    passes += 1
-    svg, lines, err = render_at scale
-    return nil, err unless svg
-    entry = { :scale, :svg, :lines, count: #lines }
-    cache[key] = entry
-    consider scale, svg, lines if keep
-    entry
-  base, err = evaluate base_scale, max_passes
+  st = search_state render_at, targets, base_scale
+  base, err = search_evaluate st, base_scale, max_passes
   return nil, err unless base
   for index, target in ipairs targets
     -- Une cible plus préférée déjà atteinte rend les suivantes inutiles ; une
     -- cible moins préférée trouvée par hasard est encore affinée à son tour.
-    break if best and best.rank < index
+    break if st.best and st.best.rank < index
     -- Réserve au moins deux passes pour chaque cible suivante.
-    remaining = max_passes - passes
+    remaining = max_passes - st.passes
     reserve = 2 * (#targets - index)
     budget = math.max 2, remaining - reserve
-    limit = math.min max_passes, passes + budget
-    if index == 1 and start_scale and start_scale >= lo and start_scale <= hi
-      key = string.format "%.9f", start_scale
-      saved = passes
-      existed = cache[key] != nil
-      entry = evaluate start_scale, limit, false
-      if entry and entry.count == target
-        consider entry.scale, entry.svg, entry.lines
-        continue
-      cache[key] = nil unless existed
-      passes = saved
+    limit = math.min max_passes, st.passes + budget
+    if index == 1 and try_start_scale(st, target, limit, start_scale, lo, hi)
+      continue
     if target < base.count
-      far = evaluate lo, limit
+      far = search_evaluate st, lo, limit
       if far and far.count <= target
-        left, right = lo, base_scale
-        while passes < limit and right - left > 0.0001
-          mid = (left + right) / 2
-          entry = evaluate mid, limit
-          break unless entry
-          if entry.count > target
-            right = mid
-          else
-            left = mid
+        bisect st, lo, base_scale, target, limit, false
     elseif target > base.count
-      far = evaluate hi, limit
+      far = search_evaluate st, hi, limit
       if far and far.count >= target
-        left, right = base_scale, hi
-        while passes < limit and right - left > 0.0001
-          mid = (left + right) / 2
-          entry = evaluate mid, limit
-          break unless entry
-          if entry.count < target
-            left = mid
-          else
-            right = mid
-  if best
-    return best.svg, best.lines, best.scale, true, passes
-  base.svg, base.lines, base.scale, false, passes
+        bisect st, base_scale, hi, target, limit, true
+  if st.best
+    return st.best.svg, st.best.lines, st.best.scale, true, st.passes
+  base.svg, base.lines, base.scale, false, st.passes
 
 -- Sonde targetlines : tolérance de l'échelle (la série est une fonction en
 -- marches du compte, 0,001 suffit à séparer deux plateaux voisins) et budget
@@ -517,58 +541,60 @@ search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes, start_
 SURVEY_TOLERANCE = 0.001
 SURVEY_MAX_PASSES = 24
 
--- Sonde la série des nombres de systèmes atteignables dans [lo, hi].
--- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
--- Le compte décroît presque monotone en l'échelle : chaque intervalle dont
--- les bornes diffèrent d'au moins un système est coupé jusqu'à la tolérance
--- ou l'épuisement de `max_passes`. Pour chaque compte observé, garde l'échelle la
--- plus proche de 1 (l'échelle 1 exacte est toujours évaluée si elle est dans
--- les bornes) et la taille du SVG à cette échelle. Renvoie la série triée par
--- compte, le nombre de passes et l'évaluation de l'échelle de base (svg et
--- lines conservés) ; en cas d'échec de rendu, nil, passes, nil, err.
-survey_series = (render_at, base_scale, lo, hi, max_passes) ->
+-- État de la sonde : cache par échelle, entrées évaluées, passes consommées,
+-- échec éventuel du rendu et clé de l'échelle de base (seule à garder son svg
+-- et ses lines).
+survey_state = (render_at, base_scale, max_passes) ->
   max_passes = math.floor (tonumber(max_passes) or SURVEY_MAX_PASSES)
   max_passes = math.max 1, math.min 64, max_passes
-  base_key = string.format "%.9f", base_scale
-  cache = {}
-  entries = {}
-  passes = 0
-  failure = nil
-  evaluate = (scale) ->
-    key = string.format "%.9f", scale
-    return cache[key] if cache[key]
-    return nil if passes >= max_passes or failure
-    passes += 1
-    svg, lines, err = render_at scale
-    unless svg
-      failure = err or "rendu impossible"
-      return nil
-    width, height = parse_size svg
-    entry = { :scale, count: #lines, :width, :height }
-    if key == base_key
-      entry.svg = svg
-      entry.lines = lines
-    cache[key] = entry
-    entries[#entries + 1] = entry
-    entry
-  base = evaluate base_scale
-  return nil, passes, nil, failure unless base
+  {
+    :render_at
+    :max_passes
+    base_key: scale_key base_scale
+    cache: {}
+    entries: {}
+    passes: 0
+    failure: nil
+  }
+
+-- Évalue une échelle, une fois par clé : compte de systèmes et taille du SVG.
+survey_evaluate = (st, scale) ->
+  key = scale_key scale
+  return st.cache[key] if st.cache[key]
+  return nil if st.passes >= st.max_passes or st.failure
+  st.passes += 1
+  svg, lines, err = st.render_at scale
+  unless svg
+    st.failure = err or "rendu impossible"
+    return nil
+  width, height = parse_size svg
+  entry = { :scale, count: #lines, :width, :height }
+  if key == st.base_key
+    entry.svg = svg
+    entry.lines = lines
+  st.cache[key] = entry
+  st.entries[#st.entries + 1] = entry
+  entry
+
+-- Coupe chaque intervalle dont les bornes diffèrent d'au moins un système,
+-- jusqu'à la tolérance ou l'épuisement de `max_passes`.
+survey_refine = (st, lo, hi) ->
   -- Ancre : l'échelle 1 exacte, référence de « la plus proche de 1 ».
-  evaluate 1 if lo <= 1 and 1 <= hi
-  left = evaluate lo
-  right = evaluate hi
+  survey_evaluate st, 1 if lo <= 1 and 1 <= hi
+  left = survey_evaluate st, lo
+  right = survey_evaluate st, hi
   queue = {}
   if left and right and lo != hi
     queue[1] = { lo, left.count, hi, right.count }
   index = 1
-  while index <= #queue and not failure and passes < max_passes
+  while index <= #queue and not st.failure and st.passes < st.max_passes
     a, ca, b, cb = queue[index][1], queue[index][2], queue[index][3], queue[index][4]
     index += 1
     -- Même pour deux comptes voisins : la frontière est raffinée jusqu'à la
     -- tolérance, pour que l'échelle gardée soit bien la plus proche de 1.
     if math.abs(ca - cb) >= 1 and b - a > SURVEY_TOLERANCE
       mid = (a + b) / 2
-      entry = evaluate mid
+      entry = survey_evaluate st, mid
       break unless entry
       if entry.count == ca
         -- Rien de neuf à gauche ; des comptes intermédiaires peuvent rester
@@ -579,9 +605,12 @@ survey_series = (render_at, base_scale, lo, hi, max_passes) ->
       else
         queue[#queue + 1] = { a, ca, mid, entry.count }
         queue[#queue + 1] = { mid, entry.count, b, cb }
-  return nil, passes, nil, failure if failure
+
+-- Série triée par compte : pour chaque compte observé, l'échelle la plus
+-- proche de 1 (à égalité la plus petite) et la taille du SVG à cette échelle.
+survey_series_of = (st) ->
   best = {}
-  for entry in *entries
+  for entry in *st.entries
     current = best[entry.count]
     if not current or
         math.abs(entry.scale - 1) < math.abs(current.scale - 1) or
@@ -601,7 +630,20 @@ survey_series = (render_at, base_scale, lo, hi, max_passes) ->
       width: entry.width
       height: entry.height
     }
-  series, passes, base
+  series
+
+-- Sonde la série des nombres de systèmes atteignables dans [lo, hi].
+-- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
+-- Le compte décroît presque monotone en l'échelle. Renvoie la série triée par
+-- compte, le nombre de passes et l'évaluation de l'échelle de base (svg et
+-- lines conservés) ; en cas d'échec de rendu, nil, passes, nil, err.
+survey_series = (render_at, base_scale, lo, hi, max_passes) ->
+  st = survey_state render_at, base_scale, max_passes
+  base = survey_evaluate st, base_scale
+  return nil, st.passes, nil, st.failure unless base
+  survey_refine st, lo, hi
+  return nil, st.passes, nil, st.failure if st.failure
+  survey_series_of(st), st.passes, base
 
 M = {
   :parse_size
@@ -717,10 +759,10 @@ base_opts = (font, staff_interval, text_size) ->
   }
   opts
 
--- Réglages de l'hôte, lettrine et annotation, posés sur la table d'options.
-configure_opts = (opts, source, render_opts, deps, nabc_added) ->
-  -- L'option de rendu prime sur le réglage mémorisé par le visualiseur. Le
-  -- noir est transmis aussi : les lignes gardent leur défaut, mais
+-- Couleurs et dimensions : l'option de rendu prime sur le réglage mémorisé
+-- par le visualiseur.
+configure_colors = (opts, render_opts) ->
+  -- Le noir est transmis aussi : les lignes gardent leur défaut, mais
   -- l'annotation s'aligne sur la couleur demandée.
   staff_color = render_opts.staff_line_color or M.staff_line_color
   opts.staff_line_color = staff_color if staff_color
@@ -729,6 +771,9 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
   opts.annotation_color = render_opts.annotation_color if render_opts.annotation_color
   -- Dimensions nommées (noms Gregorio) transmises telles quelles à exsurge.
   opts.dimensions = render_opts.dimensions if render_opts.dimensions
+
+-- Coupures de syllabe, justification et préférences de ligne (exsurge).
+configure_breaks = (opts, render_opts) ->
   -- Coupures de syllabe (exsurge) : par défaut unisson insécable et
   -- 10/4/4 notes ; ces réglages optionnels rétablissent l'ancien comportement
   -- ou changent les seuils.
@@ -759,6 +804,10 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
   -- Césure intra-syllabe (exsurge) : option opt-in, défaut false ; le neume
   -- reste avec la dernière partie du mot, le préfixe finit la ligne précédente.
   opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables if render_opts.hyphenate_within_syllables != nil
+
+-- Rubriques, paroles et annotation : coloration implicite, condensation
+-- horizontale des glyphes et interlettrage (voir docs/agents/lyric-width.md).
+configure_lyrics = (opts, render_opts) ->
   -- Rubriques implicites (exsurge) : colorées comme <c> à la gravure, défaut
   -- true ; false les laisse noires (voir docs/agents/rubrics.md).
   opts.rubric_italics = render_opts.rubric_italics if render_opts.rubric_italics != nil
@@ -766,54 +815,64 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
   -- Paroles seulement : condensation/dilatation horizontale des glyphes
   -- (0,9–1,1 par défaut, bornes élargissables) et interlettrage en fraction
   -- du corps (±0,02) ; notes et rubriques au-dessus de la portée inchangées.
-  -- Voir docs/agents/lyric-width.md.
   opts.lyricWidthScale = render_opts.lyricWidthScale if render_opts.lyricWidthScale != nil
   opts.lyricWidthScaleBounds = render_opts.lyricWidthScaleBounds if render_opts.lyricWidthScaleBounds != nil
   opts.lyricLetterSpacing = render_opts.lyricLetterSpacing if render_opts.lyricLetterSpacing != nil
   -- Annotation au-dessus de la lettrine : facteur de taille (défaut 1).
   opts.annotationScale = render_opts.annotationScale if render_opts.annotationScale != nil
-  -- Veuve finale : seuils de reliquat et compression maximale (exsurge).
+
+-- Veuve finale : seuils de reliquat et compression maximale (exsurge).
+configure_widow = (opts, render_opts) ->
   opts.avoidFinalWidow = render_opts.avoid_final_widow if render_opts.avoid_final_widow != nil
   opts.widowNeumes = render_opts.widow_neumes if render_opts.widow_neumes != nil
   opts.widowWidth = render_opts.widow_width if render_opts.widow_width != nil
   opts.widowMaxCompression = render_opts.widow_max_compression if render_opts.widow_max_compression != nil
-  -- Lettrine : initial-style 0 la supprime, N fixe sa hauteur en lignes.
-  -- L'option de rendu dropCapLines prime sur l'en-tête (0 la supprime aussi).
+
+-- Lettrine image : option de rendu, sinon en-tête initial-image. L'image
+-- est décodée par l'hôte (gabc_env.load_image) ; sans décodeur ou en cas
+-- d'échec, on garde la lettrine texte avec un avertissement.
+configure_dropcap_image = (opts, source, render_opts, deps, style) ->
+  image_source = render_opts.dropCapImage
+  unless image_source
+    images = header_values source, "initial-image"
+    image_source = images[1]
+  return unless image_source and style != 0
+  image = nil
+  if deps.load_image
+    ok, decoded = pcall deps.load_image, image_source
+    if ok and type(decoded) == "table" and decoded.width and decoded.height and
+        decoded.rows and decoded.href
+      image = decoded
+    else
+      deps.log.warn "gabc: lettrine image ignorée : " ..
+        tostring(if ok then "décodage vide ou incomplet" else decoded)
+  else
+    deps.log.warn "gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image"
+  if image
+    opts.dropCapImage = image
+    opts.dropCapImageHeight = render_opts.dropCapImageHeight
+    opts.dropCapImageMargin = render_opts.dropCapMargin
+    -- Échelle et décalages du dessin (le paquet les résout depuis
+    -- initialscale / initialxoffset / initialyoffset).
+    opts.dropCapImageScale = render_opts.dropCapImageScale
+    opts.dropCapImageX = render_opts.dropCapImageX
+    opts.dropCapImageY = render_opts.dropCapImageY
+
+-- Lettrine : initial-style 0 la supprime, N fixe sa hauteur en lignes.
+-- L'option de rendu dropCapLines prime sur l'en-tête (0 la supprime aussi).
+-- Renvoie la hauteur retenue, relue par l'annotation.
+configure_dropcap = (opts, source, render_opts, deps) ->
   style = initial_style source
   style = render_opts.dropCapLines if render_opts.dropCapLines != nil
   style = math.floor style
   style = 0 if style < 0
   opts.useDropCap = style != 0
   opts.dropCapLines = style
-  -- Lettrine image : option de rendu, sinon en-tête initial-image. L'image
-  -- est décodée par l'hôte (gabc_env.load_image) ; sans décodeur ou en cas
-  -- d'échec, on garde la lettrine texte avec un avertissement.
-  image_source = render_opts.dropCapImage
-  unless image_source
-    images = header_values source, "initial-image"
-    image_source = images[1]
-  if image_source and style != 0
-    image = nil
-    if deps.load_image
-      ok, decoded = pcall deps.load_image, image_source
-      if ok and type(decoded) == "table" and decoded.width and decoded.height and
-          decoded.rows and decoded.href
-        image = decoded
-      else
-        deps.log.warn "gabc: lettrine image ignorée : " ..
-          tostring(if ok then "décodage vide ou incomplet" else decoded)
-    else
-      deps.log.warn "gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image"
-    if image
-      opts.dropCapImage = image
-      opts.dropCapImageHeight = render_opts.dropCapImageHeight
-      opts.dropCapImageMargin = render_opts.dropCapMargin
-      -- Échelle et décalages du dessin (le paquet les résout depuis
-      -- initialscale / initialxoffset / initialyoffset).
-      opts.dropCapImageScale = render_opts.dropCapImageScale
-      opts.dropCapImageX = render_opts.dropCapImageX
-      opts.dropCapImageY = render_opts.dropCapImageY
-  -- Annotation au-dessus de la lettrine (mode ou en-tête annotation).
+  configure_dropcap_image opts, source, render_opts, deps, style
+  style
+
+-- Annotation au-dessus de la lettrine (mode ou en-tête annotation).
+configure_annotation = (opts, source, render_opts, style) ->
   annotation = annotation_for source, style, render_opts.mode
   if annotation
     if annotation.annotations
@@ -822,13 +881,24 @@ configure_opts = (opts, source, render_opts, deps, nabc_added) ->
       opts.mode = annotation.mode
       opts.mode_modifier = annotation.modifier
       opts.mode_differentia = annotation.differentia
-  opts.mode_number_system = "arabic"
 
-  -- Le GABC ne nomme pas sa police NABC : on prend celle qui dessine le
-  -- mieux ses neumes (St-Gall à égalité) quand l'en-tête l'annonce ou quand
-  -- on vient de l'ajouter au vu des notes.
+-- NABC : le GABC ne nomme pas sa police, on prend celle qui dessine le
+-- mieux ses neumes (St-Gall à égalité) quand l'en-tête l'annonce ou quand
+-- on vient de l'ajouter au vu des notes.
+configure_nabc_font = (opts, source, nabc_added) ->
   if nabc_added or (source\match "nabc%-lines%s*:%s*[1-9]")
     opts.nabcFont = nabc_font_for source
+
+-- Réglages de l'hôte, lettrine et annotation, posés sur la table d'options.
+configure_opts = (opts, source, render_opts, deps, nabc_added) ->
+  configure_colors opts, render_opts
+  configure_breaks opts, render_opts
+  configure_lyrics opts, render_opts
+  configure_widow opts, render_opts
+  style = configure_dropcap opts, source, render_opts, deps
+  configure_annotation opts, source, render_opts, style
+  opts.mode_number_system = "arabic"
+  configure_nabc_font opts, source, nabc_added
   opts
 
 -- Rendu du score : nominal, ou sonde/recherche du nombre de systèmes.

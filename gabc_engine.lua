@@ -600,123 +600,144 @@ targetlines_bounds = function(render_opts)
   hi = math.max(0.01, math.min(4, hi))
   return lo, hi
 end
-local search_targetlines
-search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes, start_scale)
+local scale_key
+scale_key = function(scale)
+  return string.format("%.9f", scale)
+end
+local search_state
+search_state = function(render_at, targets, base_scale)
   local rank = { }
   for i, target in ipairs(targets) do
     rank[target] = i
   end
-  local cache = { }
-  local passes = 0
-  local best = nil
-  local consider
-  consider = function(scale, svg, lines)
-    local count = #lines
-    local r = rank[count]
-    if not (r) then
-      return nil
-    end
-    if not best or r < best.rank or (r == best.rank and math.abs(scale - base_scale) < math.abs(best.scale - base_scale)) then
-      best = {
-        scale = scale,
-        svg = svg,
-        lines = lines,
-        count = count,
-        rank = r
-      }
-    end
+  return {
+    render_at = render_at,
+    base_scale = base_scale,
+    rank = rank,
+    cache = { },
+    passes = 0,
+    best = nil
+  }
+end
+local search_consider
+search_consider = function(st, scale, svg, lines)
+  local count = #lines
+  local r = st.rank[count]
+  if not (r) then
+    return nil
   end
-  local evaluate
-  evaluate = function(scale, limit, keep)
-    if keep == nil then
-      keep = true
-    end
-    local key = string.format("%.9f", scale)
-    if cache[key] then
-      return cache[key]
-    end
-    if passes >= limit then
-      return nil
-    end
-    passes = passes + 1
-    local svg, lines, err = render_at(scale)
-    if not (svg) then
-      return nil, err
-    end
-    local entry = {
+  local best = st.best
+  if not best or r < best.rank or (r == best.rank and math.abs(scale - st.base_scale) < math.abs(best.scale - st.base_scale)) then
+    st.best = {
       scale = scale,
       svg = svg,
       lines = lines,
-      count = #lines
+      count = count,
+      rank = r
     }
-    cache[key] = entry
-    if keep then
-      consider(scale, svg, lines)
-    end
-    return entry
   end
-  local base, err = evaluate(base_scale, max_passes)
+end
+local search_evaluate
+search_evaluate = function(st, scale, limit, keep)
+  if keep == nil then
+    keep = true
+  end
+  local key = scale_key(scale)
+  if st.cache[key] then
+    return st.cache[key]
+  end
+  if st.passes >= limit then
+    return nil
+  end
+  st.passes = st.passes + 1
+  local svg, lines, err = st.render_at(scale)
+  if not (svg) then
+    return nil, err
+  end
+  local entry = {
+    scale = scale,
+    svg = svg,
+    lines = lines,
+    count = #lines
+  }
+  st.cache[key] = entry
+  if keep then
+    search_consider(st, scale, svg, lines)
+  end
+  return entry
+end
+local try_start_scale
+try_start_scale = function(st, target, limit, start_scale, lo, hi)
+  if not (start_scale and start_scale >= lo and start_scale <= hi) then
+    return false
+  end
+  local key = scale_key(start_scale)
+  local saved = st.passes
+  local existed = st.cache[key] ~= nil
+  local entry = search_evaluate(st, start_scale, limit, false)
+  if entry and entry.count == target then
+    search_consider(st, entry.scale, entry.svg, entry.lines)
+    return true
+  end
+  if not (existed) then
+    st.cache[key] = nil
+  end
+  st.passes = saved
+  return false
+end
+local bisect
+bisect = function(st, left, right, target, limit, upper)
+  while st.passes < limit and right - left > 0.0001 do
+    local mid = (left + right) / 2
+    local entry = search_evaluate(st, mid, limit)
+    if not (entry) then
+      break
+    end
+    if upper then
+      if entry.count < target then
+        left = mid
+      else
+        right = mid
+      end
+    else
+      if entry.count > target then
+        right = mid
+      else
+        left = mid
+      end
+    end
+  end
+end
+local search_targetlines
+search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes, start_scale)
+  local st = search_state(render_at, targets, base_scale)
+  local base, err = search_evaluate(st, base_scale, max_passes)
   if not (base) then
     return nil, err
   end
   for index, target in ipairs(targets) do
     local _continue_0 = false
     repeat
-      if best and best.rank < index then
+      if st.best and st.best.rank < index then
         break
       end
-      local remaining = max_passes - passes
+      local remaining = max_passes - st.passes
       local reserve = 2 * (#targets - index)
       local budget = math.max(2, remaining - reserve)
-      local limit = math.min(max_passes, passes + budget)
-      if index == 1 and start_scale and start_scale >= lo and start_scale <= hi then
-        local key = string.format("%.9f", start_scale)
-        local saved = passes
-        local existed = cache[key] ~= nil
-        local entry = evaluate(start_scale, limit, false)
-        if entry and entry.count == target then
-          consider(entry.scale, entry.svg, entry.lines)
-          _continue_0 = true
-          break
-        end
-        if not (existed) then
-          cache[key] = nil
-        end
-        passes = saved
+      local limit = math.min(max_passes, st.passes + budget)
+      if index == 1 and try_start_scale(st, target, limit, start_scale, lo, hi) then
+        _continue_0 = true
+        break
       end
       if target < base.count then
-        local far = evaluate(lo, limit)
+        local far = search_evaluate(st, lo, limit)
         if far and far.count <= target then
-          local left, right = lo, base_scale
-          while passes < limit and right - left > 0.0001 do
-            local mid = (left + right) / 2
-            local entry = evaluate(mid, limit)
-            if not (entry) then
-              break
-            end
-            if entry.count > target then
-              right = mid
-            else
-              left = mid
-            end
-          end
+          bisect(st, lo, base_scale, target, limit, false)
         end
       elseif target > base.count then
-        local far = evaluate(hi, limit)
+        local far = search_evaluate(st, hi, limit)
         if far and far.count >= target then
-          local left, right = base_scale, hi
-          while passes < limit and right - left > 0.0001 do
-            local mid = (left + right) / 2
-            local entry = evaluate(mid, limit)
-            if not (entry) then
-              break
-            end
-            if entry.count < target then
-              left = mid
-            else
-              right = mid
-            end
-          end
+          bisect(st, base_scale, hi, target, limit, true)
         end
       end
       _continue_0 = true
@@ -725,61 +746,64 @@ search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes
       break
     end
   end
-  if best then
-    return best.svg, best.lines, best.scale, true, passes
+  if st.best then
+    return st.best.svg, st.best.lines, st.best.scale, true, st.passes
   end
-  return base.svg, base.lines, base.scale, false, passes
+  return base.svg, base.lines, base.scale, false, st.passes
 end
 local SURVEY_TOLERANCE = 0.001
 local SURVEY_MAX_PASSES = 24
-local survey_series
-survey_series = function(render_at, base_scale, lo, hi, max_passes)
+local survey_state
+survey_state = function(render_at, base_scale, max_passes)
   max_passes = math.floor((tonumber(max_passes) or SURVEY_MAX_PASSES))
   max_passes = math.max(1, math.min(64, max_passes))
-  local base_key = string.format("%.9f", base_scale)
-  local cache = { }
-  local entries = { }
-  local passes = 0
-  local failure = nil
-  local evaluate
-  evaluate = function(scale)
-    local key = string.format("%.9f", scale)
-    if cache[key] then
-      return cache[key]
-    end
-    if passes >= max_passes or failure then
-      return nil
-    end
-    passes = passes + 1
-    local svg, lines, err = render_at(scale)
-    if not (svg) then
-      failure = err or "rendu impossible"
-      return nil
-    end
-    local width, height = parse_size(svg)
-    local entry = {
-      scale = scale,
-      count = #lines,
-      width = width,
-      height = height
-    }
-    if key == base_key then
-      entry.svg = svg
-      entry.lines = lines
-    end
-    cache[key] = entry
-    entries[#entries + 1] = entry
-    return entry
+  return {
+    render_at = render_at,
+    max_passes = max_passes,
+    base_key = scale_key(base_scale),
+    cache = { },
+    entries = { },
+    passes = 0,
+    failure = nil
+  }
+end
+local survey_evaluate
+survey_evaluate = function(st, scale)
+  local key = scale_key(scale)
+  if st.cache[key] then
+    return st.cache[key]
   end
-  local base = evaluate(base_scale)
-  if not (base) then
-    return nil, passes, nil, failure
+  if st.passes >= st.max_passes or st.failure then
+    return nil
   end
+  st.passes = st.passes + 1
+  local svg, lines, err = st.render_at(scale)
+  if not (svg) then
+    st.failure = err or "rendu impossible"
+    return nil
+  end
+  local width, height = parse_size(svg)
+  local entry = {
+    scale = scale,
+    count = #lines,
+    width = width,
+    height = height
+  }
+  if key == st.base_key then
+    entry.svg = svg
+    entry.lines = lines
+  end
+  st.cache[key] = entry
+  st.entries[#st.entries + 1] = entry
+  return entry
+end
+local survey_refine
+survey_refine = function(st, lo, hi)
   if lo <= 1 and 1 <= hi then
-    evaluate(1)
+    survey_evaluate(st, 1)
   end
-  local left = evaluate(lo)
-  local right = evaluate(hi)
+  local left = survey_evaluate(st, lo)
+  local right = survey_evaluate(st, hi)
   local queue = { }
   if left and right and lo ~= hi then
     queue[1] = {
@@ -790,12 +814,12 @@ survey_series = function(render_at, base_scale, lo, hi, max_passes)
     }
   end
   local index = 1
-  while index <= #queue and not failure and passes < max_passes do
+  while index <= #queue and not st.failure and st.passes < st.max_passes do
     local a, ca, b, cb = queue[index][1], queue[index][2], queue[index][3], queue[index][4]
     index = index + 1
     if math.abs(ca - cb) >= 1 and b - a > SURVEY_TOLERANCE then
       local mid = (a + b) / 2
-      local entry = evaluate(mid)
+      local entry = survey_evaluate(st, mid)
       if not (entry) then
         break
       end
@@ -829,12 +853,13 @@ survey_series = function(render_at, base_scale, lo, hi, max_passes)
       end
     end
   end
-  if failure then
-    return nil, passes, nil, failure
-  end
+end
+local survey_series_of
+survey_series_of = function(st)
   local best = { }
-  for _index_0 = 1, #entries do
-    local entry = entries[_index_0]
+  local _list_0 = st.entries
+  for _index_0 = 1, #_list_0 do
+    local entry = _list_0[_index_0]
     local current = best[entry.count]
     if not current or math.abs(entry.scale - 1) < math.abs(current.scale - 1) or (math.abs(entry.scale - 1) == math.abs(current.scale - 1) and entry.scale < current.scale) then
       best[entry.count] = entry
@@ -856,7 +881,20 @@ survey_series = function(render_at, base_scale, lo, hi, max_passes)
       height = entry.height
     }
   end
-  return series, passes, base
+  return series
+end
+local survey_series
+survey_series = function(render_at, base_scale, lo, hi, max_passes)
+  local st = survey_state(render_at, base_scale, max_passes)
+  local base = survey_evaluate(st, base_scale)
+  if not (base) then
+    return nil, st.passes, nil, st.failure
+  end
+  survey_refine(st, lo, hi)
+  if st.failure then
+    return nil, st.passes, nil, st.failure
+  end
+  return survey_series_of(st), st.passes, base
 end
 local M = {
   parse_size = parse_size,
@@ -948,8 +986,8 @@ base_opts = function(font, staff_interval, text_size)
   }
   return opts
 end
-local configure_opts
-configure_opts = function(opts, source, render_opts, deps, nabc_added)
+local configure_colors
+configure_colors = function(opts, render_opts)
   local staff_color = render_opts.staff_line_color or M.staff_line_color
   if staff_color then
     opts.staff_line_color = staff_color
@@ -960,6 +998,9 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   if render_opts.dimensions then
     opts.dimensions = render_opts.dimensions
   end
+end
+local configure_breaks
+configure_breaks = function(opts, render_opts)
   if render_opts.unison_break_behavior then
     opts.unisonBreakBehavior = render_opts.unison_break_behavior
   end
@@ -996,6 +1037,9 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   if render_opts.hyphenate_within_syllables ~= nil then
     opts.hyphenate_within_syllables = render_opts.hyphenate_within_syllables
   end
+end
+local configure_lyrics
+configure_lyrics = function(opts, render_opts)
   if render_opts.rubric_italics ~= nil then
     opts.rubric_italics = render_opts.rubric_italics
   end
@@ -1014,6 +1058,9 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   if render_opts.annotationScale ~= nil then
     opts.annotationScale = render_opts.annotationScale
   end
+end
+local configure_widow
+configure_widow = function(opts, render_opts)
   if render_opts.avoid_final_widow ~= nil then
     opts.avoidFinalWidow = render_opts.avoid_final_widow
   end
@@ -1026,6 +1073,45 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   if render_opts.widow_max_compression ~= nil then
     opts.widowMaxCompression = render_opts.widow_max_compression
   end
+end
+local configure_dropcap_image
+configure_dropcap_image = function(opts, source, render_opts, deps, style)
+  local image_source = render_opts.dropCapImage
+  if not (image_source) then
+    local images = header_values(source, "initial-image")
+    image_source = images[1]
+  end
+  if not (image_source and style ~= 0) then
+    return 
+  end
+  local image = nil
+  if deps.load_image then
+    local ok, decoded = pcall(deps.load_image, image_source)
+    if ok and type(decoded) == "table" and decoded.width and decoded.height and decoded.rows and decoded.href then
+      image = decoded
+    else
+      deps.log.warn("gabc: lettrine image ignorée : " .. tostring((function()
+        if ok then
+          return "décodage vide ou incomplet"
+        else
+          return decoded
+        end
+      end)()))
+    end
+  else
+    deps.log.warn("gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image")
+  end
+  if image then
+    opts.dropCapImage = image
+    opts.dropCapImageHeight = render_opts.dropCapImageHeight
+    opts.dropCapImageMargin = render_opts.dropCapMargin
+    opts.dropCapImageScale = render_opts.dropCapImageScale
+    opts.dropCapImageX = render_opts.dropCapImageX
+    opts.dropCapImageY = render_opts.dropCapImageY
+  end
+end
+local configure_dropcap
+configure_dropcap = function(opts, source, render_opts, deps)
   local style = initial_style(source)
   if render_opts.dropCapLines ~= nil then
     style = render_opts.dropCapLines
@@ -1036,38 +1122,11 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
   end
   opts.useDropCap = style ~= 0
   opts.dropCapLines = style
-  local image_source = render_opts.dropCapImage
-  if not (image_source) then
-    local images = header_values(source, "initial-image")
-    image_source = images[1]
-  end
-  if image_source and style ~= 0 then
-    local image = nil
-    if deps.load_image then
-      local ok, decoded = pcall(deps.load_image, image_source)
-      if ok and type(decoded) == "table" and decoded.width and decoded.height and decoded.rows and decoded.href then
-        image = decoded
-      else
-        deps.log.warn("gabc: lettrine image ignorée : " .. tostring((function()
-          if ok then
-            return "décodage vide ou incomplet"
-          else
-            return decoded
-          end
-        end)()))
-      end
-    else
-      deps.log.warn("gabc: lettrine image ignorée : l'adaptateur ne fournit pas load_image")
-    end
-    if image then
-      opts.dropCapImage = image
-      opts.dropCapImageHeight = render_opts.dropCapImageHeight
-      opts.dropCapImageMargin = render_opts.dropCapMargin
-      opts.dropCapImageScale = render_opts.dropCapImageScale
-      opts.dropCapImageX = render_opts.dropCapImageX
-      opts.dropCapImageY = render_opts.dropCapImageY
-    end
-  end
+  configure_dropcap_image(opts, source, render_opts, deps, style)
+  return style
+end
+local configure_annotation
+configure_annotation = function(opts, source, render_opts, style)
   local annotation = annotation_for(source, style, render_opts.mode)
   if annotation then
     if annotation.annotations then
@@ -1078,10 +1137,23 @@ configure_opts = function(opts, source, render_opts, deps, nabc_added)
       opts.mode_differentia = annotation.differentia
     end
   end
-  opts.mode_number_system = "arabic"
+end
+local configure_nabc_font
+configure_nabc_font = function(opts, source, nabc_added)
   if nabc_added or (source:match("nabc%-lines%s*:%s*[1-9]")) then
     opts.nabcFont = nabc_font_for(source)
   end
+end
+local configure_opts
+configure_opts = function(opts, source, render_opts, deps, nabc_added)
+  configure_colors(opts, render_opts)
+  configure_breaks(opts, render_opts)
+  configure_lyrics(opts, render_opts)
+  configure_widow(opts, render_opts)
+  local style = configure_dropcap(opts, source, render_opts, deps)
+  configure_annotation(opts, source, render_opts, style)
+  opts.mode_number_system = "arabic"
+  configure_nabc_font(opts, source, nabc_added)
   return opts
 end
 local render_score
