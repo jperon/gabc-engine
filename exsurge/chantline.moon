@@ -1574,54 +1574,117 @@ ChantLine.adjustConnectors = (self, ctxt) ->
         p\setNeedsConnector false if p.needsConnector
         c.bounds.x -= gap if math.abs(gap) > 0.0001
 
+-- Étapes nommées de ChantLine.centerDividers : bornes de recul, notation
+-- précédente, compression des espaces avant une barre.
+
+-- Index (1-based) de la notation précédente qui porte des paroles, ou nil.
+previousNotationWithLyricsIndex = (self, start) ->
+  k = start
+  while k >= self.notationsStartIndex
+    return k + 1 if self.score.notations[k + 1]\hasLyrics!
+    k -= 1
+  nil
+
+-- Borne de recul entre deux notations voisines, commune aux deux cascades :
+-- espace de l'élément, espace minimal d'une barre, puis écart garanti entre
+-- la première parole déplacée et la précédente.
+dividerRecoilLimit = (self, ctxt, k, lastMoved) ->
+  notations = self.score.notations
+  notation = notations[k + 1]
+  limit = math.max 0, notation.bounds.x - notations[k].bounds\right!
+  minimum = minimumSpaceBetween ctxt, notations[k], notation
+  if minimum
+    limit = math.min limit,
+      math.max(0, notation.bounds.x - notations[k].bounds\right! - minimum)
+  if notation.isDivider
+    limit = math.min limit,
+      math.max(0, notation.bounds.x - notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
+  moved = nil
+  for m = k + 1, lastMoved
+    if notations[m]\hasLyrics!
+      moved = notations[m]
+      break
+  if moved
+    prevIndex = previousNotationWithLyricsIndex self, k - 1
+    if prevIndex
+      prevLyric = notations[prevIndex].lyrics[1]
+      wordBoundary = not continuesWord prevLyric, moved.lyrics[1]
+      required = if wordBoundary or not prevLyric\allowsConnector!
+        ctxt.minLyricWordSpacing
+      else
+        ctxt.hyphenWidth
+      limit = math.min limit,
+        math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
+  limit
+
+-- Dernière notation non TextOnly avant index : une barre terminale se cale
+-- à sa droite plutôt qu'à celle du texte qui la précède.
+previousTextOnlyRight = (self, index) ->
+  k = index - 1
+  while k >= self.notationsStartIndex
+    notation = self.score.notations[k + 1]
+    return notation.bounds\right! unless isClass notation, TextOnly
+    k -= 1
+  0
+
+-- Comprime les espaces qui précèdent la barre : chaque recul décale aussi les
+-- notations qui le suivent, donc les paroles gardent leurs écarts. Rend le
+-- dépassement restant.
+compressSpacesBeforeDivider = (self, ctxt, barIndex, over) ->
+  k = barIndex - 1
+  while over > 0.0001 and k >= self.notationsStartIndex
+    if k > self.notationsStartIndex
+      limit = dividerRecoilLimit self, ctxt, k, barIndex + 1
+      take = math.min over, limit
+      if take > 0.0001
+        for m = k + 1, barIndex + 1
+          self.score.notations[m].bounds.x -= take
+        over -= take
+    k -= 1
+  over
+
+-- Reprend l'espace manquant aux écarts antérieurs, de droite à gauche, sans
+-- faire reculer la première notation sous la clé de départ. Rend le besoin
+-- restant.
+recoverAsteriskSpace = (self, ctxt, prevIndex, need) ->
+  k = prevIndex - 1
+  while need > 0.0001 and k >= self.notationsStartIndex
+    notation = self.score.notations[k + 1]
+    limit = 0
+    if k == self.notationsStartIndex
+      -- Au début de la ligne, la première notation ne recule pas sous la clé :
+      -- elle garde la position que la mise en page lui donne après
+      -- startingClef, soit la fin de la clé plus son espace de fin
+      -- spaceafterlineclef, appliqué comme tout espace de fin par
+      -- positionNotationElement.
+      afterClef = self.startingClef.bounds\right! + self.startingClef.calculatedTrailingSpace
+      limit = math.max 0, notation.bounds.x - afterClef
+      for m = k + 1, prevIndex
+        moved = self.score.notations[m]
+        if moved\hasLyrics!
+          -- Les paroles restent dans la zone de texte de la ligne.
+          limit = math.min limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft)
+    else
+      limit = dividerRecoilLimit self, ctxt, k, prevIndex
+    take = math.min need, limit
+    if take > 0.0001
+      for m = k + 1, prevIndex
+        self.score.notations[m].bounds.x -= take
+      need -= take
+    k -= 1
+  need
+
+-- Décale les paroles de la barre avec elle.
+shiftDividerLyrics = (curr, offset) ->
+  j = #curr.lyrics
+  while j >= 1
+    curr.lyrics[j].bounds.x += offset
+    curr.lyrics[j].needsLayout = true
+    j -= 1
+
 -- ChantLine.ts:1728
 ChantLine.centerDividers = (self, ctxt) ->
   lastIndex = if self.extraTextOnlyIndex == nil then self.notationsStartIndex + self.numNotationsOnLine else self.extraTextOnlyIndex
-  -- Borne de recul entre deux notations voisines, commune aux deux cascades :
-  -- espace de l'élément, espace minimal d'une barre, puis écart garanti entre
-  -- la première parole déplacée et la précédente.
-  limitBetween = (k, lastMoved) ->
-    notations = self.score.notations
-    notation = notations[k + 1]
-    limit = math.max 0, notation.bounds.x - notations[k].bounds\right!
-    minimum = minimumSpaceBetween ctxt, notations[k], notation
-    if minimum
-      limit = math.min limit,
-        math.max(0, notation.bounds.x - notations[k].bounds\right! - minimum)
-    if notation.isDivider
-      limit = math.min limit,
-        math.max(0, notation.bounds.x - notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
-    moved = nil
-    for m = k + 1, lastMoved
-      if notations[m]\hasLyrics!
-        moved = notations[m]
-        break
-    if moved
-      prevLyric = nil
-      j = k - 1
-      while j >= self.notationsStartIndex
-        if notations[j + 1]\hasLyrics!
-          prevLyric = notations[j + 1].lyrics[1]
-          break
-        j -= 1
-      if prevLyric
-        wordBoundary = not continuesWord prevLyric, moved.lyrics[1]
-        required = if wordBoundary or not prevLyric\allowsConnector!
-          ctxt.minLyricWordSpacing
-        else
-          ctxt.hyphenWidth
-        limit = math.min limit,
-          math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
-    limit
-  -- Dernière notation non TextOnly avant index : une barre terminale se cale
-  -- à sa droite plutôt qu'à celle du texte qui la précède.
-  previousTextOnlyRight = (index) ->
-    k = index - 1
-    while k >= self.notationsStartIndex
-      notation = self.score.notations[k + 1]
-      return notation.bounds\right! unless isClass notation, TextOnly
-      k -= 1
-    0
   for i = self.notationsStartIndex, lastIndex - 1
     curr = self.score.notations[i + 1]
     if curr and curr.isDivider
@@ -1646,7 +1709,7 @@ ChantLine.centerDividers = (self, ctxt) ->
         -- le custos : à droite si la ligne est justifiée, sinon après la
         -- dernière notation ; le custos reste au bord droit.
         leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
-        leftPoint = previousTextOnlyRight i if isClass prev, TextOnly
+        leftPoint = previousTextOnlyRight self, i if isClass prev, TextOnly
         minSpace = minimumDividerSpace ctxt, curr
         rightLimit = self.staffRight - barWidth
         if self.custos
@@ -1662,7 +1725,7 @@ ChantLine.centerDividers = (self, ctxt) ->
       if prev and nxt
         leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
         rightPoint = if isClass(nxt, TextOnly) and nxt\hasLyrics! then nxt.lyrics[1]\getLeft! else nxt.bounds.x
-        leftPoint = previousTextOnlyRight i if isClass prev, TextOnly
+        leftPoint = previousTextOnlyRight self, i if isClass prev, TextOnly
         if isClass nxt, TextOnly
           nextAlt = nil
           endp = self.notationsStartIndex + self.numNotationsOnLine
@@ -1697,12 +1760,9 @@ ChantLine.centerDividers = (self, ctxt) ->
           -- de la dernière parole précédente : « vum : » dépasse sa notation
           -- à droite, et centerDividers ne regarde que les notations.
           prevLyricRight = 0
-          k = i - 1
-          while k >= self.notationsStartIndex
-            if self.score.notations[k + 1]\hasLyrics!
-              prevLyricRight = LyricArray.getRight self.score.notations[k + 1].lyrics
-              break
-            k -= 1
+          prevIndex = previousNotationWithLyricsIndex self, i - 1
+          if prevIndex
+            prevLyricRight = LyricArray.getRight self.score.notations[prevIndex].lyrics
           offset = oldBoundsX - curr.bounds.x
           if prevLyricRight > 0
             lyricLeft = oldBoundsX + curr.lyrics[1].bounds.x
@@ -1727,22 +1787,8 @@ ChantLine.centerDividers = (self, ctxt) ->
             -- 2. Comprimer les espaces antérieurs en cascade : chaque recul
             -- décale aussi les notations qui le suivent (jusqu'à la barre),
             -- donc les paroles gardent leurs écarts entre elles.
-            k = i - 1
-            while over > 0.0001 and k >= self.notationsStartIndex
-              notation = self.score.notations[k + 1]
-              if k > self.notationsStartIndex
-                limit = limitBetween k, i + 1
-                take = math.min over, limit
-                if take > 0.0001
-                  for m = k + 1, i + 1
-                    self.score.notations[m].bounds.x -= take
-                  over -= take
-              k -= 1
-          j = #curr.lyrics
-          while j >= 1
-            curr.lyrics[j].bounds.x += offset
-            curr.lyrics[j].needsLayout = true
-            j -= 1
+            over = compressSpacesBeforeDivider self, ctxt, i, over
+          shiftDividerLyrics curr, offset
           -- Barre en fin de système : l'astérisque reste centré sous la
           -- barre, qui garde son espace avant le custos. Sans cela, le
           -- recentrage de la barre et le décalage de l'astérisque divergent :
@@ -1765,13 +1811,7 @@ ChantLine.centerDividers = (self, ctxt) ->
               hi = math.min hi,
                 self.custos.bounds.x - minimumDividerSpace(ctxt, curr) - barWidth
               curr.bounds.x = math.min curr.bounds.x, hi
-              prevIndex = nil
-              k = i - 1
-              while k >= self.notationsStartIndex
-                if self.score.notations[k + 1]\hasLyrics!
-                  prevIndex = k + 1
-                  break
-                k -= 1
+              prevIndex = previousNotationWithLyricsIndex self, i - 1
               if prevIndex
                 prevLyricRight = LyricArray.getRight self.score.notations[prevIndex].lyrics
                 lo = prevLyricRight + ctxt.minLyricWordSpacing + astHalf
@@ -1783,35 +1823,7 @@ ChantLine.centerDividers = (self, ctxt) ->
                 -- Reprendre l'espace aux écarts antérieurs en déplaçant la
                 -- notation avec ses paroles, mais sans la barre : l'écart
                 -- entre la parole précédente et l'astérisque grandit d'autant.
-                k = prevIndex - 1
-                while need > 0.0001 and k >= self.notationsStartIndex
-                  notation = self.score.notations[k + 1]
-                  limit = 0
-                  if k == self.notationsStartIndex
-                    -- Au début de la ligne, la première notation ne recule pas
-                    -- sous la clé : elle garde la position que la mise en page
-                    -- lui donne après startingClef, soit la fin de la clé
-                    -- (startingClef.bounds.x = staffLeft, ligne 783) plus son
-                    -- espace de fin spaceafterlineclef (startingClef.trailingSpace,
-                    -- ligne 780), appliqué comme tout espace de fin par
-                    -- positionNotationElement (curr.bounds.x += prev.calculatedTrailingSpace,
-                    -- ligne 2650).
-                    afterClef = self.startingClef.bounds\right! + self.startingClef.calculatedTrailingSpace
-                    limit = math.max 0, notation.bounds.x - afterClef
-                    for m = k + 1, prevIndex
-                      moved = self.score.notations[m]
-                      if moved\hasLyrics!
-                        -- Les paroles restent dans la zone de texte de la ligne
-                        -- (self.textLeft, ligne 755 ; chant.moon 578-593).
-                        limit = math.min limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft)
-                  else
-                    limit = limitBetween k, prevIndex
-                  take = math.min need, limit
-                  if take > 0.0001
-                    for m = k + 1, prevIndex
-                      self.score.notations[m].bounds.x -= take
-                    need -= take
-                  k -= 1
+                need = recoverAsteriskSpace self, ctxt, prevIndex, need
                 -- Dernier recours : l'espace n'existe nulle part, décaler
                 -- l'astérisque à droite de la barre, sans quitter la portée.
                 if need > 0.0001

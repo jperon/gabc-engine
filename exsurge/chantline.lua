@@ -2088,66 +2088,129 @@ ChantLine.adjustConnectors = function(self, ctxt)
     end
   end
 end
+local previousNotationWithLyricsIndex
+previousNotationWithLyricsIndex = function(self, start)
+  local k = start
+  while k >= self.notationsStartIndex do
+    if self.score.notations[k + 1]:hasLyrics() then
+      return k + 1
+    end
+    k = k - 1
+  end
+  return nil
+end
+local dividerRecoilLimit
+dividerRecoilLimit = function(self, ctxt, k, lastMoved)
+  local notations = self.score.notations
+  local notation = notations[k + 1]
+  local limit = math.max(0, notation.bounds.x - notations[k].bounds:right())
+  local minimum = minimumSpaceBetween(ctxt, notations[k], notation)
+  if minimum then
+    limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - minimum))
+  end
+  if notation.isDivider then
+    limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - minimumDividerSpace(ctxt, notation)))
+  end
+  local moved = nil
+  for m = k + 1, lastMoved do
+    if notations[m]:hasLyrics() then
+      moved = notations[m]
+      break
+    end
+  end
+  if moved then
+    local prevIndex = previousNotationWithLyricsIndex(self, k - 1)
+    if prevIndex then
+      local prevLyric = notations[prevIndex].lyrics[1]
+      local wordBoundary = not continuesWord(prevLyric, moved.lyrics[1])
+      local required
+      if wordBoundary or not prevLyric:allowsConnector() then
+        required = ctxt.minLyricWordSpacing
+      else
+        required = ctxt.hyphenWidth
+      end
+      limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric:getRight() - required))
+    end
+  end
+  return limit
+end
+local previousTextOnlyRight
+previousTextOnlyRight = function(self, index)
+  local k = index - 1
+  while k >= self.notationsStartIndex do
+    local notation = self.score.notations[k + 1]
+    if not (isClass(notation, TextOnly)) then
+      return notation.bounds:right()
+    end
+    k = k - 1
+  end
+  return 0
+end
+local compressSpacesBeforeDivider
+compressSpacesBeforeDivider = function(self, ctxt, barIndex, over)
+  local k = barIndex - 1
+  while over > 0.0001 and k >= self.notationsStartIndex do
+    if k > self.notationsStartIndex then
+      local limit = dividerRecoilLimit(self, ctxt, k, barIndex + 1)
+      local take = math.min(over, limit)
+      if take > 0.0001 then
+        for m = k + 1, barIndex + 1 do
+          local _update_0 = m
+          self.score.notations[_update_0].bounds.x = self.score.notations[_update_0].bounds.x - take
+        end
+        over = over - take
+      end
+    end
+    k = k - 1
+  end
+  return over
+end
+local recoverAsteriskSpace
+recoverAsteriskSpace = function(self, ctxt, prevIndex, need)
+  local k = prevIndex - 1
+  while need > 0.0001 and k >= self.notationsStartIndex do
+    local notation = self.score.notations[k + 1]
+    local limit = 0
+    if k == self.notationsStartIndex then
+      local afterClef = self.startingClef.bounds:right() + self.startingClef.calculatedTrailingSpace
+      limit = math.max(0, notation.bounds.x - afterClef)
+      for m = k + 1, prevIndex do
+        local moved = self.score.notations[m]
+        if moved:hasLyrics() then
+          limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft))
+        end
+      end
+    else
+      limit = dividerRecoilLimit(self, ctxt, k, prevIndex)
+    end
+    local take = math.min(need, limit)
+    if take > 0.0001 then
+      for m = k + 1, prevIndex do
+        local _update_0 = m
+        self.score.notations[_update_0].bounds.x = self.score.notations[_update_0].bounds.x - take
+      end
+      need = need - take
+    end
+    k = k - 1
+  end
+  return need
+end
+local shiftDividerLyrics
+shiftDividerLyrics = function(curr, offset)
+  local j = #curr.lyrics
+  while j >= 1 do
+    local _update_0 = j
+    curr.lyrics[_update_0].bounds.x = curr.lyrics[_update_0].bounds.x + offset
+    curr.lyrics[j].needsLayout = true
+    j = j - 1
+  end
+end
 ChantLine.centerDividers = function(self, ctxt)
   local lastIndex
   if self.extraTextOnlyIndex == nil then
     lastIndex = self.notationsStartIndex + self.numNotationsOnLine
   else
     lastIndex = self.extraTextOnlyIndex
-  end
-  local limitBetween
-  limitBetween = function(k, lastMoved)
-    local notations = self.score.notations
-    local notation = notations[k + 1]
-    local limit = math.max(0, notation.bounds.x - notations[k].bounds:right())
-    local minimum = minimumSpaceBetween(ctxt, notations[k], notation)
-    if minimum then
-      limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - minimum))
-    end
-    if notation.isDivider then
-      limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - minimumDividerSpace(ctxt, notation)))
-    end
-    local moved = nil
-    for m = k + 1, lastMoved do
-      if notations[m]:hasLyrics() then
-        moved = notations[m]
-        break
-      end
-    end
-    if moved then
-      local prevLyric = nil
-      local j = k - 1
-      while j >= self.notationsStartIndex do
-        if notations[j + 1]:hasLyrics() then
-          prevLyric = notations[j + 1].lyrics[1]
-          break
-        end
-        j = j - 1
-      end
-      if prevLyric then
-        local wordBoundary = not continuesWord(prevLyric, moved.lyrics[1])
-        local required
-        if wordBoundary or not prevLyric:allowsConnector() then
-          required = ctxt.minLyricWordSpacing
-        else
-          required = ctxt.hyphenWidth
-        end
-        limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric:getRight() - required))
-      end
-    end
-    return limit
-  end
-  local previousTextOnlyRight
-  previousTextOnlyRight = function(index)
-    local k = index - 1
-    while k >= self.notationsStartIndex do
-      local notation = self.score.notations[k + 1]
-      if not (isClass(notation, TextOnly)) then
-        return notation.bounds:right()
-      end
-      k = k - 1
-    end
-    return 0
   end
   for i = self.notationsStartIndex, lastIndex - 1 do
     local curr = self.score.notations[i + 1]
@@ -2192,7 +2255,7 @@ ChantLine.centerDividers = function(self, ctxt)
           leftPoint = prev.bounds:right()
         end
         if isClass(prev, TextOnly) then
-          leftPoint = previousTextOnlyRight(i)
+          leftPoint = previousTextOnlyRight(self, i)
         end
         local minSpace = minimumDividerSpace(ctxt, curr)
         local rightLimit = self.staffRight - barWidth
@@ -2223,7 +2286,7 @@ ChantLine.centerDividers = function(self, ctxt)
           rightPoint = nxt.bounds.x
         end
         if isClass(prev, TextOnly) then
-          leftPoint = previousTextOnlyRight(i)
+          leftPoint = previousTextOnlyRight(self, i)
         end
         if isClass(nxt, TextOnly) then
           local nextAlt = nil
@@ -2268,13 +2331,9 @@ ChantLine.centerDividers = function(self, ctxt)
         end
         if curr:hasLyrics() then
           local prevLyricRight = 0
-          k = i - 1
-          while k >= self.notationsStartIndex do
-            if self.score.notations[k + 1]:hasLyrics() then
-              prevLyricRight = LyricArray.getRight(self.score.notations[k + 1].lyrics)
-              break
-            end
-            k = k - 1
+          local prevIndex = previousNotationWithLyricsIndex(self, i - 1)
+          if prevIndex then
+            prevLyricRight = LyricArray.getRight(self.score.notations[prevIndex].lyrics)
           end
           local offset = oldBoundsX - curr.bounds.x
           if prevLyricRight > 0 then
@@ -2296,30 +2355,9 @@ ChantLine.centerDividers = function(self, ctxt)
             local reduce = math.min(over, math.max(0, gap - ctxt.minLyricWordSpacing))
             curr.bounds.x = curr.bounds.x - reduce
             over = over - reduce
-            k = i - 1
-            while over > 0.0001 and k >= self.notationsStartIndex do
-              local notation = self.score.notations[k + 1]
-              if k > self.notationsStartIndex then
-                local limit = limitBetween(k, i + 1)
-                local take = math.min(over, limit)
-                if take > 0.0001 then
-                  for m = k + 1, i + 1 do
-                    local _update_0 = m
-                    self.score.notations[_update_0].bounds.x = self.score.notations[_update_0].bounds.x - take
-                  end
-                  over = over - take
-                end
-              end
-              k = k - 1
-            end
+            over = compressSpacesBeforeDivider(self, ctxt, i, over)
           end
-          local j = #curr.lyrics
-          while j >= 1 do
-            local _update_0 = j
-            curr.lyrics[_update_0].bounds.x = curr.lyrics[_update_0].bounds.x + offset
-            curr.lyrics[j].needsLayout = true
-            j = j - 1
-          end
+          shiftDividerLyrics(curr, offset)
           if ctxt.keepLyricsWithinStaffRight and self.custos then
             local endsLine = true
             k = i + 2
@@ -2338,15 +2376,7 @@ ChantLine.centerDividers = function(self, ctxt)
               local hi = self.staffRight - astHalf - barWidth
               hi = math.min(hi, self.custos.bounds.x - minimumDividerSpace(ctxt, curr) - barWidth)
               curr.bounds.x = math.min(curr.bounds.x, hi)
-              local prevIndex = nil
-              k = i - 1
-              while k >= self.notationsStartIndex do
-                if self.score.notations[k + 1]:hasLyrics() then
-                  prevIndex = k + 1
-                  break
-                end
-                k = k - 1
-              end
+              prevIndex = previousNotationWithLyricsIndex(self, i - 1)
               if prevIndex then
                 prevLyricRight = LyricArray.getRight(self.score.notations[prevIndex].lyrics)
                 local lo = prevLyricRight + ctxt.minLyricWordSpacing + astHalf
@@ -2354,32 +2384,7 @@ ChantLine.centerDividers = function(self, ctxt)
                   curr.bounds.x = lo
                 end
                 local need = lo - curr.bounds.x
-                k = prevIndex - 1
-                while need > 0.0001 and k >= self.notationsStartIndex do
-                  local notation = self.score.notations[k + 1]
-                  local limit = 0
-                  if k == self.notationsStartIndex then
-                    local afterClef = self.startingClef.bounds:right() + self.startingClef.calculatedTrailingSpace
-                    limit = math.max(0, notation.bounds.x - afterClef)
-                    for m = k + 1, prevIndex do
-                      local moved = self.score.notations[m]
-                      if moved:hasLyrics() then
-                        limit = math.min(limit, math.max(0, LyricArray.getLeft(moved.lyrics) - self.textLeft))
-                      end
-                    end
-                  else
-                    limit = limitBetween(k, prevIndex)
-                  end
-                  local take = math.min(need, limit)
-                  if take > 0.0001 then
-                    for m = k + 1, prevIndex do
-                      local _update_0 = m
-                      self.score.notations[_update_0].bounds.x = self.score.notations[_update_0].bounds.x - take
-                    end
-                    need = need - take
-                  end
-                  k = k - 1
-                end
+                need = recoverAsteriskSpace(self, ctxt, prevIndex, need)
                 if need > 0.0001 then
                   local maxShift = math.max(0, self.staffRight - (curr.bounds.x + lyric.bounds.x + lyric.bounds.width))
                   lyric.bounds.x = lyric.bounds.x + math.min(need, maxShift)
