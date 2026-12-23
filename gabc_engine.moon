@@ -427,6 +427,77 @@ targetlines_bounds = (render_opts) ->
   hi = math.max 0.01, math.min 4, hi
   lo, hi
 
+-- Clé de cache d'une échelle : assez de chiffres pour distinguer deux
+-- évaluations voisines de la dichotomie.
+scale_key = (scale) ->
+  string.format "%.9f", scale
+
+-- État de la recherche : cache des rendus par échelle, passes consommées,
+-- meilleur rendu et rang des cibles (du plus préféré au moins préféré).
+search_state = (render_at, targets, base_scale) ->
+  rank = {}
+  for i, target in ipairs targets
+    rank[target] = i
+  { :render_at, :base_scale, :rank, cache: {}, passes: 0, best: nil }
+
+-- Retient le rendu s'il atteint une cible, en préférant la cible la plus
+-- préférée puis l'échelle la plus proche de l'échelle de base.
+search_consider = (st, scale, svg, lines) ->
+  count = #lines
+  r = st.rank[count]
+  return nil unless r
+  best = st.best
+  if not best or r < best.rank or
+      (r == best.rank and math.abs(scale - st.base_scale) < math.abs(best.scale - st.base_scale))
+    st.best = { :scale, :svg, :lines, :count, rank: r }
+
+-- Évalue une échelle, une fois par clé et dans la limite des passes.
+search_evaluate = (st, scale, limit, keep = true) ->
+  key = scale_key scale
+  return st.cache[key] if st.cache[key]
+  return nil if st.passes >= limit
+  st.passes += 1
+  svg, lines, err = st.render_at scale
+  return nil, err unless svg
+  entry = { :scale, :svg, :lines, count: #lines }
+  st.cache[key] = entry
+  search_consider st, scale, svg, lines if keep
+  entry
+
+-- Échelle déjà connue pour la première cible : évaluée sans trace (ni
+-- meilleur rendu, ni passe consommée). Renvoie true si elle atteint la cible,
+-- auquel cas elle évite la dichotomie ; sinon cache et passes sont restaurés.
+try_start_scale = (st, target, limit, start_scale, lo, hi) ->
+  return false unless start_scale and start_scale >= lo and start_scale <= hi
+  key = scale_key start_scale
+  saved = st.passes
+  existed = st.cache[key] != nil
+  entry = search_evaluate st, start_scale, limit, false
+  if entry and entry.count == target
+    search_consider st, entry.scale, entry.svg, entry.lines
+    return true
+  st.cache[key] = nil unless existed
+  st.passes = saved
+  false
+
+-- Dichotomie entre deux échelles connues, vers le côté où le compte s'éloigne
+-- de `target` : `upper` quand la cible est au-dessus du compte de base.
+bisect = (st, left, right, target, limit, upper) ->
+  while st.passes < limit and right - left > 0.0001
+    mid = (left + right) / 2
+    entry = search_evaluate st, mid, limit
+    break unless entry
+    if upper
+      if entry.count < target
+        left = mid
+      else
+        right = mid
+    else
+      if entry.count > target
+        right = mid
+      else
+        left = mid
+
 -- Recherche dichotomique bornée de l'échelle des paroles pour atteindre un des
 -- nombres de systèmes de `targets` (du plus préféré au moins préféré).
 -- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
@@ -438,78 +509,31 @@ targetlines_bounds = (render_opts) ->
 -- l'échelle de base), l'échelle retenue, si une cible est atteinte et le nombre
 -- de passes. Déterministe : mêmes entrées, mêmes évaluations, même résultat.
 search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes, start_scale) ->
-  rank = {}
-  for i, target in ipairs targets
-    rank[target] = i
-  cache = {}
-  passes = 0
-  best = nil
-  consider = (scale, svg, lines) ->
-    count = #lines
-    r = rank[count]
-    return nil unless r
-    if not best or r < best.rank or
-        (r == best.rank and math.abs(scale - base_scale) < math.abs(best.scale - base_scale))
-      best = { :scale, :svg, :lines, :count, rank: r }
-  evaluate = (scale, limit, keep = true) ->
-    key = string.format "%.9f", scale
-    return cache[key] if cache[key]
-    return nil if passes >= limit
-    passes += 1
-    svg, lines, err = render_at scale
-    return nil, err unless svg
-    entry = { :scale, :svg, :lines, count: #lines }
-    cache[key] = entry
-    consider scale, svg, lines if keep
-    entry
-  base, err = evaluate base_scale, max_passes
+  st = search_state render_at, targets, base_scale
+  base, err = search_evaluate st, base_scale, max_passes
   return nil, err unless base
   for index, target in ipairs targets
     -- Une cible plus préférée déjà atteinte rend les suivantes inutiles ; une
     -- cible moins préférée trouvée par hasard est encore affinée à son tour.
-    break if best and best.rank < index
+    break if st.best and st.best.rank < index
     -- Réserve au moins deux passes pour chaque cible suivante.
-    remaining = max_passes - passes
+    remaining = max_passes - st.passes
     reserve = 2 * (#targets - index)
     budget = math.max 2, remaining - reserve
-    limit = math.min max_passes, passes + budget
-    if index == 1 and start_scale and start_scale >= lo and start_scale <= hi
-      key = string.format "%.9f", start_scale
-      saved = passes
-      existed = cache[key] != nil
-      entry = evaluate start_scale, limit, false
-      if entry and entry.count == target
-        consider entry.scale, entry.svg, entry.lines
-        continue
-      cache[key] = nil unless existed
-      passes = saved
+    limit = math.min max_passes, st.passes + budget
+    if index == 1 and try_start_scale(st, target, limit, start_scale, lo, hi)
+      continue
     if target < base.count
-      far = evaluate lo, limit
+      far = search_evaluate st, lo, limit
       if far and far.count <= target
-        left, right = lo, base_scale
-        while passes < limit and right - left > 0.0001
-          mid = (left + right) / 2
-          entry = evaluate mid, limit
-          break unless entry
-          if entry.count > target
-            right = mid
-          else
-            left = mid
+        bisect st, lo, base_scale, target, limit, false
     elseif target > base.count
-      far = evaluate hi, limit
+      far = search_evaluate st, hi, limit
       if far and far.count >= target
-        left, right = base_scale, hi
-        while passes < limit and right - left > 0.0001
-          mid = (left + right) / 2
-          entry = evaluate mid, limit
-          break unless entry
-          if entry.count < target
-            left = mid
-          else
-            right = mid
-  if best
-    return best.svg, best.lines, best.scale, true, passes
-  base.svg, base.lines, base.scale, false, passes
+        bisect st, base_scale, hi, target, limit, true
+  if st.best
+    return st.best.svg, st.best.lines, st.best.scale, true, st.passes
+  base.svg, base.lines, base.scale, false, st.passes
 
 -- Sonde targetlines : tolérance de l'échelle (la série est une fonction en
 -- marches du compte, 0,001 suffit à séparer deux plateaux voisins) et budget

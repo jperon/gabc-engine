@@ -600,123 +600,144 @@ targetlines_bounds = function(render_opts)
   hi = math.max(0.01, math.min(4, hi))
   return lo, hi
 end
-local search_targetlines
-search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes, start_scale)
+local scale_key
+scale_key = function(scale)
+  return string.format("%.9f", scale)
+end
+local search_state
+search_state = function(render_at, targets, base_scale)
   local rank = { }
   for i, target in ipairs(targets) do
     rank[target] = i
   end
-  local cache = { }
-  local passes = 0
-  local best = nil
-  local consider
-  consider = function(scale, svg, lines)
-    local count = #lines
-    local r = rank[count]
-    if not (r) then
-      return nil
-    end
-    if not best or r < best.rank or (r == best.rank and math.abs(scale - base_scale) < math.abs(best.scale - base_scale)) then
-      best = {
-        scale = scale,
-        svg = svg,
-        lines = lines,
-        count = count,
-        rank = r
-      }
-    end
+  return {
+    render_at = render_at,
+    base_scale = base_scale,
+    rank = rank,
+    cache = { },
+    passes = 0,
+    best = nil
+  }
+end
+local search_consider
+search_consider = function(st, scale, svg, lines)
+  local count = #lines
+  local r = st.rank[count]
+  if not (r) then
+    return nil
   end
-  local evaluate
-  evaluate = function(scale, limit, keep)
-    if keep == nil then
-      keep = true
-    end
-    local key = string.format("%.9f", scale)
-    if cache[key] then
-      return cache[key]
-    end
-    if passes >= limit then
-      return nil
-    end
-    passes = passes + 1
-    local svg, lines, err = render_at(scale)
-    if not (svg) then
-      return nil, err
-    end
-    local entry = {
+  local best = st.best
+  if not best or r < best.rank or (r == best.rank and math.abs(scale - st.base_scale) < math.abs(best.scale - st.base_scale)) then
+    st.best = {
       scale = scale,
       svg = svg,
       lines = lines,
-      count = #lines
+      count = count,
+      rank = r
     }
-    cache[key] = entry
-    if keep then
-      consider(scale, svg, lines)
-    end
-    return entry
   end
-  local base, err = evaluate(base_scale, max_passes)
+end
+local search_evaluate
+search_evaluate = function(st, scale, limit, keep)
+  if keep == nil then
+    keep = true
+  end
+  local key = scale_key(scale)
+  if st.cache[key] then
+    return st.cache[key]
+  end
+  if st.passes >= limit then
+    return nil
+  end
+  st.passes = st.passes + 1
+  local svg, lines, err = st.render_at(scale)
+  if not (svg) then
+    return nil, err
+  end
+  local entry = {
+    scale = scale,
+    svg = svg,
+    lines = lines,
+    count = #lines
+  }
+  st.cache[key] = entry
+  if keep then
+    search_consider(st, scale, svg, lines)
+  end
+  return entry
+end
+local try_start_scale
+try_start_scale = function(st, target, limit, start_scale, lo, hi)
+  if not (start_scale and start_scale >= lo and start_scale <= hi) then
+    return false
+  end
+  local key = scale_key(start_scale)
+  local saved = st.passes
+  local existed = st.cache[key] ~= nil
+  local entry = search_evaluate(st, start_scale, limit, false)
+  if entry and entry.count == target then
+    search_consider(st, entry.scale, entry.svg, entry.lines)
+    return true
+  end
+  if not (existed) then
+    st.cache[key] = nil
+  end
+  st.passes = saved
+  return false
+end
+local bisect
+bisect = function(st, left, right, target, limit, upper)
+  while st.passes < limit and right - left > 0.0001 do
+    local mid = (left + right) / 2
+    local entry = search_evaluate(st, mid, limit)
+    if not (entry) then
+      break
+    end
+    if upper then
+      if entry.count < target then
+        left = mid
+      else
+        right = mid
+      end
+    else
+      if entry.count > target then
+        right = mid
+      else
+        left = mid
+      end
+    end
+  end
+end
+local search_targetlines
+search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes, start_scale)
+  local st = search_state(render_at, targets, base_scale)
+  local base, err = search_evaluate(st, base_scale, max_passes)
   if not (base) then
     return nil, err
   end
   for index, target in ipairs(targets) do
     local _continue_0 = false
     repeat
-      if best and best.rank < index then
+      if st.best and st.best.rank < index then
         break
       end
-      local remaining = max_passes - passes
+      local remaining = max_passes - st.passes
       local reserve = 2 * (#targets - index)
       local budget = math.max(2, remaining - reserve)
-      local limit = math.min(max_passes, passes + budget)
-      if index == 1 and start_scale and start_scale >= lo and start_scale <= hi then
-        local key = string.format("%.9f", start_scale)
-        local saved = passes
-        local existed = cache[key] ~= nil
-        local entry = evaluate(start_scale, limit, false)
-        if entry and entry.count == target then
-          consider(entry.scale, entry.svg, entry.lines)
-          _continue_0 = true
-          break
-        end
-        if not (existed) then
-          cache[key] = nil
-        end
-        passes = saved
+      local limit = math.min(max_passes, st.passes + budget)
+      if index == 1 and try_start_scale(st, target, limit, start_scale, lo, hi) then
+        _continue_0 = true
+        break
       end
       if target < base.count then
-        local far = evaluate(lo, limit)
+        local far = search_evaluate(st, lo, limit)
         if far and far.count <= target then
-          local left, right = lo, base_scale
-          while passes < limit and right - left > 0.0001 do
-            local mid = (left + right) / 2
-            local entry = evaluate(mid, limit)
-            if not (entry) then
-              break
-            end
-            if entry.count > target then
-              right = mid
-            else
-              left = mid
-            end
-          end
+          bisect(st, lo, base_scale, target, limit, false)
         end
       elseif target > base.count then
-        local far = evaluate(hi, limit)
+        local far = search_evaluate(st, hi, limit)
         if far and far.count >= target then
-          local left, right = base_scale, hi
-          while passes < limit and right - left > 0.0001 do
-            local mid = (left + right) / 2
-            local entry = evaluate(mid, limit)
-            if not (entry) then
-              break
-            end
-            if entry.count < target then
-              left = mid
-            else
-              right = mid
-            end
-          end
+          bisect(st, base_scale, hi, target, limit, true)
         end
       end
       _continue_0 = true
@@ -725,10 +746,10 @@ search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes
       break
     end
   end
-  if best then
-    return best.svg, best.lines, best.scale, true, passes
+  if st.best then
+    return st.best.svg, st.best.lines, st.best.scale, true, st.passes
   end
-  return base.svg, base.lines, base.scale, false, passes
+  return base.svg, base.lines, base.scale, false, st.passes
 end
 local SURVEY_TOLERANCE = 0.001
 local SURVEY_MAX_PASSES = 24
