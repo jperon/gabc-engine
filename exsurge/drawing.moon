@@ -939,6 +939,16 @@ VerticalLineVisualizer = oop.extend SvgShape, {
 -- Drawing.ts:2215
 neumeLineStyle = (ctxt) -> { weight: ctxt.neumeLineWeight, color: ctxt.neumeLineColor, cssClass: "neumeLine" }
 
+-- Bornes communes des traits de neume : un trait de largeur neumeLineWeight,
+-- de y0 à y1.
+setNeumeLineBounds = (element, ctxt, y0, y1) ->
+  element.bounds.x = 0
+  element.bounds.y = y0
+  element.bounds.width = ctxt.neumeLineWeight
+  element.bounds.height = y1 - y0
+  element.origin.x = 0
+  element.origin.y = 0
+
 -- Drawing.ts:2221
 DividerLineVisualizer = oop.extend VerticalLineVisualizer, {
   init: (self, ctxt, staffPosition0, staffPosition1, divider) ->
@@ -1006,12 +1016,7 @@ NeumeLineVisualizer = oop.extend VerticalLineVisualizer, {
         staffPosition1 -= 1
       y1 += (ctxt.glyphPunctumHeight * ctxt.glyphScaling) / 2.2
     y1 += ctxt\calculateHeightFromStaffPosition staffPosition1
-    self.bounds.x = 0
-    self.bounds.y = y0
-    self.bounds.width = ctxt.neumeLineWeight
-    self.bounds.height = y1 - y0
-    self.origin.x = 0
-    self.origin.y = 0
+    setNeumeLineBounds self, ctxt, y0, y1
   lineStyle: (self, ctxt) -> neumeLineStyle ctxt
 }
 
@@ -1070,12 +1075,7 @@ VirgaLineVisualizer = oop.extend VerticalLineVisualizer, {
     y1 = nil
     if not long then y1 = y0 + ctxt.staffInterval * 1.8
     else y1 = y0 + ctxt.staffInterval * 2.7
-    self.bounds.x = 0
-    self.bounds.y = y0
-    self.bounds.width = ctxt.neumeLineWeight
-    self.bounds.height = y1 - y0
-    self.origin.x = 0
-    self.origin.y = 0
+    setNeumeLineBounds self, ctxt, y0, y1
   lineStyle: (self, ctxt) -> neumeLineStyle ctxt
 }
 

@@ -1189,6 +1189,15 @@ neumeLineStyle = function(ctxt)
     cssClass = "neumeLine"
   }
 end
+local setNeumeLineBounds
+setNeumeLineBounds = function(element, ctxt, y0, y1)
+  element.bounds.x = 0
+  element.bounds.y = y0
+  element.bounds.width = ctxt.neumeLineWeight
+  element.bounds.height = y1 - y0
+  element.origin.x = 0
+  element.origin.y = 0
+end
 local DividerLineVisualizer = oop.extend(VerticalLineVisualizer, {
   init = function(self, ctxt, staffPosition0, staffPosition1, divider)
     ChantLayoutElement.init(self)
@@ -1278,12 +1287,7 @@ local NeumeLineVisualizer = oop.extend(VerticalLineVisualizer, {
       y1 = y1 + ((ctxt.glyphPunctumHeight * ctxt.glyphScaling) / 2.2)
     end
     y1 = y1 + ctxt:calculateHeightFromStaffPosition(staffPosition1)
-    self.bounds.x = 0
-    self.bounds.y = y0
-    self.bounds.width = ctxt.neumeLineWeight
-    self.bounds.height = y1 - y0
-    self.origin.x = 0
-    self.origin.y = 0
+    return setNeumeLineBounds(self, ctxt, y0, y1)
   end,
   lineStyle = function(self, ctxt)
     return neumeLineStyle(ctxt)
@@ -1350,12 +1354,7 @@ local VirgaLineVisualizer = oop.extend(VerticalLineVisualizer, {
     else
       y1 = y0 + ctxt.staffInterval * 2.7
     end
-    self.bounds.x = 0
-    self.bounds.y = y0
-    self.bounds.width = ctxt.neumeLineWeight
-    self.bounds.height = y1 - y0
-    self.origin.x = 0
-    self.origin.y = 0
+    return setNeumeLineBounds(self, ctxt, y0, y1)
   end,
   lineStyle = function(self, ctxt)
     return neumeLineStyle(ctxt)
