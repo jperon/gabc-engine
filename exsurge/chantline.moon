@@ -1459,8 +1459,12 @@ ChantLine = oop.extend ChantLayoutElement, {
     -- custos, ni ici ni à la fin du système précédent (allowsCustosBefore).
     isLastLine = settleLineJustification self, ctxt, width, prevLyrics
     placeEndOfLineCustos self, ctxt
-    -- Césure intra-syllabe : le préfixe reste en fin de ligne, la notation et
-    -- le suffixe passent au système suivant (voir tryIntraSyllableHyphenation).
+    -- Césure intra-syllabe : si la ligne se termine avant une syllabe qui peut
+    -- être coupée à une frontière latine avant sa voyelle, le préfixe vient en
+    -- fin de cette ligne (sans note, suivi du tiret) et la notation reste sur
+    -- le système suivant avec le suffixe. Préférée à un étirement non plafonné ;
+    -- avec justifyBetweenSyllables, l'élasticité reste prioritaire tant que
+    -- l'écart par point est sous le plafond maxextraspace.
     tryIntraSyllableHyphenation self, ctxt
     if self.lastLyricsBeforeTextOnly
       self.lastLyrics = self.lastLyricsBeforeTextOnly
