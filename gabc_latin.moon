@@ -138,6 +138,7 @@ ACCENT_MAP =
     ["ǽ"]: "æ"
     ["œ́"]: "œ"
 VOWELS = { "a", "e", "i", "o", "u", "y", "æ", "œ", "ǽ", "á", "é", "í", "ó", "ú", "ý" }
+DEFAULT_VOWELS = { "æ", "œ", "Æ", "Œ" }
 
 has_acute = (s) ->
     for a in *ACUTES
@@ -244,6 +245,83 @@ add_implicit_accents = (syls) ->
 
 latin.add_implicit_accents = add_implicit_accents
 
+-- Mot sans accents aigus pour Hypher (jgabc gabc-latin-syllables.js,
+-- removeAcuteAccents) : chaque caractère accentué est remplacé par sa lettre
+-- de base.
+plain_word = (word) ->
+    plain = {}
+    for c in *chars_of word
+        plain[#plain + 1] = ACCENT_MAP[c] or "" if ACCENT_MAP[c]
+        plain[#plain + 1] = c unless ACCENT_MAP[c]
+    table.concat plain, ""
+
+-- Bornes des syllabes d'un mot dans ses caractères d'origine : une entrée par
+-- partie rendue par Hypher.
+word_bounds = (parts) ->
+    at = 1
+    bounds = {}
+    for p in *parts
+        count = #(chars_of p)
+        bounds[#bounds + 1] = { at, at + count - 1 }
+        at += count
+    bounds
+
+-- Syllabes d'un mot ajoutées à `out` : texte d'origine (accents rendus), texte
+-- GABC (j consonantique), mot et rang. jgabc/gabc-latin-syllables.js :
+-- consonantalJ est disponible pour la gravure, mais ne modifie pas le texte
+-- DO pointé.
+add_word = (out, word, word_id) ->
+    parts = hyphenate plain_word word
+    original = chars_of word
+    bounds = word_bounds parts
+    gabc_parts = consonantal_j parts
+    for n = 1, #parts
+        syl = ""
+        for k = bounds[n][1], bounds[n][2]
+            syl ..= original[k]
+        out[#out + 1] = {
+            text: syl
+            gabc_text: gabc_parts[n]
+            word: word_id
+            word_count: #parts
+            index: n
+            accent: has_acute syl
+            implicit: false
+            role: nil
+            mark: nil
+            tail: ""
+        }
+
+-- Une voyelle latine pour l'accent par défaut (majuscules comprises).
+default_vowel = (s) ->
+    return true if s\match "[AEIOUY]"
+    for v in *DEFAULT_VOWELS
+        return true if s\find(v, 1, true)
+    false
+
+-- Accents par défaut : exactement Syl.syllabify(texte, 'la') de jgabc
+-- (psalmtone.js, lignes 493–504). Deux syllabes -> la première ; plus de
+-- deux -> la seule des trois dernières dont le texte contient une voyelle
+-- latine (les monosyllabes restent romains). Le texte DO est prioritaire.
+apply_default_accents = (out) ->
+    words = {}
+    for s in *out
+        words[s.word] = {} unless words[s.word]
+        words[s.word][#words[s.word] + 1] = s
+    for _, ws in pairs words
+        accented = false
+        for s in *ws
+            accented = true if s.accent
+        unless accented
+            if #ws == 2
+                ws[1].accent = true
+            elseif #ws > 2
+                found = {}
+                for i = math.max(1, #ws - 2), #ws
+                    found[#found + 1] = ws[i] if default_vowel ws[i].text
+                found[1].accent = true if #found == 1
+    out
+
 -- Syllabification d'un verset : chaque syllabe garde son texte, son mot
 -- d'origine, son rang dans le mot, et les marques † / * du texte DO.
 -- `accent` = accent du texte (ou accent par défaut du mot, jgabc getWords) ;
@@ -265,42 +343,8 @@ syllables = (text) ->
             while i <= #chars and is_letter(chars[i])
                 raw[#raw + 1] = chars[i]
                 i += 1
-            word = table.concat raw, ""
             word_id += 1
-            -- Hypher travaille sur le mot sans accents aigus (jgabc
-            -- gabc-latin-syllables.js, removeAcuteAccents) ; on découpe le
-            -- mot d'origine en caractères pour lui rendre ses accents.
-            plain = {}
-            for c in *chars_of word
-                plain[#plain + 1] = ACCENT_MAP[c] or "" if ACCENT_MAP[c]
-                plain[#plain + 1] = c unless ACCENT_MAP[c]
-            parts = hyphenate table.concat plain, ""
-            original = chars_of word
-            at = 1
-            bounds = {}
-            for p in *parts
-                count = #(chars_of p)
-                bounds[#bounds + 1] = { at, at + count - 1 }
-                at += count
-            -- jgabc/gabc-latin-syllables.js : consonantalJ est disponible
-            -- pour la gravure, mais ne modifie pas le texte DO pointé.
-            gabc_parts = consonantal_j parts
-            for n = 1, #parts
-                syl = ""
-                for k = bounds[n][1], bounds[n][2]
-                    syl ..= original[k]
-                out[#out + 1] = {
-                    text: syl
-                    gabc_text: gabc_parts[n]
-                    word: word_id
-                    word_count: #parts
-                    index: n
-                    accent: has_acute syl
-                    implicit: false
-                    role: nil
-                    mark: nil
-                    tail: ""
-                }
+            add_word out, table.concat(raw, ""), word_id
             continue
         if c == "†" or c == "*" or c\match "^[%p%s]$"
             if #out > 0
@@ -318,33 +362,7 @@ syllables = (text) ->
         if #out > 0
             out[#out].tail ..= c
         i += 1
-    -- Accents par défaut : exactement Syl.syllabify(texte, 'la') de jgabc
-    -- (psalmtone.js, lignes 493–504). Deux syllabes -> la première ; plus de
-    -- deux -> la seule des trois dernières dont le texte contient une voyelle
-    -- latine (les monosyllabes restent romains). Le texte DO est prioritaire.
-    has_default_vowel = (s) ->
-        return true if s\match "[AEIOUY]"
-        for v in *{"æ", "œ", "Æ", "Œ"}
-            return true if s\find(v, 1, true)
-        false
-
-    words = {}
-    for s in *out
-        words[s.word] = {} unless words[s.word]
-        words[s.word][#words[s.word] + 1] = s
-    for _, ws in pairs words
-        accented = false
-        for s in *ws
-            accented = true if s.accent
-        unless accented
-            if #ws == 2
-                ws[1].accent = true
-            elseif #ws > 2
-                found = {}
-                for i = math.max(1, #ws - 2), #ws
-                    found[#found + 1] = ws[i] if has_default_vowel ws[i].text
-                found[1].accent = true if #found == 1
-
+    apply_default_accents out
     add_implicit_accents out
 
 latin.syllables = syllables
