@@ -543,26 +543,36 @@ SURVEY_MAX_PASSES = 24
 
 -- État de la sonde : cache par échelle, entrées évaluées, passes consommées,
 -- échec éventuel du rendu et clé de l'échelle de base (seule à garder son svg
--- et ses lines).
-survey_state = (render_at, base_scale, max_passes) ->
+-- et ses lines). `breaks` (facultatif) note les bonnes coupures de chaque
+-- évaluation ; `sample_passes` compte l'échantillon, hors budget du
+-- raffinement.
+survey_state = (render_at, base_scale, max_passes, breaks) ->
   max_passes = math.floor (tonumber(max_passes) or SURVEY_MAX_PASSES)
   max_passes = math.max 1, math.min 64, max_passes
   {
     :render_at
     :max_passes
+    :breaks
     base_key: scale_key base_scale
     cache: {}
     entries: {}
     passes: 0
+    sample_passes: 0
     failure: nil
   }
 
--- Évalue une échelle, une fois par clé : compte de systèmes et taille du SVG.
-survey_evaluate = (st, scale) ->
+-- Évalue une échelle, une fois par clé : compte de systèmes, taille du SVG et,
+-- quand la sonde les demande, bonnes coupures. `sample_budget` (facultatif)
+-- puise dans le budget de l'échantillon au lieu de celui du raffinement.
+survey_evaluate = (st, scale, sample_budget) ->
   key = scale_key scale
   return st.cache[key] if st.cache[key]
-  return nil if st.passes >= st.max_passes or st.failure
-  st.passes += 1
+  if sample_budget
+    return nil if st.sample_passes >= sample_budget or st.failure
+    st.sample_passes += 1
+  else
+    return nil if st.passes >= st.max_passes or st.failure
+    st.passes += 1
   svg, lines, err = st.render_at scale
   unless svg
     st.failure = err or "rendu impossible"
@@ -572,6 +582,7 @@ survey_evaluate = (st, scale) ->
   if key == st.base_key
     entry.svg = svg
     entry.lines = lines
+  entry.breaks = st.breaks svg, lines if st.breaks
   st.cache[key] = entry
   st.entries[#st.entries + 1] = entry
   entry
@@ -606,9 +617,45 @@ survey_refine = (st, lo, hi) ->
         queue[#queue + 1] = { a, ca, mid, entry.count }
         queue[#queue + 1] = { mid, entry.count, b, cb }
 
--- Série triée par compte : pour chaque compte observé, l'échelle la plus
--- proche de 1 (à égalité la plus petite) et la taille du SVG à cette échelle.
-survey_series_of = (st) ->
+-- Échelles régulièrement espacées de `lo` à `hi`, bornes comprises : la
+-- grille de `count` points qui complète les évaluations du raffinement.
+survey_sample_scales = (lo, hi, count) ->
+  count = math.floor (tonumber(count) or 0)
+  return {} if count <= 0
+  return { lo } if count == 1
+  step = (hi - lo) / (count - 1)
+  scales = {}
+  for index = 0, count - 1
+    scales[#scales + 1] = if index == count - 1 then hi else lo + step * index
+  scales
+
+-- Échantillonne la grille après le raffinement. `survey_max_passes` borne le
+-- raffinement ; une grille de 11 points serait coupée par ce budget déjà
+-- entamé, donc l'échantillon a son propre budget (au plus un rendu par point :
+-- les échelles déjà évaluées sortent du cache, sans coût).
+survey_sample = (st, lo, hi, count) ->
+  scales = survey_sample_scales lo, hi, count
+  for scale in *scales
+    break unless survey_evaluate st, scale, #scales
+
+-- Entrée de série d'une évaluation : `breaks` (nombre de bonnes coupures)
+-- n'apparaît que si la sonde les a demandées ; `extra` marque les entrées
+-- supplémentaires choisies pour leurs barres.
+survey_series_entry = (st, entry, extra) ->
+  item = {
+    lines: entry.count
+    scale: entry.scale
+    width: entry.width
+    height: entry.height
+  }
+  if st.breaks
+    item.breaks = #(entry.breaks or {})
+    item.extra = true if extra
+  item
+
+-- Meilleure entrée par compte selon la règle historique : échelle la plus
+-- proche de 1, à égalité la plus petite. Renvoie les comptes triés et la table.
+survey_base_entries = (st) ->
   best = {}
   for entry in *st.entries
     current = best[entry.count]
@@ -621,29 +668,88 @@ survey_series_of = (st) ->
   for count in pairs best
     counts[#counts + 1] = count
   table.sort counts
+  counts, best
+
+-- Cette évaluation apporte-t-elle une bonne coupure encore absente ?
+survey_adds_break = (entry, covered) ->
+  list = entry.breaks or {}
+  for index in *list
+    return true unless covered[index]
+  false
+
+-- `entry` est-elle préférée à `best` : plus de bonnes coupures en tout, puis
+-- l'échelle la plus proche de 1, puis la plus petite.
+survey_preferred = (entry, best) ->
+  return true unless best
+  score = #(entry.breaks or {})
+  best_score = #(best.breaks or {})
+  return true if score > best_score
+  return false if score < best_score
+  distance = math.abs entry.scale - 1
+  best_distance = math.abs best.scale - 1
+  return true if distance < best_distance
+  return false if distance > best_distance
+  entry.scale < best.scale
+
+-- Entrées supplémentaires d'un compte, choisies gloutonnement : à chaque tour,
+-- parmi les évaluations qui apportent une bonne coupure encore absente, celle
+-- qui en a le plus en tout (à égalité la plus proche de 1, puis la plus
+-- petite). S'arrête quand aucune n'apporte rien de neuf.
+survey_extras = (st, count, base, limit) ->
+  extras = {}
+  return extras unless st.breaks and limit > 0
+  covered = {}
+  kept = {}
+  kept[base] = true
+  list = base.breaks or {}
+  for index in *list
+    covered[index] = true
+  while #extras < limit
+    best = nil
+    for entry in *st.entries
+      continue if entry.count != count or kept[entry]
+      continue unless survey_adds_break entry, covered
+      best = entry if survey_preferred entry, best
+    break unless best
+    extras[#extras + 1] = best
+    kept[best] = true
+    list = best.breaks or {}
+    for index in *list
+      covered[index] = true
+  extras
+
+-- Série triée par compte : l'entrée de base de chaque compte (inchangée), puis
+-- ses entrées supplémentaires dans l'ordre du choix glouton.
+survey_series_of = (st, bar_variants) ->
+  counts, best = survey_base_entries st
   series = {}
   for count in *counts
-    entry = best[count]
-    series[#series + 1] = {
-      lines: count
-      scale: entry.scale
-      width: entry.width
-      height: entry.height
-    }
+    base = best[count]
+    series[#series + 1] = survey_series_entry st, base, false
+    for extra in *survey_extras st, count, base, bar_variants
+      series[#series + 1] = survey_series_entry st, extra, true
   series
 
 -- Sonde la série des nombres de systèmes atteignables dans [lo, hi].
 -- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
+-- Avec `breaks` (bonnes coupures d'un rendu) et `bar_variants` > 0, la série
+-- garde en plus, par compte, des échelles choisies pour leurs barres, et les
+-- `samples` échelles régulières sont évaluées après le raffinement.
 -- Le compte décroît presque monotone en l'échelle. Renvoie la série triée par
 -- compte, le nombre de passes et l'évaluation de l'échelle de base (svg et
 -- lines conservés) ; en cas d'échec de rendu, nil, passes, nil, err.
-survey_series = (render_at, base_scale, lo, hi, max_passes) ->
-  st = survey_state render_at, base_scale, max_passes
+survey_series = (render_at, base_scale, lo, hi, max_passes, breaks, bar_variants, samples) ->
+  bar_variants = math.max 0, math.floor (tonumber(bar_variants) or 0)
+  breaks = nil unless bar_variants > 0
+  st = survey_state render_at, base_scale, max_passes, breaks
   base = survey_evaluate st, base_scale
-  return nil, st.passes, nil, st.failure unless base
+  return nil, st.passes + st.sample_passes, nil, st.failure unless base
   survey_refine st, lo, hi
-  return nil, st.passes, nil, st.failure if st.failure
-  survey_series_of(st), st.passes, base
+  return nil, st.passes + st.sample_passes, nil, st.failure if st.failure
+  if st.breaks
+    survey_sample st, lo, hi, samples
+    return nil, st.passes + st.sample_passes, nil, st.failure if st.failure
+  survey_series_of(st, bar_variants), st.passes + st.sample_passes, base
 
 M = {
   :parse_size
@@ -933,7 +1039,12 @@ render_score = (source, w, opts, render_opts, original_source) ->
     -- l'échelle de base ; l'hôte lit la série dans M.targetlines_series.
     max_passes = tonumber render_opts.survey_max_passes
     max_passes = SURVEY_MAX_PASSES if max_passes == nil or max_passes != max_passes
-    series, passes, base, failure = survey_series render_at, base_scale, lo, hi, max_passes
+    bar_variants = tonumber render_opts.survey_bar_variants
+    bar_variants = 0 if bar_variants == nil or bar_variants != bar_variants
+    samples = tonumber render_opts.survey_samples
+    samples = 0 if samples == nil or samples != samples
+    series, passes, base, failure = survey_series render_at, base_scale, lo, hi,
+      max_passes, render_opts.survey_breaks, bar_variants, samples
     unless base
       return nil, nil, failure
     svg, lines = base.svg, base.lines

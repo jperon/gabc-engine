@@ -754,29 +754,38 @@ end
 local SURVEY_TOLERANCE = 0.001
 local SURVEY_MAX_PASSES = 24
 local survey_state
-survey_state = function(render_at, base_scale, max_passes)
+survey_state = function(render_at, base_scale, max_passes, breaks)
   max_passes = math.floor((tonumber(max_passes) or SURVEY_MAX_PASSES))
   max_passes = math.max(1, math.min(64, max_passes))
   return {
     render_at = render_at,
     max_passes = max_passes,
+    breaks = breaks,
     base_key = scale_key(base_scale),
     cache = { },
     entries = { },
     passes = 0,
+    sample_passes = 0,
     failure = nil
   }
 end
 local survey_evaluate
-survey_evaluate = function(st, scale)
+survey_evaluate = function(st, scale, sample_budget)
   local key = scale_key(scale)
   if st.cache[key] then
     return st.cache[key]
   end
-  if st.passes >= st.max_passes or st.failure then
-    return nil
+  if sample_budget then
+    if st.sample_passes >= sample_budget or st.failure then
+      return nil
+    end
+    st.sample_passes = st.sample_passes + 1
+  else
+    if st.passes >= st.max_passes or st.failure then
+      return nil
+    end
+    st.passes = st.passes + 1
   end
-  st.passes = st.passes + 1
   local svg, lines, err = st.render_at(scale)
   if not (svg) then
     st.failure = err or "rendu impossible"
@@ -792,6 +801,9 @@ survey_evaluate = function(st, scale)
   if key == st.base_key then
     entry.svg = svg
     entry.lines = lines
+  end
+  if st.breaks then
+    entry.breaks = st.breaks(svg, lines)
   end
   st.cache[key] = entry
   st.entries[#st.entries + 1] = entry
@@ -854,8 +866,56 @@ survey_refine = function(st, lo, hi)
     end
   end
 end
-local survey_series_of
-survey_series_of = function(st)
+local survey_sample_scales
+survey_sample_scales = function(lo, hi, count)
+  count = math.floor((tonumber(count) or 0))
+  if count <= 0 then
+    return { }
+  end
+  if count == 1 then
+    return {
+      lo
+    }
+  end
+  local step = (hi - lo) / (count - 1)
+  local scales = { }
+  for index = 0, count - 1 do
+    if index == count - 1 then
+      scales[#scales + 1] = hi
+    else
+      scales[#scales + 1] = lo + step * index
+    end
+  end
+  return scales
+end
+local survey_sample
+survey_sample = function(st, lo, hi, count)
+  local scales = survey_sample_scales(lo, hi, count)
+  for _index_0 = 1, #scales do
+    local scale = scales[_index_0]
+    if not (survey_evaluate(st, scale, #scales)) then
+      break
+    end
+  end
+end
+local survey_series_entry
+survey_series_entry = function(st, entry, extra)
+  local item = {
+    lines = entry.count,
+    scale = entry.scale,
+    width = entry.width,
+    height = entry.height
+  }
+  if st.breaks then
+    item.breaks = #(entry.breaks or { })
+    if extra then
+      item.extra = true
+    end
+  end
+  return item
+end
+local survey_base_entries
+survey_base_entries = function(st)
   local best = { }
   local _list_0 = st.entries
   for _index_0 = 1, #_list_0 do
@@ -870,31 +930,131 @@ survey_series_of = function(st)
     counts[#counts + 1] = count
   end
   table.sort(counts)
+  return counts, best
+end
+local survey_adds_break
+survey_adds_break = function(entry, covered)
+  local list = entry.breaks or { }
+  for _index_0 = 1, #list do
+    local index = list[_index_0]
+    if not (covered[index]) then
+      return true
+    end
+  end
+  return false
+end
+local survey_preferred
+survey_preferred = function(entry, best)
+  if not (best) then
+    return true
+  end
+  local score = #(entry.breaks or { })
+  local best_score = #(best.breaks or { })
+  if score > best_score then
+    return true
+  end
+  if score < best_score then
+    return false
+  end
+  local distance = math.abs(entry.scale - 1)
+  local best_distance = math.abs(best.scale - 1)
+  if distance < best_distance then
+    return true
+  end
+  if distance > best_distance then
+    return false
+  end
+  return entry.scale < best.scale
+end
+local survey_extras
+survey_extras = function(st, count, base, limit)
+  local extras = { }
+  if not (st.breaks and limit > 0) then
+    return extras
+  end
+  local covered = { }
+  local kept = { }
+  kept[base] = true
+  local list = base.breaks or { }
+  for _index_0 = 1, #list do
+    local index = list[_index_0]
+    covered[index] = true
+  end
+  while #extras < limit do
+    local best = nil
+    local _list_0 = st.entries
+    for _index_0 = 1, #_list_0 do
+      local _continue_0 = false
+      repeat
+        local entry = _list_0[_index_0]
+        if entry.count ~= count or kept[entry] then
+          _continue_0 = true
+          break
+        end
+        if not (survey_adds_break(entry, covered)) then
+          _continue_0 = true
+          break
+        end
+        if survey_preferred(entry, best) then
+          best = entry
+        end
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+    if not (best) then
+      break
+    end
+    extras[#extras + 1] = best
+    kept[best] = true
+    list = best.breaks or { }
+    for _index_0 = 1, #list do
+      local index = list[_index_0]
+      covered[index] = true
+    end
+  end
+  return extras
+end
+local survey_series_of
+survey_series_of = function(st, bar_variants)
+  local counts, best = survey_base_entries(st)
   local series = { }
   for _index_0 = 1, #counts do
     local count = counts[_index_0]
-    local entry = best[count]
-    series[#series + 1] = {
-      lines = count,
-      scale = entry.scale,
-      width = entry.width,
-      height = entry.height
-    }
+    local base = best[count]
+    series[#series + 1] = survey_series_entry(st, base, false)
+    local _list_0 = survey_extras(st, count, base, bar_variants)
+    for _index_1 = 1, #_list_0 do
+      local extra = _list_0[_index_1]
+      series[#series + 1] = survey_series_entry(st, extra, true)
+    end
   end
   return series
 end
 local survey_series
-survey_series = function(render_at, base_scale, lo, hi, max_passes)
-  local st = survey_state(render_at, base_scale, max_passes)
+survey_series = function(render_at, base_scale, lo, hi, max_passes, breaks, bar_variants, samples)
+  bar_variants = math.max(0, math.floor((tonumber(bar_variants) or 0)))
+  if not (bar_variants > 0) then
+    breaks = nil
+  end
+  local st = survey_state(render_at, base_scale, max_passes, breaks)
   local base = survey_evaluate(st, base_scale)
   if not (base) then
-    return nil, st.passes, nil, st.failure
+    return nil, st.passes + st.sample_passes, nil, st.failure
   end
   survey_refine(st, lo, hi)
   if st.failure then
-    return nil, st.passes, nil, st.failure
+    return nil, st.passes + st.sample_passes, nil, st.failure
   end
-  return survey_series_of(st), st.passes, base
+  if st.breaks then
+    survey_sample(st, lo, hi, samples)
+    if st.failure then
+      return nil, st.passes + st.sample_passes, nil, st.failure
+    end
+  end
+  return survey_series_of(st, bar_variants), st.passes + st.sample_passes, base
 end
 local M = {
   parse_size = parse_size,
@@ -1191,7 +1351,15 @@ render_score = function(source, w, opts, render_opts, original_source)
     if max_passes == nil or max_passes ~= max_passes then
       max_passes = SURVEY_MAX_PASSES
     end
-    local series, passes, base, failure = survey_series(render_at, base_scale, lo, hi, max_passes)
+    local bar_variants = tonumber(render_opts.survey_bar_variants)
+    if bar_variants == nil or bar_variants ~= bar_variants then
+      bar_variants = 0
+    end
+    local samples = tonumber(render_opts.survey_samples)
+    if samples == nil or samples ~= samples then
+      samples = 0
+    end
+    local series, passes, base, failure = survey_series(render_at, base_scale, lo, hi, max_passes, render_opts.survey_breaks, bar_variants, samples)
     if not (base) then
       return nil, nil, failure
     end
