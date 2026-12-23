@@ -483,6 +483,17 @@ ChantContext = oop.extend nil, {
     self.dropCapLines = 1
     self.dropCapPosition = "lastbaseline"
     self.dropCapAnchor = "baseline"
+    -- Lettrine image : échelle et décalages du dessin (voir DropCapImage),
+    -- posés par applyOptions. La boîte de mise en page ne les suit pas.
+    self.dropCapImageScale = 1
+    self.dropCapImageX = nil
+    self.dropCapImageY = nil
+    -- Résultat de la dernière mise en page (lu par gabc_engine après le
+    -- rendu) : géométrie de l'image dessinée, centre et débordement à gauche.
+    -- Un contexte neuf par rendu les remet à zéro.
+    self.dropcapGeometry = nil
+    self.dropcapCenter = nil
+    self.leftOverflow = 0
 
     self.defaultLanguage = D.defaultLanguage
     self.lyricCentering = "vowel"
@@ -2984,9 +2995,36 @@ DropCap = oop.extend TextElement, {
 
 -- Lettrine image : même boîte et même placement que la lettrine texte, mais
 -- le fragment SVG est une image et le retrait de chaque ligne suit le contour
--- du masque (gabc_dropcap.wrap_offsets). L'image est décodée par l'hôte
--- (gabc_env.load_image) : { width, height, rows, href }, rows étant le masque
--- binaire de l'encre et href l'URL SVG (chemin ou data:image/png;base64,...).
+-- du masque. L'image est décodée par l'hôte (gabc_env.load_image) :
+-- { width, height, rows, href }, rows étant le masque binaire de l'encre et
+-- href l'URL SVG (chemin ou data:image/png;base64,...).
+
+-- Encre d'un pixel de masque (même convention que gabc_dropcap) et bord droit
+-- de l'encre d'une ligne.
+dropcap_is_ink = (value) ->
+  if type(value) == "number"
+    return value > 0
+  elseif type(value) == "string"
+    return value != "" and value != "." and value != " "
+  value and true or false
+
+row_rightmost = (row, width) ->
+  return 0 unless row
+  for x = width, 1, -1
+    return x if dropcap_is_ink row[x]
+  0
+
+-- Décalage { value, unit } en unités SVG : « staff » en interlignes de portée,
+-- « svg » tel quel, « fraction » de la base (largeur ou hauteur dessinée).
+resolve_dropcap_offset = (spec, base, staff_interval) ->
+  return 0 unless spec
+  value = spec.value or 0
+  if spec.unit == "fraction"
+    return value * (base or 0)
+  elseif spec.unit == "svg"
+    return value
+  value * (staff_interval or 0)
+
 DropCapImage = oop.extend DropCap, {
   init: (self, ctxt, text, sourceIndex) ->
     DropCap.init self, ctxt, text, sourceIndex
@@ -2997,6 +3035,13 @@ DropCapImage = oop.extend DropCap, {
     self.margin = ctxt.dropCapImageMargin or self.padding
     self.lineIndents = nil
     self.indentsKey = nil
+    -- Échelle et décalages du dessin, et le contexte où consigner le
+    -- débordement à gauche (updateIndents n'a pas de contexte en argument).
+    self.drawScale = ctxt.dropCapImageScale or 1
+    self.drawX = ctxt.dropCapImageX
+    self.drawY = ctxt.dropCapImageY
+    self.staffInterval = ctxt.staffInterval or 0
+    self.ctxt = ctxt
   measureAtSize: (self, ctxt, size) ->
     DropCap.measureAtSize self, ctxt, size
     -- Boîte de l'image : du haut du dessin à la ligne de base (origin.y).
@@ -3017,30 +3062,85 @@ DropCapImage = oop.extend DropCap, {
     math.max 1, (math.ceil lines)
   placementX: (self, staffLeft) -> self.padding + self.bounds.width / 2
   paddingLeftFor: (self, staffLeft) -> 0
+  -- Géométrie réellement dessinée : bounds et origin restent ceux de la
+  -- boîte ajustée aux lignes ; seuls le dessin et les retraits suivent
+  -- l'échelle et les décalages.
+  drawnGeometry: (self) ->
+    scale = self.drawScale or 1
+    height = self.bounds.height * scale
+    {
+      scale: scale
+      width: self.bounds.width * scale
+      height: height
+      origin: self.origin.y * scale
+      left: self.padding +
+        resolve_dropcap_offset(self.drawX, self.bounds.width * scale, self.staffInterval)
+      yoffset: resolve_dropcap_offset(self.drawY, height, self.staffInterval)
+    }
   updateIndents: (self) ->
-    key = "#{self.bounds.height}|#{self.linesBeside}|#{self.margin}"
+    geometry = self\drawnGeometry!
+    key = table.concat {
+      geometry.height, self.linesBeside, self.margin,
+      geometry.scale, geometry.left, geometry.yoffset,
+    }, "|"
     return if self.indentsKey == key
     self.indentsKey = key
     self.lineIndents = {}
-    return unless self.image and self.image.rows and self.bounds.height > 0
-    height = self.image.height or #self.image.rows
-    return unless height > 0
-    scale = self.bounds.height / height
-    margin = self.margin / scale
-    band = height / (self.linesBeside or 1)
-    offsets = (require "gabc_dropcap").wrap_offsets self.image, band, margin
-    for i = 1, #offsets
-      self.lineIndents[i] = if offsets[i] > 0 then self.padding + offsets[i] * scale else 0
+    return unless self.image and self.image.rows and geometry.height > 0
+    image_height = self.image.height or #self.image.rows
+    return if image_height <= 0
+    image_width = self.image.width or (self.image.rows[1] and #self.image.rows[1]) or 0
+    image_scale = geometry.height / image_height
+    lines = self.linesBeside or 1
+    band = image_height / lines
+    -- Un décalage y positif descend l'image : les bandes remontent d'autant.
+    shift = geometry.yoffset / image_scale
+    -- Les systèmes ne sont pas forcément répartis régulièrement dans
+    -- l'image : chaque bande est élargie pour qu'une ligne dont l'étendue
+    -- franchit une frontière dégage encore l'encre de la bande voisine.
+    overlap = band * 0.1
+    self.ctxt.leftOverflow = math.max self.ctxt.leftOverflow, -geometry.left
+    for band_index = 1, lines
+      lower = (band_index - 1) * band - shift - overlap
+      upper = band_index * band - shift + overlap
+      y0 = math.max(1, math.floor(lower) + 1)
+      y1 = math.min(image_height, math.ceil(upper))
+      -- Sous la dernière ligne couverte il n'y a plus de bande : garder
+      -- toutes les lignes restantes pour que la dernière dégage le bas.
+      if band_index == lines
+        y1 = image_height
+      rightmost = 0
+      for y = y0, y1
+        x = row_rightmost self.image.rows[y], image_width
+        if x > rightmost
+          rightmost = x
+      if rightmost > 0
+        -- Retrait depuis le bord gauche du système : gauche de l'image,
+        -- largeur d'encre, marge. Borné à 0 : le texte ne commence jamais
+        -- à gauche du cadre.
+        self.lineIndents[band_index] = math.max(0,
+          geometry.left + rightmost * image_scale + self.margin)
+      else
+        self.lineIndents[band_index] = 0
   indentForLine: (self, lineIndex) ->
     self\updateIndents!
     self.lineIndents[lineIndex + 1] or 0
   createSvgFragment: (self, ctxt) ->
     return "" unless self.image and self.image.href and self.bounds.width > 0
+    geometry = self\drawnGeometry!
+    ctxt.leftOverflow = math.max ctxt.leftOverflow, -geometry.left
+    ctxt.dropcapCenter = geometry.left + geometry.width / 2
+    ctxt.dropcapGeometry = {
+      x: geometry.left
+      y: self.bounds.y - geometry.origin + geometry.yoffset
+      width: geometry.width
+      height: geometry.height
+    }
     QuickSvg.createFragment "image", A(
-      "x", self.bounds.x - self.bounds.width / 2,
-      "y", self.bounds.y - self.origin.y,
-      "width", self.bounds.width,
-      "height", self.bounds.height,
+      "x", geometry.left,
+      "y", self.bounds.y - geometry.origin + geometry.yoffset,
+      "width", geometry.width,
+      "height", geometry.height,
       "xlink:href", self.image.href,
       "class", "dropCapImage"), ""
 }
@@ -3109,6 +3209,24 @@ Annotation = oop.extend TextElement, {
     if strategy == TextMeasuringStrategy.Svg
       return nil
     { top: -self.origin.y, bottom: self.bounds.height - self.origin.y }
+  -- Une ligne d'annotation appartenant à un groupe (Annotations) reçoit ici
+  -- le décalage du groupe, que seule updateBounds applique ailleurs ; avec une
+  -- lettrine image, elle se centre sur l'image réellement dessinée. Les bounds
+  -- sont rendus après le dessin : rien ne change durablement.
+  createSvgFragment: (self, ctxt) ->
+    x, y = self.bounds.x, self.bounds.y
+    group = self.annotationsGroup
+    if group
+      self.bounds.x = x + group.bounds.x
+      self.bounds.y = y + group.bounds.y
+    if ctxt.dropcapCenter != nil
+      self.bounds.x = ctxt.dropcapCenter
+    -- L'annotation peut déborder plus à gauche que la lettrine.
+    ctxt.leftOverflow = math.max ctxt.leftOverflow, self.bounds.width / 2 - self.bounds.x
+    fragment = TextElement.createSvgFragment self, ctxt
+    self.bounds.x = x
+    self.bounds.y = y
+    fragment
 }
 
 -- Drawing.ts:5594
@@ -3121,6 +3239,9 @@ Annotations = oop.extend ChantLayoutElement, {
     pads = {}
     for annotation in *self.annotations
       pads[#pads + 1] = annotation.padding
+      -- Chaque ligne retrouve son groupe au dessin (voir
+      -- Annotation.createSvgFragment).
+      annotation.annotationsGroup = self
     self.padding = js.jsmax unpack(pads)
   updateBounds: (self, multiplier) ->
     multiplier = 1 if not multiplier
@@ -3157,11 +3278,9 @@ Annotations = oop.extend ChantLayoutElement, {
             y += annotation\lineBreakHeight ctxt, span
         y += fontSize * (self.lineHeight or annotation\lineSpacing(ctxt))
   createSvgFragment: (self, ctxt) ->
-    self\updateBounds!
     result = {}
     for annotation in *self.annotations
       result[#result + 1] = annotation\createSvgFragment ctxt
-    self\updateBounds -1
     table.concat result
 }
 

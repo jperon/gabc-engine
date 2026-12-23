@@ -689,6 +689,12 @@ local ChantContext = oop.extend(nil, {
     self.dropCapLines = 1
     self.dropCapPosition = "lastbaseline"
     self.dropCapAnchor = "baseline"
+    self.dropCapImageScale = 1
+    self.dropCapImageX = nil
+    self.dropCapImageY = nil
+    self.dropcapGeometry = nil
+    self.dropcapCenter = nil
+    self.leftOverflow = 0
     self.defaultLanguage = D.defaultLanguage
     self.lyricCentering = "vowel"
     self.lyricWidthScale = 1
@@ -3985,6 +3991,40 @@ local DropCap = oop.extend(TextElement, {
   textBesideDropCap = false,
   fitToOneLine = false
 })
+local dropcap_is_ink
+dropcap_is_ink = function(value)
+  if type(value) == "number" then
+    return value > 0
+  elseif type(value) == "string" then
+    return value ~= "" and value ~= "." and value ~= " "
+  end
+  return value and true or false
+end
+local row_rightmost
+row_rightmost = function(row, width)
+  if not (row) then
+    return 0
+  end
+  for x = width, 1, -1 do
+    if dropcap_is_ink(row[x]) then
+      return x
+    end
+  end
+  return 0
+end
+local resolve_dropcap_offset
+resolve_dropcap_offset = function(spec, base, staff_interval)
+  if not (spec) then
+    return 0
+  end
+  local value = spec.value or 0
+  if spec.unit == "fraction" then
+    return value * (base or 0)
+  elseif spec.unit == "svg" then
+    return value
+  end
+  return value * (staff_interval or 0)
+end
 local DropCapImage = oop.extend(DropCap, {
   init = function(self, ctxt, text, sourceIndex)
     DropCap.init(self, ctxt, text, sourceIndex)
@@ -3999,6 +4039,11 @@ local DropCapImage = oop.extend(DropCap, {
     self.margin = ctxt.dropCapImageMargin or self.padding
     self.lineIndents = nil
     self.indentsKey = nil
+    self.drawScale = ctxt.dropCapImageScale or 1
+    self.drawX = ctxt.dropCapImageX
+    self.drawY = ctxt.dropCapImageY
+    self.staffInterval = ctxt.staffInterval or 0
+    self.ctxt = ctxt
   end,
   measureAtSize = function(self, ctxt, size)
     DropCap.measureAtSize(self, ctxt, size)
@@ -4033,29 +4078,66 @@ local DropCapImage = oop.extend(DropCap, {
   paddingLeftFor = function(self, staffLeft)
     return 0
   end,
+  drawnGeometry = function(self)
+    local scale = self.drawScale or 1
+    local height = self.bounds.height * scale
+    return {
+      scale = scale,
+      width = self.bounds.width * scale,
+      height = height,
+      origin = self.origin.y * scale,
+      left = self.padding + resolve_dropcap_offset(self.drawX, self.bounds.width * scale, self.staffInterval),
+      yoffset = resolve_dropcap_offset(self.drawY, height, self.staffInterval)
+    }
+  end,
   updateIndents = function(self)
-    local key = tostring(self.bounds.height) .. "|" .. tostring(self.linesBeside) .. "|" .. tostring(self.margin)
+    local geometry = self:drawnGeometry()
+    local key = table.concat({
+      geometry.height,
+      self.linesBeside,
+      self.margin,
+      geometry.scale,
+      geometry.left,
+      geometry.yoffset
+    }, "|")
     if self.indentsKey == key then
       return 
     end
     self.indentsKey = key
     self.lineIndents = { }
-    if not (self.image and self.image.rows and self.bounds.height > 0) then
+    if not (self.image and self.image.rows and geometry.height > 0) then
       return 
     end
-    local height = self.image.height or #self.image.rows
-    if not (height > 0) then
+    local image_height = self.image.height or #self.image.rows
+    if image_height <= 0 then
       return 
     end
-    local scale = self.bounds.height / height
-    local margin = self.margin / scale
-    local band = height / (self.linesBeside or 1)
-    local offsets = (require("gabc_dropcap")).wrap_offsets(self.image, band, margin)
-    for i = 1, #offsets do
-      if offsets[i] > 0 then
-        self.lineIndents[i] = self.padding + offsets[i] * scale
+    local image_width = self.image.width or (self.image.rows[1] and #self.image.rows[1]) or 0
+    local image_scale = geometry.height / image_height
+    local lines = self.linesBeside or 1
+    local band = image_height / lines
+    local shift = geometry.yoffset / image_scale
+    local overlap = band * 0.1
+    self.ctxt.leftOverflow = math.max(self.ctxt.leftOverflow, -geometry.left)
+    for band_index = 1, lines do
+      local lower = (band_index - 1) * band - shift - overlap
+      local upper = band_index * band - shift + overlap
+      local y0 = math.max(1, math.floor(lower) + 1)
+      local y1 = math.min(image_height, math.ceil(upper))
+      if band_index == lines then
+        y1 = image_height
+      end
+      local rightmost = 0
+      for y = y0, y1 do
+        local x = row_rightmost(self.image.rows[y], image_width)
+        if x > rightmost then
+          rightmost = x
+        end
+      end
+      if rightmost > 0 then
+        self.lineIndents[band_index] = math.max(0, geometry.left + rightmost * image_scale + self.margin)
       else
-        self.lineIndents[i] = 0
+        self.lineIndents[band_index] = 0
       end
     end
   end,
@@ -4067,7 +4149,16 @@ local DropCapImage = oop.extend(DropCap, {
     if not (self.image and self.image.href and self.bounds.width > 0) then
       return ""
     end
-    return QuickSvg.createFragment("image", A("x", self.bounds.x - self.bounds.width / 2, "y", self.bounds.y - self.origin.y, "width", self.bounds.width, "height", self.bounds.height, "xlink:href", self.image.href, "class", "dropCapImage"), "")
+    local geometry = self:drawnGeometry()
+    ctxt.leftOverflow = math.max(ctxt.leftOverflow, -geometry.left)
+    ctxt.dropcapCenter = geometry.left + geometry.width / 2
+    ctxt.dropcapGeometry = {
+      x = geometry.left,
+      y = self.bounds.y - geometry.origin + geometry.yoffset,
+      width = geometry.width,
+      height = geometry.height
+    }
+    return QuickSvg.createFragment("image", A("x", geometry.left, "y", self.bounds.y - geometry.origin + geometry.yoffset, "width", geometry.width, "height", geometry.height, "xlink:href", self.image.href, "class", "dropCapImage"), "")
   end
 })
 local TitleTextElement = oop.extend(TextElement, {
@@ -4171,6 +4262,22 @@ local Annotation = oop.extend(TextElement, {
       top = -self.origin.y,
       bottom = self.bounds.height - self.origin.y
     }
+  end,
+  createSvgFragment = function(self, ctxt)
+    local x, y = self.bounds.x, self.bounds.y
+    local group = self.annotationsGroup
+    if group then
+      self.bounds.x = x + group.bounds.x
+      self.bounds.y = y + group.bounds.y
+    end
+    if ctxt.dropcapCenter ~= nil then
+      self.bounds.x = ctxt.dropcapCenter
+    end
+    ctxt.leftOverflow = math.max(ctxt.leftOverflow, self.bounds.width / 2 - self.bounds.x)
+    local fragment = TextElement.createSvgFragment(self, ctxt)
+    self.bounds.x = x
+    self.bounds.y = y
+    return fragment
   end
 })
 local Annotations = oop.extend(ChantLayoutElement, {
@@ -4185,6 +4292,7 @@ local Annotations = oop.extend(ChantLayoutElement, {
     for _index_0 = 1, #_list_0 do
       local annotation = _list_0[_index_0]
       pads[#pads + 1] = annotation.padding
+      annotation.annotationsGroup = self
     end
     self.padding = js.jsmax(unpack(pads))
   end,
@@ -4243,14 +4351,12 @@ local Annotations = oop.extend(ChantLayoutElement, {
     end
   end,
   createSvgFragment = function(self, ctxt)
-    self:updateBounds()
     local result = { }
     local _list_0 = self.annotations
     for _index_0 = 1, #_list_0 do
       local annotation = _list_0[_index_0]
       result[#result + 1] = annotation:createSvgFragment(ctxt)
     end
-    self:updateBounds(-1)
     return table.concat(result)
   end
 })

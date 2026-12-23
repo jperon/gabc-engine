@@ -169,10 +169,12 @@ dessin d'un glyphe), soit déjà réglées par une autre option.
 
 `gabc_engine.moon` a déjà ses propres réglages pour les échelles et la
 lettrine : `set_sizes` (`note_scale`, `text_scale`, `nabc_scale`),
-`set_base_sizes` (`base_staff`, `base_text`) et les options `dropCapLines`,
-`dropCapImageHeight`, `dropCapMargin`. Seules restent en dur la largeur de
-secours de `parse_size` (400) et les capacités de pagination, qui ne sont pas
-des dimensions de gravure.
+`set_base_sizes` (`base_staff`, `base_text`), les options `dropCapLines`,
+`dropCapImageHeight`, `dropCapMargin`, et l'échelle/les décalages du dessin de
+la lettrine image (`dropCapImageScale`, `dropCapImageX`, `dropCapImageY`, voir
+dropcap-image.md). Seules restent en dur la largeur de secours de `parse_size`
+(400) et les capacités de pagination, qui ne sont pas des dimensions de
+gravure.
 
 ## API
 

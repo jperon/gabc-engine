@@ -105,10 +105,14 @@ applyOptions = (ctxt, opts) ->
     ctxt\clearTextCache!
   ctxt.dropCapLines = opts.dropCapLines if opts.dropCapLines != nil
   -- Lettrine image : image déjà décodée par l'hôte ({ width, height, rows,
-  -- href }), hauteur facultative en lignes et marge en interlignes de portée.
+  -- href }), hauteur facultative en lignes, marge en interlignes de portée,
+  -- puis échelle et décalages du dessin ({ value, unit }, voir DropCapImage).
   ctxt.dropCapImage = opts.dropCapImage if opts.dropCapImage
   ctxt.dropCapImageHeight = opts.dropCapImageHeight if opts.dropCapImageHeight
   ctxt.dropCapImageMargin = opts.dropCapImageMargin * ctxt.staffInterval if opts.dropCapImageMargin
+  ctxt.dropCapImageScale = opts.dropCapImageScale if opts.dropCapImageScale != nil
+  ctxt.dropCapImageX = opts.dropCapImageX if opts.dropCapImageX != nil
+  ctxt.dropCapImageY = opts.dropCapImageY if opts.dropCapImageY != nil
   ctxt.modeNumberSystem = opts.mode_number_system if opts.mode_number_system
   ctxt.translationCentering = opts.translationCentering if opts.translationCentering != nil
   ctxt.eolCustos = opts.eolCustos if opts.eolCustos != nil
@@ -227,7 +231,12 @@ render_svg = (source, width, opts) ->
       score\performLayout ctxt
       score\layoutChantLines ctxt, relayoutWidth
   svg = score\createSvg ctxt
-  svg, line_extents score
+  -- Résultat de cette mise en page : géométrie de la lettrine dessinée et
+  -- débordement à gauche, consommés par gabc_engine après le rendu.
+  svg, line_extents(score), {
+    dropcap_geometry: ctxt.dropcapGeometry
+    left_overflow: ctxt.leftOverflow
+  }
 
 return {
   :render_svg

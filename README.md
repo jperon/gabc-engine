@@ -127,12 +127,20 @@ win):
   back.
 - `dropCapMargin = intervals` (option): gap after the rightmost ink pixel, in
   staff intervals; defaults to the drop cap padding (one interval).
+- `dropCapImageScale = factor` (option): drawn scale of the image, independent
+  of its height in lines; defaults to 1.
+- `dropCapImageX` / `dropCapImageY` (options): drawn offsets as
+  `{ value, unit }`, unit `staff` (staff intervals, the default), `svg` (SVG
+  user units) or `fraction` (of the drawn width for x, height for y); default 0.
 
 With an image, each line's left inset is not the image box width but the
-rightmost ink pixel in the vertical band of that line, plus the margin: the
-outline drives the wrapping (`gabc_dropcap.wrap_offsets`). The image is drawn
-through the same drawing layer as the text drop cap, as an SVG `<image>`
-element inside the score.
+rightmost ink pixel in the vertical band of that line (bands overlap by 10 %
+and follow the y offset), plus the margin: the outline drives the wrapping.
+The layout box is unchanged: only the drawn image and the insets follow the
+scale and offsets. The image is drawn through the same drawing layer as the
+text drop cap, as an SVG `<image>` element inside the score. The engine
+reports the last layout's drawn geometry and left overflow as
+`dropcap_geometry` and `left_overflow` (see docs/agents/dropcap-image.md).
 
 ### Host image decoding
 
