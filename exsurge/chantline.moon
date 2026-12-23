@@ -2851,11 +2851,11 @@ nearestStructural = (line, notation) ->
     k -= 1
   nil
 
--- ChantLine.ts:2752
-ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNotationBoundary, condensableSpaces) ->
-  condensableSpaces = { sum: 0 } if condensableSpaces == nil
-  condensableSpaces.sum = 0 if condensableSpaces.sum == nil
-  space = { notation: curr, total: 0, condensable: 0 }
+-- Étapes nommées de ChantLine.positionNotationElement : position après la
+-- notation précédente, espace condensable, paroles décalées, préfixe réservé.
+-- Mêmes ordres d'effets et mêmes arrondis que le corps d'origine.
+
+positionAfterPrev = (self, ctxt, prev, curr, prevLyrics) ->
   fixedX = false
   if (not curr.hasNoWidth or curr.firstWithNoWidth == curr) and prev.firstWithNoWidth
     curr.bounds.x = prev.firstWithNoWidth.bounds.x
@@ -2874,8 +2874,10 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
         self.staffRight - LyricArray.getRight(prevLyrics) - ctxt.minLyricWordSpacing
   elseif not fixedX
     curr.bounds.x += prev.calculatedTrailingSpace
-  -- Une barre reçoit l'espace de son type des deux côtés (bar@..., Gregorio) :
-  -- après le glyphe dans Divider.performLayout, avant ici.
+  fixedX
+
+-- Barre : espace de son type des deux côtés, puis début de mot éventuel.
+placeAfterDivider = (self, ctxt, prev, curr) ->
   if curr.isDivider
     curr.bounds.x += S.barSpace ctxt, curr
     curr.bounds.x = math.max curr.bounds.x, prev.bounds\right! + minimumDividerSpace(ctxt, curr)
@@ -2883,6 +2885,121 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     self.numNotationsOnLine > 0 and startsWordWithLyrics(curr)
   if startsWord
     curr.bounds.x += ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
+  startsWord
+
+-- Alignement des nabc : l'espace avant la notation absorbe le décalage.
+alignNabcSpace = (self, ctxt, prev, curr, space) ->
+  if curr.firstOfParentheses or curr.nabcNeumes
+    notations = self.score.notations
+    stop = if prev.notationIndex != nil and notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
+    shift = math.max 0, nabcRight(self, curr.notationIndex - 1, stop) - prev.bounds\right!
+    if ctxt.nabcAlignment == "neume"
+      for nabc in *(curr.nabcNeumes or {})
+        shift += math.max 0, (if nabc then -nabc.bounds.x else 0)
+    curr.bounds.x += shift
+    space.total += shift
+
+-- Décalage des paroles marquées `clear` : jusqu'à la notation précédente ou la
+-- fin des paroles précédentes.
+clearedLyricsShift = (self, curr, prev, prevLyrics) ->
+  shift = 0
+  for lyric in *curr.lyrics
+    continue unless lyric.clear
+    shift = math.max shift, prev.bounds\right! - lyric\getLeft!
+    if #prevLyrics > 0
+      shift = math.max shift, LyricArray.getRight(prevLyrics) - curr.bounds.x
+  shift
+
+-- Première notation d'une ligne : borner les paroles à gauche et rendre leur
+-- bord droit maximal (l'appelant décide alors si l'ensemble tient).
+boundFirstNotationLyrics = (self, ctxt, curr, space) ->
+  maxRight = self\notationRight(curr) + curr.calculatedTrailingSpace
+  for i = 1, #curr.lyrics
+    currLyric = curr.lyrics[i]
+    needsConnector = currLyric\allowsConnector! and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
+    currLyric\setNeedsConnector needsConnector
+    minLeft = math.max self.staffLeft - self.paddingLeft,
+      self.startingClef.bounds\right! + ctxt.intraNeumeSpacing / 2
+    if currLyric\getLeft! < minLeft
+      curr.bounds.x -= currLyric\getLeft! - minLeft
+    space.condensable = math.min space.condensable, currLyric\getLeft! - minLeft
+    maxRight = math.max maxRight, currLyric\getRight! - (currLyric.protrusionWidth or 0)
+  maxRight
+
+-- Largeurs de connecteur des paroles précédentes, de droite à gauche.
+setTrailingConnectorWidths = (self, ctxt, curr, prevLyrics) ->
+  i = math.min(#curr.lyrics, #prevLyrics) - 1
+  while i >= 0
+    pLyrics = prevLyrics[i + 1]
+    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth)
+      currLyricLeft = curr.lyrics[i + 1]\getLeft!
+      prevLyricRight = pLyrics\getRight! - pLyrics.connectorWidth
+      spaceBetweenSyls = currLyricLeft - prevLyricRight
+      spaceBetweenSyls = 0 if spaceBetweenSyls >= ctxt.hyphenWidth
+      -- Connecteur forcé (tiret écrit dans le GABC) : garder l'espace
+      -- minimal des fins de ligne, au lieu de l'écraser à l'espace restant.
+      if pLyrics.forceConnector and spaceBetweenSyls > 0 and
+          spaceBetweenSyls < ctxt.minLyricWordSpacing
+        spaceBetweenSyls = ctxt.minLyricWordSpacing
+      pLyrics\setConnectorWidth spaceBetweenSyls
+    i -= 1
+
+-- Un préfixe de paroles déborde à gauche de sa note : après une clé ou une
+-- barre, lui réserver la place, puis retirer l'excédent des espaces
+-- condensables qui précèdent. Rend le décalage appliqué (0 sans effet).
+reservePrefixSpace = (self, ctxt, curr, prevLyrics, condensableSpaces) ->
+  hasPrefix = false
+  if curr\hasLyrics!
+    for lyric in *curr.lyrics
+      hasPrefix = true if hasLyricPrefix ctxt, lyric
+  structural = if hasPrefix then nearestStructural(self, curr) else nil
+  return 0 unless structural
+  minLeft = structural.bounds\right! + ctxt.intraNeumeSpacing / 2
+  shift = 0
+  for lyric in *curr.lyrics
+    continue unless hasLyricPrefix ctxt, lyric
+    shift = math.max shift, minLeft - lyric\getLeft!
+  return 0 unless shift > 0.01
+  curr.bounds.x += shift
+  -- Réduction maximale encore permise avant de recoller à la clé/barre ou à la
+  -- parole précédente : on retire l'excédent des espaces condensables qui
+  -- précèdent, de droite à gauche.
+  allowed = math.huge
+  for i, lyric in ipairs curr.lyrics
+    continue unless hasLyricPrefix ctxt, lyric
+    allowed = math.min allowed, math.max(0, lyric\getLeft! - minLeft)
+    if prevLyrics[i]
+      allowed = math.min allowed,
+        math.max(0, lyric\getLeft! - prevLyrics[i]\getRight! - ctxt.minLyricWordSpacing)
+  if allowed < math.huge
+    runSum = 0
+    k = #condensableSpaces
+    while k >= 1
+      s = condensableSpaces[k]
+      break if s.notation\hasLyrics!
+      runSum += s.condensable
+      k -= 1
+    excess = runSum - allowed
+    k = #condensableSpaces
+    while k >= 1 and excess > 0.0001
+      s = condensableSpaces[k]
+      break if s.notation\hasLyrics!
+      take = math.min s.condensable, excess
+      s.condensable -= take
+      condensableSpaces.sum -= take
+      excess -= take
+      k -= 1
+  shift
+
+-- ChantLine.ts:2752
+ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNotationBoundary, condensableSpaces) ->
+  condensableSpaces = { sum: 0 } if condensableSpaces == nil
+  condensableSpaces.sum = 0 if condensableSpaces.sum == nil
+  space = { notation: curr, total: 0, condensable: 0 }
+  fixedX = positionAfterPrev self, ctxt, prev, curr, prevLyrics
+  -- Une barre reçoit l'espace de son type des deux côtés (bar@..., Gregorio) :
+  -- après le glyphe dans Divider.performLayout, avant ici.
+  startsWord = placeAfterDivider self, ctxt, prev, curr
   startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex != nil and
     self.score.notations[curr.notationIndex + 1] == curr and self\startsWithClefChangeAt(curr.notationIndex)
   if curr.hasNoWidth or fixedX
@@ -2907,50 +3024,23 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
     if curr.isDivider
       space.condensable = math.min space.condensable,
         math.max 0, space.total - minimumDividerSpace(ctxt, curr)
-    if curr.firstOfParentheses or curr.nabcNeumes
-      notations = self.score.notations
-      stop = if prev.notationIndex != nil and notations[prev.notationIndex + 1] == prev then prev.notationIndex else self.notationsStartIndex
-      shift = math.max 0, nabcRight(self, curr.notationIndex - 1, stop) - prev.bounds\right!
-      if ctxt.nabcAlignment == "neume"
-        for nabc in *(curr.nabcNeumes or {})
-          shift += math.max 0, (if nabc then -nabc.bounds.x else 0)
-      curr.bounds.x += shift
-      space.total += shift
+    alignNabcSpace self, ctxt, prev, curr, space
   space.condensable = 0 if startsWithClefChange
   -- L'espace inter-verbal ajouté au début d'un mot est lui aussi un minimum :
   -- la condensation ne doit pas souder les notes de deux mots.
   if startsWord
     space.minimum = math.max space.minimum or 0,
       ctxt.staffInterval * ctxt.dimensions.interwordspacenotes
-  currRight = -> self\notationRight curr
-  clearShift = ->
-    shift = 0
-    for lyric in *curr.lyrics
-      continue unless lyric.clear
-      shift = math.max shift, prev.bounds\right! - lyric\getLeft!
-      if #prevLyrics > 0
-        shift = math.max shift, LyricArray.getRight(prevLyrics) - curr.bounds.x
-    shift
   cleared = false
   for lyric in *curr.lyrics
     cleared = true if lyric.clear
   if cleared
-    shift = clearShift!
+    shift = clearedLyricsShift self, curr, prev, prevLyrics
     curr.bounds.x += shift
     space.total += shift
     space.condensable = 0
   if #prevLyrics == 0
-    maxRight = currRight! + curr.calculatedTrailingSpace
-    for i = 1, #curr.lyrics
-      currLyric = curr.lyrics[i]
-      needsConnector = currLyric\allowsConnector! and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
-      currLyric\setNeedsConnector needsConnector
-      minLeft = math.max self.staffLeft - self.paddingLeft,
-        self.startingClef.bounds\right! + ctxt.intraNeumeSpacing / 2
-      if currLyric\getLeft! < minLeft
-        curr.bounds.x -= currLyric\getLeft! - minLeft
-      space.condensable = math.min space.condensable, currLyric\getLeft! - minLeft
-      maxRight = math.max maxRight, currLyric\getRight! - (currLyric.protrusionWidth or 0)
+    maxRight = boundFirstNotationLyrics self, ctxt, curr, space
     if maxRight > rightNotationBoundary + condensableSpaces.sum + space.condensable
       return false
     condensableSpaces[#condensableSpaces + 1] = space
@@ -2963,7 +3053,7 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
       space.condensable = if startsWithClefChange then 0 else space.total * ctxt.condensingTolerance
   space.condensable = 0 if isClass curr, ChantLineBreak
   if curr\hasLyrics! == false
-    if currRight! + curr.calculatedTrailingSpace > rightNotationBoundary + condensableSpaces.sum + space.condensable
+    if self\notationRight(curr) + curr.calculatedTrailingSpace > rightNotationBoundary + condensableSpaces.sum + space.condensable
       return false
     condensableSpaces[#condensableSpaces + 1] = space
     condensableSpaces.sum += space.condensable
@@ -3047,69 +3137,15 @@ ChantLine.positionNotationElement = (self, ctxt, prevLyrics, prev, curr, rightNo
             condensed = true
     break unless #curr.lyrics > 1 and hasShifted and atLeastOneWithoutConnector
   condensableSpaces.sum = sumCondensable(condensableSpaces) if condensed
-  curr.bounds.x += clearShift! if cleared
-  -- Un préfixe de paroles déborde à gauche de sa note. Après une clé ou une
-  -- barre, lui réserver la place : il ne doit pas recouvrir l'élément
-  -- structurel, et la condensation ne doit pas reprendre cet écart.
-  hasPrefix = false
-  if curr\hasLyrics!
-    for lyric in *curr.lyrics
-      hasPrefix = true if hasLyricPrefix ctxt, lyric
-  structural = if hasPrefix then nearestStructural(self, curr) else nil
-  if structural
-    minLeft = structural.bounds\right! + ctxt.intraNeumeSpacing / 2
-    shift = 0
-    for lyric in *curr.lyrics
-      continue unless hasLyricPrefix ctxt, lyric
-      shift = math.max shift, minLeft - lyric\getLeft!
-    if shift > 0.01
-      curr.bounds.x += shift
-      space.total += shift
-      space.condensable = 0
-      -- Réduction maximale encore permise avant de recoller à la clé/barre ou
-      -- à la parole précédente : on retire l'excédent des espaces condensables
-      -- qui précèdent, de droite à gauche.
-      allowed = math.huge
-      for i, lyric in ipairs curr.lyrics
-        continue unless hasLyricPrefix ctxt, lyric
-        allowed = math.min allowed, math.max(0, lyric\getLeft! - minLeft)
-        if prevLyrics[i]
-          allowed = math.min allowed,
-            math.max(0, lyric\getLeft! - prevLyrics[i]\getRight! - ctxt.minLyricWordSpacing)
-      if allowed < math.huge
-        runSum = 0
-        k = #condensableSpaces
-        while k >= 1
-          s = condensableSpaces[k]
-          break if s.notation\hasLyrics!
-          runSum += s.condensable
-          k -= 1
-        excess = runSum - allowed
-        k = #condensableSpaces
-        while k >= 1 and excess > 0.0001
-          s = condensableSpaces[k]
-          break if s.notation\hasLyrics!
-          take = math.min s.condensable, excess
-          s.condensable -= take
-          condensableSpaces.sum -= take
-          excess -= take
-          k -= 1
-  i = math.min(#curr.lyrics, #prevLyrics) - 1
-  while i >= 0
-    pLyrics = prevLyrics[i + 1]
-    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth)
-      currLyricLeft = curr.lyrics[i + 1]\getLeft!
-      prevLyricRight = pLyrics\getRight! - pLyrics.connectorWidth
-      spaceBetweenSyls = currLyricLeft - prevLyricRight
-      spaceBetweenSyls = 0 if spaceBetweenSyls >= ctxt.hyphenWidth
-      -- Connecteur forcé (tiret écrit dans le GABC) : garder l'espace
-      -- minimal des fins de ligne, au lieu de l'écraser à l'espace restant.
-      if pLyrics.forceConnector and spaceBetweenSyls > 0 and
-          spaceBetweenSyls < ctxt.minLyricWordSpacing
-        spaceBetweenSyls = ctxt.minLyricWordSpacing
-      pLyrics\setConnectorWidth spaceBetweenSyls
-    i -= 1
-  if currRight! + curr.calculatedTrailingSpace < rightNotationBoundary + condensableSpaces.sum + space.condensable and
+  curr.bounds.x += clearedLyricsShift(self, curr, prev, prevLyrics) if cleared
+  -- Un préfixe de paroles déborde à gauche de sa note : après une clé ou une
+  -- barre, lui réserver la place (voir reservePrefixSpace).
+  prefixShift = reservePrefixSpace self, ctxt, curr, prevLyrics, condensableSpaces
+  if prefixShift > 0.01
+    space.total += prefixShift
+    space.condensable = 0
+  setTrailingConnectorWidths self, ctxt, curr, prevLyrics
+  if self\notationRight(curr) + curr.calculatedTrailingSpace < rightNotationBoundary + condensableSpaces.sum + space.condensable and
       (rightNotationBoundary == math.huge or
        LyricArray.getRight(curr.lyrics, true, true) <= self.staffRight + condensableSpaces.sum + space.condensable)
     if prev.isAccidental and not prev.hidden

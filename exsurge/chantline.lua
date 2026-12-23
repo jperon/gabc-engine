@@ -3927,20 +3927,8 @@ nearestStructural = function(line, notation)
   end
   return nil
 end
-ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr, rightNotationBoundary, condensableSpaces)
-  if condensableSpaces == nil then
-    condensableSpaces = {
-      sum = 0
-    }
-  end
-  if condensableSpaces.sum == nil then
-    condensableSpaces.sum = 0
-  end
-  local space = {
-    notation = curr,
-    total = 0,
-    condensable = 0
-  }
+local positionAfterPrev
+positionAfterPrev = function(self, ctxt, prev, curr, prevLyrics)
   local fixedX = false
   if (not curr.hasNoWidth or curr.firstWithNoWidth == curr) and prev.firstWithNoWidth then
     curr.bounds.x = prev.firstWithNoWidth.bounds.x
@@ -3966,6 +3954,10 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
   elseif not fixedX then
     curr.bounds.x = curr.bounds.x + prev.calculatedTrailingSpace
   end
+  return fixedX
+end
+local placeAfterDivider
+placeAfterDivider = function(self, ctxt, prev, curr)
   if curr.isDivider then
     curr.bounds.x = curr.bounds.x + S.barSpace(ctxt, curr)
     curr.bounds.x = math.max(curr.bounds.x, prev.bounds:right() + minimumDividerSpace(ctxt, curr))
@@ -3974,6 +3966,200 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
   if startsWord then
     curr.bounds.x = curr.bounds.x + (ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
   end
+  return startsWord
+end
+local alignNabcSpace
+alignNabcSpace = function(self, ctxt, prev, curr, space)
+  if curr.firstOfParentheses or curr.nabcNeumes then
+    local notations = self.score.notations
+    local stop
+    if prev.notationIndex ~= nil and notations[prev.notationIndex + 1] == prev then
+      stop = prev.notationIndex
+    else
+      stop = self.notationsStartIndex
+    end
+    local shift = math.max(0, nabcRight(self, curr.notationIndex - 1, stop) - prev.bounds:right())
+    if ctxt.nabcAlignment == "neume" then
+      local _list_0 = (curr.nabcNeumes or { })
+      for _index_0 = 1, #_list_0 do
+        local nabc = _list_0[_index_0]
+        shift = shift + math.max(0, ((function()
+          if nabc then
+            return -nabc.bounds.x
+          else
+            return 0
+          end
+        end)()))
+      end
+    end
+    curr.bounds.x = curr.bounds.x + shift
+    space.total = space.total + shift
+  end
+end
+local clearedLyricsShift
+clearedLyricsShift = function(self, curr, prev, prevLyrics)
+  local shift = 0
+  local _list_0 = curr.lyrics
+  for _index_0 = 1, #_list_0 do
+    local _continue_0 = false
+    repeat
+      local lyric = _list_0[_index_0]
+      if not (lyric.clear) then
+        _continue_0 = true
+        break
+      end
+      shift = math.max(shift, prev.bounds:right() - lyric:getLeft())
+      if #prevLyrics > 0 then
+        shift = math.max(shift, LyricArray.getRight(prevLyrics) - curr.bounds.x)
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return shift
+end
+local boundFirstNotationLyrics
+boundFirstNotationLyrics = function(self, ctxt, curr, space)
+  local maxRight = self:notationRight(curr) + curr.calculatedTrailingSpace
+  for i = 1, #curr.lyrics do
+    local currLyric = curr.lyrics[i]
+    local needsConnector = currLyric:allowsConnector() and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
+    currLyric:setNeedsConnector(needsConnector)
+    local minLeft = math.max(self.staffLeft - self.paddingLeft, self.startingClef.bounds:right() + ctxt.intraNeumeSpacing / 2)
+    if currLyric:getLeft() < minLeft then
+      curr.bounds.x = curr.bounds.x - (currLyric:getLeft() - minLeft)
+    end
+    space.condensable = math.min(space.condensable, currLyric:getLeft() - minLeft)
+    maxRight = math.max(maxRight, currLyric:getRight() - (currLyric.protrusionWidth or 0))
+  end
+  return maxRight
+end
+local setTrailingConnectorWidths
+setTrailingConnectorWidths = function(self, ctxt, curr, prevLyrics)
+  local i = math.min(#curr.lyrics, #prevLyrics) - 1
+  while i >= 0 do
+    local pLyrics = prevLyrics[i + 1]
+    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth) then
+      local currLyricLeft = curr.lyrics[i + 1]:getLeft()
+      local prevLyricRight = pLyrics:getRight() - pLyrics.connectorWidth
+      local spaceBetweenSyls = currLyricLeft - prevLyricRight
+      if spaceBetweenSyls >= ctxt.hyphenWidth then
+        spaceBetweenSyls = 0
+      end
+      if pLyrics.forceConnector and spaceBetweenSyls > 0 and spaceBetweenSyls < ctxt.minLyricWordSpacing then
+        spaceBetweenSyls = ctxt.minLyricWordSpacing
+      end
+      pLyrics:setConnectorWidth(spaceBetweenSyls)
+    end
+    i = i - 1
+  end
+end
+local reservePrefixSpace
+reservePrefixSpace = function(self, ctxt, curr, prevLyrics, condensableSpaces)
+  local hasPrefix = false
+  if curr:hasLyrics() then
+    local _list_0 = curr.lyrics
+    for _index_0 = 1, #_list_0 do
+      local lyric = _list_0[_index_0]
+      if hasLyricPrefix(ctxt, lyric) then
+        hasPrefix = true
+      end
+    end
+  end
+  local structural
+  if hasPrefix then
+    structural = nearestStructural(self, curr)
+  else
+    structural = nil
+  end
+  if not (structural) then
+    return 0
+  end
+  local minLeft = structural.bounds:right() + ctxt.intraNeumeSpacing / 2
+  local shift = 0
+  local _list_0 = curr.lyrics
+  for _index_0 = 1, #_list_0 do
+    local _continue_0 = false
+    repeat
+      local lyric = _list_0[_index_0]
+      if not (hasLyricPrefix(ctxt, lyric)) then
+        _continue_0 = true
+        break
+      end
+      shift = math.max(shift, minLeft - lyric:getLeft())
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  if not (shift > 0.01) then
+    return 0
+  end
+  curr.bounds.x = curr.bounds.x + shift
+  local allowed = math.huge
+  for i, lyric in ipairs(curr.lyrics) do
+    local _continue_0 = false
+    repeat
+      if not (hasLyricPrefix(ctxt, lyric)) then
+        _continue_0 = true
+        break
+      end
+      allowed = math.min(allowed, math.max(0, lyric:getLeft() - minLeft))
+      if prevLyrics[i] then
+        allowed = math.min(allowed, math.max(0, lyric:getLeft() - prevLyrics[i]:getRight() - ctxt.minLyricWordSpacing))
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  if allowed < math.huge then
+    local runSum = 0
+    local k = #condensableSpaces
+    while k >= 1 do
+      local s = condensableSpaces[k]
+      if s.notation:hasLyrics() then
+        break
+      end
+      runSum = runSum + s.condensable
+      k = k - 1
+    end
+    local excess = runSum - allowed
+    k = #condensableSpaces
+    while k >= 1 and excess > 0.0001 do
+      local s = condensableSpaces[k]
+      if s.notation:hasLyrics() then
+        break
+      end
+      local take = math.min(s.condensable, excess)
+      s.condensable = s.condensable - take
+      condensableSpaces.sum = condensableSpaces.sum - take
+      excess = excess - take
+      k = k - 1
+    end
+  end
+  return shift
+end
+ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr, rightNotationBoundary, condensableSpaces)
+  if condensableSpaces == nil then
+    condensableSpaces = {
+      sum = 0
+    }
+  end
+  if condensableSpaces.sum == nil then
+    condensableSpaces.sum = 0
+  end
+  local space = {
+    notation = curr,
+    total = 0,
+    condensable = 0
+  }
+  local fixedX = positionAfterPrev(self, ctxt, prev, curr, prevLyrics)
+  local startsWord = placeAfterDivider(self, ctxt, prev, curr)
   local startsWithClefChange = (isClass(curr, Custos) or js.truthy(curr.isClef)) and curr.notationIndex ~= nil and self.score.notations[curr.notationIndex + 1] == curr and self:startsWithClefChangeAt(curr.notationIndex)
   if curr.hasNoWidth or fixedX then
     space.total = 0
@@ -3996,65 +4182,13 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     if curr.isDivider then
       space.condensable = math.min(space.condensable, math.max(0, space.total - minimumDividerSpace(ctxt, curr)))
     end
-    if curr.firstOfParentheses or curr.nabcNeumes then
-      local notations = self.score.notations
-      local stop
-      if prev.notationIndex ~= nil and notations[prev.notationIndex + 1] == prev then
-        stop = prev.notationIndex
-      else
-        stop = self.notationsStartIndex
-      end
-      local shift = math.max(0, nabcRight(self, curr.notationIndex - 1, stop) - prev.bounds:right())
-      if ctxt.nabcAlignment == "neume" then
-        local _list_0 = (curr.nabcNeumes or { })
-        for _index_0 = 1, #_list_0 do
-          local nabc = _list_0[_index_0]
-          shift = shift + math.max(0, ((function()
-            if nabc then
-              return -nabc.bounds.x
-            else
-              return 0
-            end
-          end)()))
-        end
-      end
-      curr.bounds.x = curr.bounds.x + shift
-      space.total = space.total + shift
-    end
+    alignNabcSpace(self, ctxt, prev, curr, space)
   end
   if startsWithClefChange then
     space.condensable = 0
   end
   if startsWord then
     space.minimum = math.max(space.minimum or 0, ctxt.staffInterval * ctxt.dimensions.interwordspacenotes)
-  end
-  local currRight
-  currRight = function()
-    return self:notationRight(curr)
-  end
-  local clearShift
-  clearShift = function()
-    local shift = 0
-    local _list_0 = curr.lyrics
-    for _index_0 = 1, #_list_0 do
-      local _continue_0 = false
-      repeat
-        local lyric = _list_0[_index_0]
-        if not (lyric.clear) then
-          _continue_0 = true
-          break
-        end
-        shift = math.max(shift, prev.bounds:right() - lyric:getLeft())
-        if #prevLyrics > 0 then
-          shift = math.max(shift, LyricArray.getRight(prevLyrics) - curr.bounds.x)
-        end
-        _continue_0 = true
-      until true
-      if not _continue_0 then
-        break
-      end
-    end
-    return shift
   end
   local cleared = false
   local _list_0 = curr.lyrics
@@ -4065,24 +4199,13 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     end
   end
   if cleared then
-    local shift = clearShift()
+    local shift = clearedLyricsShift(self, curr, prev, prevLyrics)
     curr.bounds.x = curr.bounds.x + shift
     space.total = space.total + shift
     space.condensable = 0
   end
   if #prevLyrics == 0 then
-    local maxRight = currRight() + curr.calculatedTrailingSpace
-    for i = 1, #curr.lyrics do
-      local currLyric = curr.lyrics[i]
-      local needsConnector = currLyric:allowsConnector() and currLyric.dropCap and currLyric.originalText and currLyric.text == ""
-      currLyric:setNeedsConnector(needsConnector)
-      local minLeft = math.max(self.staffLeft - self.paddingLeft, self.startingClef.bounds:right() + ctxt.intraNeumeSpacing / 2)
-      if currLyric:getLeft() < minLeft then
-        curr.bounds.x = curr.bounds.x - (currLyric:getLeft() - minLeft)
-      end
-      space.condensable = math.min(space.condensable, currLyric:getLeft() - minLeft)
-      maxRight = math.max(maxRight, currLyric:getRight() - (currLyric.protrusionWidth or 0))
-    end
+    local maxRight = boundFirstNotationLyrics(self, ctxt, curr, space)
     if maxRight > rightNotationBoundary + condensableSpaces.sum + space.condensable then
       return false
     end
@@ -4104,7 +4227,7 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     space.condensable = 0
   end
   if curr:hasLyrics() == false then
-    if currRight() + curr.calculatedTrailingSpace > rightNotationBoundary + condensableSpaces.sum + space.condensable then
+    if self:notationRight(curr) + curr.calculatedTrailingSpace > rightNotationBoundary + condensableSpaces.sum + space.condensable then
       return false
     end
     condensableSpaces[#condensableSpaces + 1] = space
@@ -4229,110 +4352,15 @@ ChantLine.positionNotationElement = function(self, ctxt, prevLyrics, prev, curr,
     condensableSpaces.sum = sumCondensable(condensableSpaces)
   end
   if cleared then
-    curr.bounds.x = curr.bounds.x + clearShift()
+    curr.bounds.x = curr.bounds.x + clearedLyricsShift(self, curr, prev, prevLyrics)
   end
-  local hasPrefix = false
-  if curr:hasLyrics() then
-    local _list_1 = curr.lyrics
-    for _index_0 = 1, #_list_1 do
-      local lyric = _list_1[_index_0]
-      if hasLyricPrefix(ctxt, lyric) then
-        hasPrefix = true
-      end
-    end
+  local prefixShift = reservePrefixSpace(self, ctxt, curr, prevLyrics, condensableSpaces)
+  if prefixShift > 0.01 then
+    space.total = space.total + prefixShift
+    space.condensable = 0
   end
-  local structural
-  if hasPrefix then
-    structural = nearestStructural(self, curr)
-  else
-    structural = nil
-  end
-  if structural then
-    local minLeft = structural.bounds:right() + ctxt.intraNeumeSpacing / 2
-    local shift = 0
-    local _list_1 = curr.lyrics
-    for _index_0 = 1, #_list_1 do
-      local _continue_0 = false
-      repeat
-        local lyric = _list_1[_index_0]
-        if not (hasLyricPrefix(ctxt, lyric)) then
-          _continue_0 = true
-          break
-        end
-        shift = math.max(shift, minLeft - lyric:getLeft())
-        _continue_0 = true
-      until true
-      if not _continue_0 then
-        break
-      end
-    end
-    if shift > 0.01 then
-      curr.bounds.x = curr.bounds.x + shift
-      space.total = space.total + shift
-      space.condensable = 0
-      local allowed = math.huge
-      for i, lyric in ipairs(curr.lyrics) do
-        local _continue_0 = false
-        repeat
-          if not (hasLyricPrefix(ctxt, lyric)) then
-            _continue_0 = true
-            break
-          end
-          allowed = math.min(allowed, math.max(0, lyric:getLeft() - minLeft))
-          if prevLyrics[i] then
-            allowed = math.min(allowed, math.max(0, lyric:getLeft() - prevLyrics[i]:getRight() - ctxt.minLyricWordSpacing))
-          end
-          _continue_0 = true
-        until true
-        if not _continue_0 then
-          break
-        end
-      end
-      if allowed < math.huge then
-        local runSum = 0
-        local k = #condensableSpaces
-        while k >= 1 do
-          local s = condensableSpaces[k]
-          if s.notation:hasLyrics() then
-            break
-          end
-          runSum = runSum + s.condensable
-          k = k - 1
-        end
-        local excess = runSum - allowed
-        k = #condensableSpaces
-        while k >= 1 and excess > 0.0001 do
-          local s = condensableSpaces[k]
-          if s.notation:hasLyrics() then
-            break
-          end
-          local take = math.min(s.condensable, excess)
-          s.condensable = s.condensable - take
-          condensableSpaces.sum = condensableSpaces.sum - take
-          excess = excess - take
-          k = k - 1
-        end
-      end
-    end
-  end
-  local i = math.min(#curr.lyrics, #prevLyrics) - 1
-  while i >= 0 do
-    local pLyrics = prevLyrics[i + 1]
-    if pLyrics and pLyrics.needsConnector and js.truthy(pLyrics.connectorWidth) then
-      local currLyricLeft = curr.lyrics[i + 1]:getLeft()
-      local prevLyricRight = pLyrics:getRight() - pLyrics.connectorWidth
-      local spaceBetweenSyls = currLyricLeft - prevLyricRight
-      if spaceBetweenSyls >= ctxt.hyphenWidth then
-        spaceBetweenSyls = 0
-      end
-      if pLyrics.forceConnector and spaceBetweenSyls > 0 and spaceBetweenSyls < ctxt.minLyricWordSpacing then
-        spaceBetweenSyls = ctxt.minLyricWordSpacing
-      end
-      pLyrics:setConnectorWidth(spaceBetweenSyls)
-    end
-    i = i - 1
-  end
-  if currRight() + curr.calculatedTrailingSpace < rightNotationBoundary + condensableSpaces.sum + space.condensable and (rightNotationBoundary == math.huge or LyricArray.getRight(curr.lyrics, true, true) <= self.staffRight + condensableSpaces.sum + space.condensable) then
+  setTrailingConnectorWidths(self, ctxt, curr, prevLyrics)
+  if self:notationRight(curr) + curr.calculatedTrailingSpace < rightNotationBoundary + condensableSpaces.sum + space.condensable and (rightNotationBoundary == math.huge or LyricArray.getRight(curr.lyrics, true, true) <= self.staffRight + condensableSpaces.sum + space.condensable) then
     if prev.isAccidental and not prev.hidden then
       local shift = curr.bounds.x - prev.bounds.width - prev.calculatedTrailingSpace - prev.bounds.x
       prev.bounds.x = prev.bounds.x + shift
