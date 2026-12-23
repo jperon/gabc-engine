@@ -835,33 +835,8 @@ letter_of = function(height, clef)
   end
   return string.char((("c"):byte()) + p)
 end
-local euouae_termination
-euouae_termination = function(gabc, mode)
-  local tokens = euouae_tokens(gabc)
-  if not (tokens) then
-    return nil
-  end
-  local diff = difference_of(gabc, mode)
-  if not (diff) then
-    return nil
-  end
-  local tone = resolve(mode)
-  local term = tone and tone.terminations[diff]
-  if not (term) then
-    return nil
-  end
-  local clef = euouae_clef(gabc)
-  if not (clef) then
-    return nil
-  end
-  local eu, eu_token = { }, { }
-  for ti, tok in ipairs(tokens) do
-    for c in tok:gmatch("[a-m]") do
-      eu[#eu + 1] = letter_of(height_of(c, clef), tone.clef)
-      eu_token[#eu_token + 1] = ti
-    end
-  end
-  local formula = parse_notes(term.notes)
+local formula_runs
+formula_runs = function(formula)
   local fnotes, owners = { }, { }
   for t, tok in ipairs(formula) do
     for c in euouae_group(tok.notes):gmatch("[a-m]") do
@@ -875,6 +850,10 @@ euouae_termination = function(gabc, mode)
       end
     end
   end
+  return fnotes, owners
+end
+local euouae_runs
+euouae_runs = function(eu)
   local enotes, runs = { }, { }
   for i, c in ipairs(eu) do
     if #enotes == 0 or enotes[#enotes] ~= c then
@@ -886,140 +865,155 @@ euouae_termination = function(gabc, mode)
       table.insert(runs[#runs], i)
     end
   end
-  local offset = #enotes - #fnotes
-  if offset < 0 then
-    return nil
-  end
-  for k = 1, #fnotes do
-    if enotes[offset + k] ~= fnotes[k] then
-      return nil
+  return enotes, runs
+end
+local owner_of
+owner_of = function(formula, owners_k)
+  local owner = owners_k[1]
+  for _index_0 = 1, #owners_k do
+    local t = owners_k[_index_0]
+    if formula[t].accent then
+      owner = t
     end
   end
-  local assigned = { }
+  if not (formula[owner].accent) then
+    for _index_0 = 1, #owners_k do
+      local t = owners_k[_index_0]
+      if not (formula[t].open) then
+        owner = t
+      end
+    end
+  end
+  return owner
+end
+local last_accent_of
+last_accent_of = function(formula)
   local last_accent = 0
   for t = 1, #formula do
     if formula[t].accent then
       last_accent = t
     end
   end
-  for k = 1, #fnotes do
-    local owner = owners[k][1]
-    local _list_1 = owners[k]
-    for _index_0 = 1, #_list_1 do
-      local t = _list_1[_index_0]
-      if formula[t].accent then
-        owner = t
-      end
+  return last_accent
+end
+local run_spans
+run_spans = function(run, eu_token)
+  for i = 2, #run do
+    if eu_token[run[i]] ~= eu_token[run[1]] then
+      return true
     end
-    if not (formula[owner].accent) then
-      local _list_2 = owners[k]
-      for _index_0 = 1, #_list_2 do
-        local t = _list_2[_index_0]
-        if not (formula[t].open) then
-          owner = t
-        end
-      end
+  end
+  return false
+end
+local share_open_after_accent
+share_open_after_accent = function(st, assigned, k, owner, note)
+  local formula = st.formula
+  local last_accent = st.last_accent
+  local _list_1 = st.owners[k]
+  for _index_0 = 1, #_list_1 do
+    local t = _list_1[_index_0]
+    if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
+      assigned[t] = {
+        note
+      }
     end
-    local run = runs[offset + k]
-    local spans = false
-    for i = 2, #run do
-      if eu_token[run[i]] ~= eu_token[run[1]] then
-        spans = true
-        break
-      end
-    end
-    if spans and #run > 1 then
-      local segments = { }
-      for _index_0 = 1, #run do
-        local i = run[_index_0]
-        local ti = eu_token[i]
-        if #segments == 0 or segments[#segments].ti ~= ti then
-          segments[#segments + 1] = {
-            ti = ti,
-            notes = {
-              i
-            }
-          }
-        else
-          table.insert(segments[#segments].notes, i)
-        end
-      end
-      local targets, seen = { }, { }
-      local _list_2 = owners[k]
-      for _index_0 = 1, #_list_2 do
-        local t = _list_2[_index_0]
-        if not (seen[t]) then
-          seen[t] = true
-          if not (t == #formula) then
-            targets[#targets + 1] = t
-          end
-        end
-      end
-      local si = 1
-      for _index_0 = 1, #targets do
-        local t = targets[_index_0]
-        if si > #segments then
-          break
-        end
-        local _update_0 = t
-        assigned[_update_0] = assigned[_update_0] or { }
-        local _list_3 = segments[si].notes
-        for _index_1 = 1, #_list_3 do
-          local i = _list_3[_index_1]
-          table.insert(assigned[t], i)
-        end
-        si = si + 1
-      end
-      if seen[#formula] then
-        local _update_0 = #formula
-        assigned[_update_0] = assigned[_update_0] or { }
-        table.insert(assigned[#formula], run[#run])
-      end
-      local _list_3 = owners[k]
-      for _index_0 = 1, #_list_3 do
-        local t = _list_3[_index_0]
-        if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
-          assigned[t] = {
-            run[#run]
-          }
-        end
-      end
-    else
-      local notes = { }
-      for _index_0 = 1, #run do
-        local i = run[_index_0]
-        notes[#notes + 1] = i
-      end
-      if formula[owner].open and #notes > 1 then
+  end
+end
+local assign_spans
+assign_spans = function(st, assigned, k, run, owner)
+  local segments = { }
+  for _index_0 = 1, #run do
+    local i = run[_index_0]
+    local ti = st.eu_token[i]
+    if #segments == 0 or segments[#segments].ti ~= ti then
+      segments[#segments + 1] = {
+        ti = ti,
         notes = {
-          notes[#notes]
+          i
         }
-      end
-      local _update_0 = owner
-      assigned[_update_0] = assigned[_update_0] or { }
-      for _index_0 = 1, #notes do
-        local i = notes[_index_0]
-        assigned[owner][#assigned[owner] + 1] = i
-      end
-      local _list_2 = owners[k]
-      for _index_0 = 1, #_list_2 do
-        local t = _list_2[_index_0]
-        if t > last_accent and t ~= owner and formula[t].open and not assigned[t] then
-          assigned[t] = {
-            notes[#notes]
-          }
-        end
+      }
+    else
+      table.insert(segments[#segments].notes, i)
+    end
+  end
+  local targets, seen = { }, { }
+  local _list_1 = st.owners[k]
+  for _index_0 = 1, #_list_1 do
+    local t = _list_1[_index_0]
+    if not (seen[t]) then
+      seen[t] = true
+      if not (t == #st.formula) then
+        targets[#targets + 1] = t
       end
     end
   end
+  local si = 1
+  for _index_0 = 1, #targets do
+    local t = targets[_index_0]
+    if si > #segments then
+      break
+    end
+    local _update_0 = t
+    assigned[_update_0] = assigned[_update_0] or { }
+    local _list_2 = segments[si].notes
+    for _index_1 = 1, #_list_2 do
+      local i = _list_2[_index_1]
+      table.insert(assigned[t], i)
+    end
+    si = si + 1
+  end
+  if seen[#st.formula] then
+    local _update_0 = #st.formula
+    assigned[_update_0] = assigned[_update_0] or { }
+    table.insert(assigned[#st.formula], run[#run])
+  end
+  return share_open_after_accent(st, assigned, k, owner, run[#run])
+end
+local assign_run
+assign_run = function(st, assigned, k, run, owner)
+  local notes = { }
+  for _index_0 = 1, #run do
+    local i = run[_index_0]
+    notes[#notes + 1] = i
+  end
+  if st.formula[owner].open and #notes > 1 then
+    notes = {
+      notes[#notes]
+    }
+  end
+  local _update_0 = owner
+  assigned[_update_0] = assigned[_update_0] or { }
+  for _index_0 = 1, #notes do
+    local i = notes[_index_0]
+    assigned[owner][#assigned[owner] + 1] = i
+  end
+  return share_open_after_accent(st, assigned, k, owner, notes[#notes])
+end
+local assign_formula
+assign_formula = function(st, assigned)
+  for k = 1, #st.fnotes do
+    local owner = owner_of(st.formula, st.owners[k])
+    local run = st.runs[st.offset + k]
+    if run_spans(run, st.eu_token) and #run > 1 then
+      assign_spans(st, assigned, k, run, owner)
+    else
+      assign_run(st, assigned, k, run, owner)
+    end
+  end
+  return assigned
+end
+local consolidate_final
+consolidate_final = function(st, tokens, eu, assigned)
+  local formula = st.formula
   local last_token = #tokens
   local last_first = #eu
-  while last_first > 1 and eu_token[last_first - 1] == last_token do
+  while last_first > 1 and st.eu_token[last_first - 1] == last_token do
     last_first = last_first - 1
   end
   local merged = false
-  for _index_0 = 1, #runs do
-    local run = runs[_index_0]
+  local _list_1 = st.runs
+  for _index_0 = 1, #_list_1 do
+    local run = _list_1[_index_0]
     if run[1] < last_first and run[#run] >= last_first then
       merged = true
       break
@@ -1034,9 +1028,9 @@ euouae_termination = function(gabc, mode)
     for t = 1, #formula do
       if assigned[t] then
         local kept = { }
-        local _list_1 = assigned[t]
-        for _index_0 = 1, #_list_1 do
-          local i = _list_1[_index_0]
+        local _list_2 = assigned[t]
+        for _index_0 = 1, #_list_2 do
+          local i = _list_2[_index_0]
           if i < last_first then
             kept[#kept + 1] = i
           end
@@ -1045,7 +1039,7 @@ euouae_termination = function(gabc, mode)
       end
     end
     assigned[final_owner] = final
-    for t = last_accent + 1, final_owner - 1 do
+    for t = st.last_accent + 1, final_owner - 1 do
       if formula[t].open and not assigned[t] then
         assigned[t] = {
           final[1]
@@ -1053,6 +1047,9 @@ euouae_termination = function(gabc, mode)
       end
     end
   end
+end
+local render_termination
+render_termination = function(formula, assigned, eu)
   local parts = { }
   for t = 1, #formula do
     local _continue_0 = false
@@ -1097,6 +1094,58 @@ euouae_termination = function(gabc, mode)
     return nil
   end
   return table.concat(parts, " ")
+end
+local euouae_termination
+euouae_termination = function(gabc, mode)
+  local tokens = euouae_tokens(gabc)
+  if not (tokens) then
+    return nil
+  end
+  local diff = difference_of(gabc, mode)
+  if not (diff) then
+    return nil
+  end
+  local tone = resolve(mode)
+  local term = tone and tone.terminations[diff]
+  if not (term) then
+    return nil
+  end
+  local clef = euouae_clef(gabc)
+  if not (clef) then
+    return nil
+  end
+  local eu, eu_token = { }, { }
+  for ti, tok in ipairs(tokens) do
+    for c in tok:gmatch("[a-m]") do
+      eu[#eu + 1] = letter_of(height_of(c, clef), tone.clef)
+      eu_token[#eu_token + 1] = ti
+    end
+  end
+  local formula = parse_notes(term.notes)
+  local fnotes, owners = formula_runs(formula)
+  local enotes, runs = euouae_runs(eu)
+  local offset = #enotes - #fnotes
+  if offset < 0 then
+    return nil
+  end
+  for k = 1, #fnotes do
+    if enotes[offset + k] ~= fnotes[k] then
+      return nil
+    end
+  end
+  local st = {
+    formula = formula,
+    owners = owners,
+    runs = runs,
+    eu_token = eu_token,
+    offset = offset,
+    fnotes = fnotes,
+    last_accent = last_accent_of(formula)
+  }
+  local assigned = { }
+  assign_formula(st, assigned)
+  consolidate_final(st, tokens, eu, assigned)
+  return render_termination(formula, assigned, eu)
 end
 gabc_tones.euouae_termination = euouae_termination
 local FIXED = {
