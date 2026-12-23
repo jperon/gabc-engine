@@ -1004,34 +1004,20 @@ style_of = (s) ->
     return "<i>", "</i>" if s.role == "prep"
     "", ""
 
--- GABC d'un verset. `opts.intone` (défaut true) chante l'intonation au
--- premier verset (LU p. 112) ; `opts.difference` choisit la terminaison ;
--- `opts.solemn` emploie la médiation ornée des cantiques (LU p. 113).
-psalm_verse = (text, tone_name, opts) ->
+-- Ton et différence d'un verset (ou nil et l'erreur). Une différence d'une
+-- autre position du même ton (4A…) se chante avec le ténor et la médiante de
+-- cette position, pas ceux du ton ordinaire.
+verse_tone = (tone_name, opts) ->
     tone, err = resolve tone_name
     return nil, err unless tone
-    opts = {} unless opts
-    intone = opts.intone
-    intone = true if intone == nil
-    -- Une différence d'une autre position du même ton (4A…) se chante avec
-    -- le ténor et la médiante de cette position, pas ceux du ton ordinaire.
     requested = (tostring tone_name)\match "^%d+([A-Za-z0-9%*%-]+)$"
     diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
     if tone.alt and not tone.terminations[diff] and TONES[tone.alt].terminations[diff]
         tone = TONES[tone.alt]
-    parsed = parse_verse text
-    syls = parsed.syls
-    return nil, "verset vide" unless #syls > 0
-    med_at = parsed.med_at or #syls
-    med_at = #syls if med_at == 0
+    tone, diff
 
-    -- Rôles d'abord : mark_roles est l'unique calcul des positions d'accent
-    -- et de préparation, et apply_cadence s'y conforme. Mêmes rôles que le
-    -- texte pointé : la syllabe accentuée de chaque cadence est en gras, les
-    -- préparatoires en italique, dans la parole gravée comme dans le texte
-    -- non noté.
-    mark_roles syls, tone, med_at
-
+-- Intonation du premier verset et cadence de médiation.
+intone_mediant = (tone, opts, syls, med_at, intone) ->
     -- Formule de médiation : solennelle des cantiques si demandée, sinon la
     -- médiante ordinaire (ou sa variante mediant_alt, qui l'emporte).
     solemn = opts.solemn and tone.solemn and not (opts.mediant_alt and tone.mediant_alt)
@@ -1064,32 +1050,35 @@ psalm_verse = (text, tone_name, opts) ->
     cad_start = 1 if cad_start > med_at
     apply_cadence syls, med_cad, tone, cad_start, med_at
 
-    -- Les différences peuvent porter un suffixe numérique (g2, D2, a3).
+-- Notes de la terminaison (ou nil et l'erreur). Les différences peuvent
+-- porter un suffixe numérique (g2, D2, a3). EUOUAE fournie (GABC de
+-- l'antienne) : la terminaison chantée est celle de l'EUOUAE, transposée dans
+-- la clef du ton (règle : LU pp. 112–117, la terminaison du psaume reprend la
+-- formule notée à la fin de l'antienne).
+termination_notes = (tone, diff, tone_name, opts) ->
     term = tone.terminations[diff]
     unless term
         return nil, "différence inconnue pour le ton #{tostring tone_name} : #{tostring diff}"
     term_notes = term.notes
-    -- EUOUAE fournie (GABC de l'antienne) : la terminaison chantée est celle
-    -- de l'EUOUAE, transposée dans la clef du ton (règle : LU pp. 112–117, la
-    -- terminaison du psaume reprend la formule notée à la fin de l'antienne).
     if opts.euouae
         exact = euouae_termination opts.euouae, tone_name
         term_notes = exact if exact
-    if med_at < #syls
-        apply_cadence syls, parse_notes(term_notes), tone, med_at + 1, #syls
+    term_notes
 
-    -- Ponctuation d'une syllabe : elle reste avec sa syllabe. En GABC, le
-    -- texte qui suit un groupe de notes est celui de la syllabe SUIVANTE :
-    -- `is(g). (::)` fait de « . » une syllabe collée à la barre, d'où un « is- »
-    -- parasite (et `ne(h), quis` met la virgule sur « quis »). On écrit donc la
-    -- ponctuation avant les notes, les espaces restant après.
-    split_tail = (tail) ->
-        cleaned = tail or ""
-        (cleaned\gsub("%s+", "")), (cleaned\gsub("[^%s]", ""))
-    -- Dernière syllabe gravée : ponctuation finale `. ! ?` gardée, `, ; :`
-    -- remplacée par `.`, point ajouté s'il manque, et jamais de tiret de
-    -- liaison. Le texte DO peut arriver nettoyé de sa ponctuation par
-    -- l'appelant (psalmodia.cleanVerse).
+-- Ponctuation d'une syllabe : elle reste avec sa syllabe. En GABC, le texte
+-- qui suit un groupe de notes est celui de la syllabe SUIVANTE :
+-- `is(g). (::)` fait de « . » une syllabe collée à la barre, d'où un « is- »
+-- parasite (et `ne(h), quis` met la virgule sur « quis »). On écrit donc la
+-- ponctuation avant les notes, les espaces restant après.
+split_tail = (tail) ->
+    cleaned = tail or ""
+    (cleaned\gsub("%s+", "")), (cleaned\gsub("[^%s]", ""))
+
+-- Dernière syllabe gravée : ponctuation finale `. ! ?` gardée, `, ; :`
+-- remplacée par `.`, point ajouté s'il manque, et jamais de tiret de liaison.
+-- Le texte DO peut arriver nettoyé de sa ponctuation par l'appelant
+-- (psalmodia.cleanVerse). Renvoie la ponctuation retenue pour cette syllabe.
+final_punctuation = (syls) ->
     last = syls[#syls]
     tail = (last.tail or "")\gsub "%-+%s*$", ""
     trimmed = tail\gsub "%s+$", ""
@@ -1103,32 +1092,71 @@ psalm_verse = (text, tone_name, opts) ->
     else
         trimmed ..= "."
     last.tail = " "
+    trimmed
+
+-- Hiatus entre deux syllabes d'un même mot (« tu-um », « mi-éntes »,
+-- « requi-escámus ») : le Liber écrit le trait d'union, qui donne aussi son
+-- espace à la syllabe suivante. En GABC, un tiret final force le connecteur
+-- (makeLyric, exsurge/gabc.moon) ; il doit suivre la balise de style, sinon
+-- la fin du texte est « </b> » et non « - ».
+hiatus_connector = (s, nxt) ->
+    return "" unless nxt and s.word and s.word == nxt.word and
+        (nxt.index or 0) == (s.index or 0) + 1
+    -- gabc_text porte le j consonantique : « cu-ius » n'est pas un hiatus,
+    -- « tu-um » oui.
+    cur_chars = latin.chars_of(s.gabc_text or s.text or "")
+    nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
+    if #cur_chars > 0 and #nxt_chars > 0 and
+            latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1])
+        return "-"
+    ""
+
+-- GABC du verset : une syllabe par groupe, avec ses balises de style, sa
+-- ponctuation et son connecteur d'hiatus.
+verse_gabc = (syls, tone, med_at, trimmed) ->
     out = { "(#{tone.clef})" }
     for i, s in ipairs syls
         open, close = style_of s
         punc, space = split_tail s.tail
         punc = trimmed if i == #syls
-        -- Hiatus entre deux syllabes d'un même mot (« tu-um », « mi-éntes »,
-        -- « requi-escámus ») : le Liber écrit le trait d'union, qui donne
-        -- aussi son espace à la syllabe suivante. En GABC, un tiret final
-        -- force le connecteur (makeLyric, exsurge/gabc.moon) ; il doit suivre
-        -- la balise de style, sinon la fin du texte est « </b> » et non « - ».
-        connector = ""
-        nxt = syls[i + 1]
-        if nxt and s.word and s.word == nxt.word and
-                (nxt.index or 0) == (s.index or 0) + 1
-            -- gabc_text porte le j consonantique : « cu-ius » n'est pas un
-            -- hiatus, « tu-um » oui.
-            cur_chars = latin.chars_of(s.gabc_text or s.text or "")
-            nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
-            if #cur_chars > 0 and #nxt_chars > 0 and
-                    latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1])
-                connector = "-"
+        connector = hiatus_connector s, syls[i + 1]
         out[#out + 1] = "#{open}#{s.text or ""}#{close}#{s.mark or ""}#{punc}#{connector}(#{s.notes or tone.tenor})#{space}"
         out[#out + 1] = "(,)" if s.mark == "†"
         out[#out + 1] = "(;)" if s.mark == "*"
     out[#out + 1] = if med_at < #syls then "(::)" else "(;)"
     table.concat out
+
+-- GABC d'un verset. `opts.intone` (défaut true) chante l'intonation au
+-- premier verset (LU p. 112) ; `opts.difference` choisit la terminaison ;
+-- `opts.solemn` emploie la médiation ornée des cantiques (LU p. 113).
+psalm_verse = (text, tone_name, opts) ->
+    opts = {} unless opts
+    tone, diff = verse_tone tone_name, opts
+    return nil, diff unless tone
+    intone = opts.intone
+    intone = true if intone == nil
+    parsed = parse_verse text
+    syls = parsed.syls
+    return nil, "verset vide" unless #syls > 0
+    med_at = parsed.med_at or #syls
+    med_at = #syls if med_at == 0
+
+    -- Rôles d'abord : mark_roles est l'unique calcul des positions d'accent
+    -- et de préparation, et apply_cadence s'y conforme. Mêmes rôles que le
+    -- texte pointé : la syllabe accentuée de chaque cadence est en gras, les
+    -- préparatoires en italique, dans la parole gravée comme dans le texte
+    -- non noté.
+    mark_roles syls, tone, med_at
+
+    intone_mediant tone, opts, syls, med_at, intone
+
+    term_notes, err = termination_notes tone, diff, tone_name, opts
+    return nil, err unless term_notes
+    if med_at < #syls
+        apply_cadence syls, parse_notes(term_notes), tone, med_at + 1, #syls
+
+    trimmed = final_punctuation syls
+    verse_gabc syls, tone, med_at, trimmed
 
 gabc_tones.psalm_verse = psalm_verse
 

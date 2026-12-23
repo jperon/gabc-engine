@@ -1397,34 +1397,21 @@ style_of = function(s)
   end
   return "", ""
 end
-local psalm_verse
-psalm_verse = function(text, tone_name, opts)
+local verse_tone
+verse_tone = function(tone_name, opts)
   local tone, err = resolve(tone_name)
   if not (tone) then
     return nil, err
-  end
-  if not (opts) then
-    opts = { }
-  end
-  local intone = opts.intone
-  if intone == nil then
-    intone = true
   end
   local requested = (tostring(tone_name)):match("^%d+([A-Za-z0-9%*%-]+)$")
   local diff = opts.difference or (requested and tone.terminations[requested] and requested) or tone.final
   if tone.alt and not tone.terminations[diff] and TONES[tone.alt].terminations[diff] then
     tone = TONES[tone.alt]
   end
-  local parsed = parse_verse(text)
-  local syls = parsed.syls
-  if not (#syls > 0) then
-    return nil, "verset vide"
-  end
-  local med_at = parsed.med_at or #syls
-  if med_at == 0 then
-    med_at = #syls
-  end
-  mark_roles(syls, tone, med_at)
+  return tone, diff
+end
+local intone_mediant
+intone_mediant = function(tone, opts, syls, med_at, intone)
   local solemn = opts.solemn and tone.solemn and not (opts.mediant_alt and tone.mediant_alt)
   local med_source
   if solemn then
@@ -1468,7 +1455,10 @@ psalm_verse = function(text, tone_name, opts)
   if cad_start > med_at then
     cad_start = 1
   end
-  apply_cadence(syls, med_cad, tone, cad_start, med_at)
+  return apply_cadence(syls, med_cad, tone, cad_start, med_at)
+end
+local termination_notes
+termination_notes = function(tone, diff, tone_name, opts)
   local term = tone.terminations[diff]
   if not (term) then
     return nil, "différence inconnue pour le ton " .. tostring(tostring(tone_name)) .. " : " .. tostring(tostring(diff))
@@ -1480,14 +1470,15 @@ psalm_verse = function(text, tone_name, opts)
       term_notes = exact
     end
   end
-  if med_at < #syls then
-    apply_cadence(syls, parse_notes(term_notes), tone, med_at + 1, #syls)
-  end
-  local split_tail
-  split_tail = function(tail)
-    local cleaned = tail or ""
-    return (cleaned:gsub("%s+", "")), (cleaned:gsub("[^%s]", ""))
-  end
+  return term_notes
+end
+local split_tail
+split_tail = function(tail)
+  local cleaned = tail or ""
+  return (cleaned:gsub("%s+", "")), (cleaned:gsub("[^%s]", ""))
+end
+local final_punctuation
+final_punctuation = function(syls)
   local last = syls[#syls]
   local tail = (last.tail or ""):gsub("%-+%s*$", "")
   local trimmed = tail:gsub("%s+$", "")
@@ -1503,6 +1494,22 @@ psalm_verse = function(text, tone_name, opts)
     trimmed = trimmed .. "."
   end
   last.tail = " "
+  return trimmed
+end
+local hiatus_connector
+hiatus_connector = function(s, nxt)
+  if not (nxt and s.word and s.word == nxt.word and (nxt.index or 0) == (s.index or 0) + 1) then
+    return ""
+  end
+  local cur_chars = latin.chars_of(s.gabc_text or s.text or "")
+  local nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
+  if #cur_chars > 0 and #nxt_chars > 0 and latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1]) then
+    return "-"
+  end
+  return ""
+end
+local verse_gabc
+verse_gabc = function(syls, tone, med_at, trimmed)
   local out = {
     "(" .. tostring(tone.clef) .. ")"
   }
@@ -1512,15 +1519,7 @@ psalm_verse = function(text, tone_name, opts)
     if i == #syls then
       punc = trimmed
     end
-    local connector = ""
-    local nxt = syls[i + 1]
-    if nxt and s.word and s.word == nxt.word and (nxt.index or 0) == (s.index or 0) + 1 then
-      local cur_chars = latin.chars_of(s.gabc_text or s.text or "")
-      local nxt_chars = latin.chars_of(nxt.gabc_text or nxt.text or "")
-      if #cur_chars > 0 and #nxt_chars > 0 and latin.is_vowel(cur_chars[#cur_chars]) and latin.is_vowel(nxt_chars[1]) then
-        connector = "-"
-      end
-    end
+    local connector = hiatus_connector(s, syls[i + 1])
     out[#out + 1] = tostring(open) .. tostring(s.text or "") .. tostring(close) .. tostring(s.mark or "") .. tostring(punc) .. tostring(connector) .. "(" .. tostring(s.notes or tone.tenor) .. ")" .. tostring(space)
     if s.mark == "†" then
       out[#out + 1] = "(,)"
@@ -1535,6 +1534,40 @@ psalm_verse = function(text, tone_name, opts)
     out[#out + 1] = "(;)"
   end
   return table.concat(out)
+end
+local psalm_verse
+psalm_verse = function(text, tone_name, opts)
+  if not (opts) then
+    opts = { }
+  end
+  local tone, diff = verse_tone(tone_name, opts)
+  if not (tone) then
+    return nil, diff
+  end
+  local intone = opts.intone
+  if intone == nil then
+    intone = true
+  end
+  local parsed = parse_verse(text)
+  local syls = parsed.syls
+  if not (#syls > 0) then
+    return nil, "verset vide"
+  end
+  local med_at = parsed.med_at or #syls
+  if med_at == 0 then
+    med_at = #syls
+  end
+  mark_roles(syls, tone, med_at)
+  intone_mediant(tone, opts, syls, med_at, intone)
+  local term_notes, err = termination_notes(tone, diff, tone_name, opts)
+  if not (term_notes) then
+    return nil, err
+  end
+  if med_at < #syls then
+    apply_cadence(syls, parse_notes(term_notes), tone, med_at + 1, #syls)
+  end
+  local trimmed = final_punctuation(syls)
+  return verse_gabc(syls, tone, med_at, trimmed)
 end
 gabc_tones.psalm_verse = psalm_verse
 local pointed_text
