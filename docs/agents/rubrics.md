@@ -78,6 +78,17 @@ Détails de gravure :
 - Un texte sans note qui n'a pas tenu sur sa ligne est gravé sur sa propre
   ligne de paroles, au fer à gauche du système (`chantline.moon`) : il ne
   déborde plus du bord droit.
+- Centrage : `Lyric\sungLength` (`drawing.moon`) donne la fin du texte
+  chanté, rubriques de fin retirées au sens de `ranges` (espaces de fin et de
+  séparation compris) seulement s'il reste une lettre chantée avant elles.
+  Le centrage automatique par voyelle cherche le dernier mot puis la voyelle
+  dans ce texte seul : « nos. <i>ij.</i> » se centre sur le `o` de « nos ».
+  Un centrage explicite `{…}` garde la priorité ; `lyricCentering` « syllable »
+  et « firstletter » sont inchangés, et `rubric_italics` n'y change rien.
+- Césure intra-syllabe : `Lyric\intraSyllableCandidates` ne propose aucune
+  frontière au-delà de `sungLength` ni à l'intérieur d'une plage de rubrique,
+  et la partie droite doit contenir une voyelle chantée, pas seulement celle
+  de la rubrique.
 
 ## Option
 
@@ -124,3 +135,8 @@ note), `:` de continuation coloré, espace préservé (`xml:space`), rubrique
 parenthésée après son mélisme, annotation `<alt>` plus petite, fragment
 `vir<i>tú</i>tis` noir, numéro de verset rouge après `℣.`/`℟.` (noir sans
 l'option, noir loin d'un signe, texte chanté suivant inchangé).
+
+`sh test/run.sh rubric_center_spec.lua` : centrage et césure d'une rubrique
+de fin (`nos. <i>ij.</i>`), longueur chantée, et témoins (rubrique seule,
+rubrique avant le texte, italique chanté, deux mots romains, centrage
+explicite, connecteur dans les spans).

@@ -3062,6 +3062,65 @@ local Lyric = oop.extend(TextElement, {
   allowsConnector = function(self)
     return self.lyricType == LyricType.BeginningSyllable or self.lyricType == LyricType.MiddleSyllable
   end,
+  rubricItems = function(self)
+    local items = { }
+    local _list_0 = self.spans or { }
+    for _index_0 = 1, #_list_0 do
+      local span = _list_0[_index_0]
+      local props = span:mergedProperties()
+      items[#items + 1] = {
+        span = span,
+        text = span.text,
+        italic = property_of(props, "font-style") == "italic",
+        filled = property_of(props, "fill") ~= nil
+      }
+    end
+    return items
+  end,
+  rubricRanges = function(self)
+    return rubrics.ranges(self:rubricItems(), self.textOnly)
+  end,
+  sungLength = function(self)
+    local text = self.text
+    local length = js.length16(text)
+    if not (text:find(" ", 1, true)) then
+      return length
+    end
+    local ranges = self:rubricRanges()
+    if #ranges == 0 then
+      return length
+    end
+    local finish = length
+    local consumed = false
+    while true do
+      while finish > 0 and js.charat16(text, finish - 1) == " " do
+        finish = finish - 1
+      end
+      local rangeStart = nil
+      for _index_0 = 1, #ranges do
+        local range = ranges[_index_0]
+        if range["end"] == finish then
+          rangeStart = range.start
+          break
+        end
+      end
+      if not (rangeStart ~= nil) then
+        break
+      end
+      finish = rangeStart
+      consumed = true
+    end
+    if not (consumed) then
+      return length
+    end
+    if finish <= 0 then
+      return length
+    end
+    if not (R.test(letterRegex, js.slice16(text, 0, finish))) then
+      return length
+    end
+    return finish
+  end,
   intraSyllableCandidates = function(self)
     if not (self.originalText and self.originalText ~= "") then
       return { }
@@ -3098,26 +3157,42 @@ local Lyric = oop.extend(TextElement, {
         end
       end
     end
-    local textLength = js.length16(self.text)
+    local sungLength = self:sungLength()
+    local ranges = nil
+    local inRubric
+    inRubric = function(position)
+      if not (ranges) then
+        ranges = self:rubricRanges()
+      end
+      for _index_0 = 1, #ranges do
+        local range = ranges[_index_0]
+        if range.start < position and position < range["end"] then
+          return true
+        end
+      end
+      return false
+    end
     local out = { }
     local _list_1 = latin.hyphenationPoints(self.text)
     for _index_0 = 1, #_list_1 do
       local off = _list_1[_index_0]
-      if off > 0 and off < textLength then
+      if off > 0 and off < sungLength and not inRubric(off) then
         if self.centerStartIndex >= 0 then
           if off <= self.centerStartIndex then
             out[#out + 1] = off
           end
         else
-          local suffix = js.slice16(self.text, off)
+          local suffix = js.slice16(self.text, off, sungLength)
           local found = false
+          local position = off
           local _list_2 = latin.chars_of(suffix)
           for _index_1 = 1, #_list_2 do
             local c = _list_2[_index_1]
-            if latin.is_vowel(c) then
+            if not inRubric(position) and latin.is_vowel(c) then
               found = true
               break
             end
+            position = position + js.length16(c)
           end
           if found then
             out[#out + 1] = off
@@ -3358,8 +3433,15 @@ local Lyric = oop.extend(TextElement, {
       vowelSegmentWidth = x2 - x1
     else
       if self.lyricType ~= LyricType.Directive then
-        local startIndex = js.lastindexof16(self.text, " ") + 1
-        if startIndex > 0 and not R.test(letterRegex, js.slice16(self.text, startIndex)) then
+        local centerText = self.text
+        if ctxt.lyricCentering ~= "syllable" and ctxt.lyricCentering ~= "firstletter" then
+          local sungLength = self:sungLength()
+          if sungLength < js.length16(self.text) then
+            centerText = js.slice16(self.text, 0, sungLength)
+          end
+        end
+        local startIndex = js.lastindexof16(centerText, " ") + 1
+        if startIndex > 0 and not R.test(letterRegex, js.slice16(centerText, startIndex)) then
           startIndex = 0
         end
         local textStartIndex = startIndex
@@ -3404,17 +3486,17 @@ local Lyric = oop.extend(TextElement, {
             length = js.length16(first)
           }
         else
-          result = activeLanguage:findVowelSegment(self.text, startIndex, ignore)
+          result = activeLanguage:findVowelSegment(centerText, startIndex, ignore)
         end
         if result.found ~= true then
           startIndex = textStartIndex
-          local match = R.exec_at(letterRunRegex, js.slice16(self.text, startIndex), 0)
+          local match = R.exec_at(letterRunRegex, js.slice16(centerText, startIndex), 0)
           if match then
             result.startIndex = startIndex + match.index
             result.length = js.length16(match.text)
           else
             result.startIndex = startIndex
-            result.length = js.length16(self.text) - startIndex
+            result.length = js.length16(centerText) - startIndex
           end
         end
         vowelStart = result.startIndex
@@ -3558,19 +3640,8 @@ local Lyric = oop.extend(TextElement, {
       return 
     end
     self:applyVerseNumberColor(ctxt)
-    local items = { }
-    local _list_0 = self.spans
-    for _index_0 = 1, #_list_0 do
-      local span = _list_0[_index_0]
-      local props = span:mergedProperties()
-      items[#items + 1] = {
-        span = span,
-        text = span.text,
-        italic = property_of(props, "font-style") == "italic",
-        filled = property_of(props, "fill") ~= nil
-      }
-    end
-    local ranges = rubrics.ranges(items, self.textOnly)
+    local items = self:rubricItems()
+    local ranges = self:rubricRanges()
     if #ranges == 0 then
       return 
     end
@@ -3586,9 +3657,9 @@ local Lyric = oop.extend(TextElement, {
       end
       if index <= #ranges and position >= ranges[index].start and spanEnd <= ranges[index]["end"] and js.length16(span.text) > 0 and not item.filled then
         local properties = { }
-        local _list_1 = span.propertyArray
-        for _index_1 = 1, #_list_1 do
-          local dict = _list_1[_index_1]
+        local _list_0 = span.propertyArray
+        for _index_1 = 1, #_list_0 do
+          local dict = _list_0[_index_1]
           properties[#properties + 1] = dict
         end
         properties[#properties + 1] = A("fill", ctxt.rubricColor, "class", "rubric")
