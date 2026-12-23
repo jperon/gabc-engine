@@ -1480,6 +1480,77 @@ makeLyric = (ctxt, text, lyricType, notation, notations, sourceIndex, openStyles
   lyric\setPreventConnector(true) if preventConnector
   lyric
 
+-- Étapes nommées de parseNotations. Elles reçoivent les seules valeurs qu'elles
+-- lisent ou modifient ; aucun état de l'analyseur n'est regroupé dans une table.
+
+-- Consomme les marques « pour la prochaine note » : recopiées dans noteMarks,
+-- puis retirées de marks.
+takeNoteMarks = (marks, noteMarks) ->
+  for mark in *marks.noteMarks
+    noteMarks[#noteMarks + 1] = mark
+  updated = {}
+  for k, v in pairs marks
+    updated[k] = v
+  updated.noteMarks = {}
+  updated, noteMarks
+
+-- Dernière note posée : celle de la liste courante, sinon la dernière d'une
+-- notation déjà fermée.
+lastParsedNote = (notes, notations) ->
+  return notes[#notes] if #notes > 0
+  for i = #notations, 1, -1
+    notationNotes = notations[i].notes
+    if notationNotes and #notationNotes > 0
+      return notationNotes[#notationNotes]
+  nil
+
+addToLastSourceGabc = (notes, gabc) ->
+  notes[#notes].sourceGabc = notes[#notes].sourceGabc .. gabc if #notes > 0
+
+-- Clé seconde écrite sur un atome (barre ou autre) : rendue à part.
+splitSecondClef = (atom) ->
+  secondClef = nil
+  secondClefMatch = R.exec_at secondClefRegex, atom, 0
+  if secondClefMatch
+    secondClef = createClef secondClefMatch[2], js.parseint(secondClefMatch[4]), js.truthy(secondClefMatch[3])
+    atom = secondClefMatch[1]
+  secondClef, atom
+
+-- Signes portés par une barre (_, ', ...) retirés de l'atome ; `carryover` dit
+-- si la barre les reporte.
+splitBarSigns = (atom, bar) ->
+  barSigns = ""
+  if bar
+    bm = R.exec_at(patterns.barSigns, bar, 0)
+    barSigns = bm.text
+  carryover = js.includes16 barSigns, "_"
+  atom = js.slice16 atom, 0, js.length16(atom) - js.length16(barSigns) if barSigns != ""
+  atom, barSigns, carryover
+
+-- Clôt l'analyse : marques restantes, noLineBreak des notes remonté dans leur
+-- notation, et dernière notation rendue insécable après une espace finale.
+finishParsedNotations = (notations, endsWithSpace, nextNoteMarks) ->
+  nMarks = {}
+  for k, v in pairs marksForNext
+    nMarks[k] = v
+  nMarks.noteMarks = nextNoteMarks
+  marksForNext = nMarks
+  for notation in *notations
+    for note in *(notation.notes or {})
+      if note.noLineBreak
+        merged = {}
+        if notation.noLineBreak
+          for k, v in pairs notation.noLineBreak
+            merged[k] = v
+        for k, v in pairs note.noLineBreak
+          merged[k] = v
+        notation.noLineBreak = merged
+  if endsWithSpace
+    lastNotation = notations[#notations]
+    lastNotation.keepWithNext = false
+    lastNotation.allowLineBreakBeforeNext = false
+  notations
+
 -- Gabc.ts:3016
 parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
   return { TextOnly.new(sourceIndex, 0) } if data == nil or data == ""
@@ -1492,30 +1563,13 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
   nextNoteMarks = {}
   -- Les marques « pour la prochaine note » sont consommées : recopiées dans
   -- nextNoteMarks, puis retirées de marksForNext.
-  takeNoteMarks = ->
-    for mark in *marksForNext.noteMarks
-      nextNoteMarks[#nextNoteMarks + 1] = mark
-    updated = {}
-    for k, v in pairs marksForNext
-      updated[k] = v
-    updated.noteMarks = {}
-    marksForNext = updated
-  takeNoteMarks!
+  marksForNext, nextNoteMarks = takeNoteMarks marksForNext, nextNoteMarks
   spaceBeforeNextNote = nil
   joinsNextElement = false
   autoFused = {}
   autoFusing = false
   currentMatch = nil
   secondClef = nil
-  lastNote = ->
-    return notes[#notes] if #notes > 0
-    for i = #notations, 1, -1
-      notationNotes = notations[i].notes
-      if notationNotes and #notationNotes > 0
-        return notationNotes[#notationNotes]
-    nil
-  addToLastSourceGabc = (gabc) ->
-    notes[#notes].sourceGabc = notes[#notes].sourceGabc .. gabc if #notes > 0
   addNotation = nil
   addSpace = (atom, space, breakable) ->
     endsWithSpace = breakable and (endsWithSpace or #notes > 0)
@@ -1524,7 +1578,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       prevNotation.trailingSpace = space
     endsNeume = #notes > 0
     trailingSpace = space
-    addToLastSourceGabc atom
+    addToLastSourceGabc notes, atom
     addNotation nil
     if endsNeume and not breakable
       notations[#notations].allowLineBreakBeforeNext = false
@@ -1579,17 +1633,8 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
     sourceLength = js.length16 m.text
     atom = m.text
     bar = m[1]
-    secondClef = nil
-    secondClefMatch = R.exec_at secondClefRegex, atom, 0
-    if secondClefMatch
-      secondClef = createClef secondClefMatch[2], js.parseint(secondClefMatch[4]), js.truthy(secondClefMatch[3])
-      atom = secondClefMatch[1]
-    barSigns = ""
-    if bar
-      bm = R.exec_at(patterns.barSigns, bar, 0)
-      barSigns = bm.text
-    barWithCarryover = js.includes16 barSigns, "_"
-    atom = js.slice16 atom, 0, js.length16(atom) - js.length16(barSigns) if barSigns != ""
+    secondClef, atom = splitSecondClef atom
+    atom, barSigns, barWithCarryover = splitBarSigns atom, bar
     if atom != " " and js.charat16(atom, 0) != "/" and atom != "[nocustos]" and not R.test(noteMarkRegex, atom)
       endsWithSpace = false
     if atom == "," or atom == ",0"
@@ -1631,7 +1676,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
     elseif atom == "z0"
       addNotation Signs.Custos.new true
     elseif atom == "[nocustos]"
-      note = lastNote!
+      note = lastParsedNote notes, notations
       if note
         note.noCustos = true
       else
@@ -1640,7 +1685,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       nextNoteMarks[#nextNoteMarks + 1] = markBracketStart
       spaceBeforeNextNote = 0 if spaceBeforeNextNote == nil
     elseif atom == "]]"
-      note = lastNote!
+      note = lastParsedNote notes, notations
       if note
         hasBracketStart = false
         for mark in *nextNoteMarks
@@ -1658,13 +1703,13 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
             merged[k] = v
         merged["end"] = true
         n.noLineBreak = merged
-      note = lastNote!
+      note = lastParsedNote notes, notations
       if note then markEnd(note) else nextNoteMarks[#nextNoteMarks + 1] = markEnd
       spaceBeforeNextNote = TrailingSpaceMultiple 1
     elseif atom == "@["
       nextNoteMarks[#nextNoteMarks + 1] = markAutoFusionStart
     elseif atom == "]"
-      note = lastNote!
+      note = lastParsedNote notes, notations
       if note
         merged = {}
         if note.autoFusion
@@ -1679,7 +1724,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       nextNoteMarks = filtered
     elseif atom == "!"
       trailingSpace = 0
-      addToLastSourceGabc atom
+      addToLastSourceGabc notes, atom
       addNotation nil
       joinsNextElement = true
     elseif atom == " "
@@ -1743,7 +1788,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       trailingSpace = 0
       addNotation nil
       bracketedNotations = parseNotations ctxt, m[2], sourceIndex + 1
-      takeNoteMarks!
+      marksForNext, nextNoteMarks = takeNoteMarks marksForNext, nextNoteMarks
       for neume in *bracketedNotations
         neume.hasNoWidth = true
         neume.firstWithNoWidth = bracketedNotations[1]
@@ -1775,26 +1820,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       notations[#notations].hasVerticalEpisema = true
     last = m.endpos
   addNotation nil
-  nMarks = {}
-  for k, v in pairs marksForNext
-    nMarks[k] = v
-  nMarks.noteMarks = nextNoteMarks
-  marksForNext = nMarks
-  for notation in *notations
-    for note in *(notation.notes or {})
-      if note.noLineBreak
-        merged = {}
-        if notation.noLineBreak
-          for k, v in pairs notation.noLineBreak
-            merged[k] = v
-        for k, v in pairs note.noLineBreak
-          merged[k] = v
-        notation.noLineBreak = merged
-  if endsWithSpace
-    lastNotation = notations[#notations]
-    lastNotation.keepWithNext = false
-    lastNotation.allowLineBreakBeforeNext = false
-  notations
+  finishParsedNotations notations, endsWithSpace, nextNoteMarks
 
 -- Gabc.ts:525
 TrailingSpaceForAccidental = (ctxt) -> ctxt.staffInterval * ctxt.dimensions.alterationspace

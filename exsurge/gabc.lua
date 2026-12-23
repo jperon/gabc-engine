@@ -2410,6 +2410,96 @@ makeLyric = function(ctxt, text, lyricType, notation, notations, sourceIndex, op
   end
   return lyric
 end
+local takeNoteMarks
+takeNoteMarks = function(marks, noteMarks)
+  local _list_1 = marks.noteMarks
+  for _index_0 = 1, #_list_1 do
+    local mark = _list_1[_index_0]
+    noteMarks[#noteMarks + 1] = mark
+  end
+  local updated = { }
+  for k, v in pairs(marks) do
+    updated[k] = v
+  end
+  updated.noteMarks = { }
+  return updated, noteMarks
+end
+local lastParsedNote
+lastParsedNote = function(notes, notations)
+  if #notes > 0 then
+    return notes[#notes]
+  end
+  for i = #notations, 1, -1 do
+    local notationNotes = notations[i].notes
+    if notationNotes and #notationNotes > 0 then
+      return notationNotes[#notationNotes]
+    end
+  end
+  return nil
+end
+local addToLastSourceGabc
+addToLastSourceGabc = function(notes, gabc)
+  if #notes > 0 then
+    notes[#notes].sourceGabc = notes[#notes].sourceGabc .. gabc
+  end
+end
+local splitSecondClef
+splitSecondClef = function(atom)
+  local secondClef = nil
+  local secondClefMatch = R.exec_at(secondClefRegex, atom, 0)
+  if secondClefMatch then
+    secondClef = createClef(secondClefMatch[2], js.parseint(secondClefMatch[4]), js.truthy(secondClefMatch[3]))
+    atom = secondClefMatch[1]
+  end
+  return secondClef, atom
+end
+local splitBarSigns
+splitBarSigns = function(atom, bar)
+  local barSigns = ""
+  if bar then
+    local bm = R.exec_at(patterns.barSigns, bar, 0)
+    barSigns = bm.text
+  end
+  local carryover = js.includes16(barSigns, "_")
+  if barSigns ~= "" then
+    atom = js.slice16(atom, 0, js.length16(atom) - js.length16(barSigns))
+  end
+  return atom, barSigns, carryover
+end
+local finishParsedNotations
+finishParsedNotations = function(notations, endsWithSpace, nextNoteMarks)
+  local nMarks = { }
+  for k, v in pairs(marksForNext) do
+    nMarks[k] = v
+  end
+  nMarks.noteMarks = nextNoteMarks
+  marksForNext = nMarks
+  for _index_0 = 1, #notations do
+    local notation = notations[_index_0]
+    local _list_1 = (notation.notes or { })
+    for _index_1 = 1, #_list_1 do
+      local note = _list_1[_index_1]
+      if note.noLineBreak then
+        local merged = { }
+        if notation.noLineBreak then
+          for k, v in pairs(notation.noLineBreak) do
+            merged[k] = v
+          end
+        end
+        for k, v in pairs(note.noLineBreak) do
+          merged[k] = v
+        end
+        notation.noLineBreak = merged
+      end
+    end
+  end
+  if endsWithSpace then
+    local lastNotation = notations[#notations]
+    lastNotation.keepWithNext = false
+    lastNotation.allowLineBreakBeforeNext = false
+  end
+  return notations
+end
 parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
   if data == nil or data == "" then
     return {
@@ -2423,46 +2513,13 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
   local trailingSpace = DefaultTrailingSpace
   local endsWithSpace = false
   local nextNoteMarks = { }
-  local takeNoteMarks
-  takeNoteMarks = function()
-    local _list_1 = marksForNext.noteMarks
-    for _index_0 = 1, #_list_1 do
-      local mark = _list_1[_index_0]
-      nextNoteMarks[#nextNoteMarks + 1] = mark
-    end
-    local updated = { }
-    for k, v in pairs(marksForNext) do
-      updated[k] = v
-    end
-    updated.noteMarks = { }
-    marksForNext = updated
-  end
-  takeNoteMarks()
+  marksForNext, nextNoteMarks = takeNoteMarks(marksForNext, nextNoteMarks)
   local spaceBeforeNextNote = nil
   local joinsNextElement = false
   local autoFused = { }
   local autoFusing = false
   local currentMatch = nil
   local secondClef = nil
-  local lastNote
-  lastNote = function()
-    if #notes > 0 then
-      return notes[#notes]
-    end
-    for i = #notations, 1, -1 do
-      local notationNotes = notations[i].notes
-      if notationNotes and #notationNotes > 0 then
-        return notationNotes[#notationNotes]
-      end
-    end
-    return nil
-  end
-  local addToLastSourceGabc
-  addToLastSourceGabc = function(gabc)
-    if #notes > 0 then
-      notes[#notes].sourceGabc = notes[#notes].sourceGabc .. gabc
-    end
-  end
   local addNotation = nil
   local addSpace
   addSpace = function(atom, space, breakable)
@@ -2473,7 +2530,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     end
     local endsNeume = #notes > 0
     trailingSpace = space
-    addToLastSourceGabc(atom)
+    addToLastSourceGabc(notes, atom)
     addNotation(nil)
     if endsNeume and not breakable then
       notations[#notations].allowLineBreakBeforeNext = false
@@ -2556,21 +2613,9 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     sourceLength = js.length16(m.text)
     local atom = m.text
     local bar = m[1]
-    secondClef = nil
-    local secondClefMatch = R.exec_at(secondClefRegex, atom, 0)
-    if secondClefMatch then
-      secondClef = createClef(secondClefMatch[2], js.parseint(secondClefMatch[4]), js.truthy(secondClefMatch[3]))
-      atom = secondClefMatch[1]
-    end
-    local barSigns = ""
-    if bar then
-      local bm = R.exec_at(patterns.barSigns, bar, 0)
-      barSigns = bm.text
-    end
-    local barWithCarryover = js.includes16(barSigns, "_")
-    if barSigns ~= "" then
-      atom = js.slice16(atom, 0, js.length16(atom) - js.length16(barSigns))
-    end
+    secondClef, atom = splitSecondClef(atom)
+    local barSigns, barWithCarryover
+    atom, barSigns, barWithCarryover = splitBarSigns(atom, bar)
     if atom ~= " " and js.charat16(atom, 0) ~= "/" and atom ~= "[nocustos]" and not R.test(noteMarkRegex, atom) then
       endsWithSpace = false
     end
@@ -2620,7 +2665,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     elseif atom == "z0" then
       addNotation(Signs.Custos.new(true))
     elseif atom == "[nocustos]" then
-      local note = lastNote()
+      local note = lastParsedNote(notes, notations)
       if note then
         note.noCustos = true
       else
@@ -2634,7 +2679,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
         spaceBeforeNextNote = 0
       end
     elseif atom == "]]" then
-      local note = lastNote()
+      local note = lastParsedNote(notes, notations)
       if note then
         local hasBracketStart = false
         for _index_0 = 1, #nextNoteMarks do
@@ -2665,7 +2710,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
         merged["end"] = true
         n.noLineBreak = merged
       end
-      local note = lastNote()
+      local note = lastParsedNote(notes, notations)
       if note then
         markEnd(note)
       else
@@ -2675,7 +2720,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     elseif atom == "@[" then
       nextNoteMarks[#nextNoteMarks + 1] = markAutoFusionStart
     elseif atom == "]" then
-      local note = lastNote()
+      local note = lastParsedNote(notes, notations)
       if note then
         local merged = { }
         if note.autoFusion then
@@ -2697,7 +2742,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
       nextNoteMarks = filtered
     elseif atom == "!" then
       trailingSpace = 0
-      addToLastSourceGabc(atom)
+      addToLastSourceGabc(notes, atom)
       addNotation(nil)
       joinsNextElement = true
     elseif atom == " " then
@@ -2770,7 +2815,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
       trailingSpace = 0
       addNotation(nil)
       local bracketedNotations = parseNotations(ctxt, m[2], sourceIndex + 1)
-      takeNoteMarks()
+      marksForNext, nextNoteMarks = takeNoteMarks(marksForNext, nextNoteMarks)
       for _index_0 = 1, #bracketedNotations do
         local neume = bracketedNotations[_index_0]
         neume.hasNoWidth = true
@@ -2819,37 +2864,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     last = m.endpos
   end
   addNotation(nil)
-  local nMarks = { }
-  for k, v in pairs(marksForNext) do
-    nMarks[k] = v
-  end
-  nMarks.noteMarks = nextNoteMarks
-  marksForNext = nMarks
-  for _index_0 = 1, #notations do
-    local notation = notations[_index_0]
-    local _list_1 = (notation.notes or { })
-    for _index_1 = 1, #_list_1 do
-      local note = _list_1[_index_1]
-      if note.noLineBreak then
-        local merged = { }
-        if notation.noLineBreak then
-          for k, v in pairs(notation.noLineBreak) do
-            merged[k] = v
-          end
-        end
-        for k, v in pairs(note.noLineBreak) do
-          merged[k] = v
-        end
-        notation.noLineBreak = merged
-      end
-    end
-  end
-  if endsWithSpace then
-    local lastNotation = notations[#notations]
-    lastNotation.keepWithNext = false
-    lastNotation.allowLineBreakBeforeNext = false
-  end
-  return notations
+  return finishParsedNotations(notations, endsWithSpace, nextNoteMarks)
 end
 TrailingSpaceForAccidental = function(ctxt)
   return ctxt.staffInterval * ctxt.dimensions.alterationspace
