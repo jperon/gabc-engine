@@ -14,22 +14,19 @@
 -- Les mesures sont absolues dans la ligne : position de la notation dans la
 -- ligne + bbox d'encre de la note dans la notation.
 
+harnais = require "harnais"
 E = require "exsurge.init"
 D = require "exsurge.drawing"
 
 layoutSource = (source, width = 400, textSize = 16, opts = {}) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", textSize, {}, { Regular: E.fakeFont }
+  ctxt = harnais.context textSize
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   ctxt.unbreakableSyllableNotes = 0
   ctxt.unbreakableInitialNotes = 0
   ctxt.unbreakableFinalNotes = 0
   for key, value in pairs opts
     ctxt[key] = value
-  mappings = E.createMappingsFromSource ctxt, source
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 layout = (content, width = 400, opts = {}) ->

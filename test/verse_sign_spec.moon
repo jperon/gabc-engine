@@ -2,17 +2,13 @@
 -- qui le précède (GR 1961 les colle à la barre), borné par la largeur du
 -- signe (dimension versesignretreat) et par l'écart avec la parole
 -- précédente ; pas de recul en début de ligne ni sans élément structurel.
-require("gabc_env").set require "gabc_pure"
-E = require "exsurge.init"
+harnais = require "harnais"
+harnais.pure!
 
 layout = (source, width = 1200, dimensions) ->
-  ctxt = E.ChantContext.new!
+  ctxt = harnais.context 14.4
   ctxt\setDimensions dimensions if dimensions
-  ctxt\setFont "Fake", 14.4, {}, { Regular: E.fakeFont }
-  mappings = E.createMappingsFromSource ctxt, source
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 -- Première parole dont le texte contient `needle`, avec la parole précédente

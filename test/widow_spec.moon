@@ -22,17 +22,14 @@ SOURCE = [[name: Veuve;
 (c4) Al(f)le(g)lú(h)ia(i) (::)
 ]]
 
+harnais = require "harnais"
+
 layout = (width, opts = {}) ->
-  ctxt = Drawing.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: ex.fakeFont }
+  ctxt = harnais.context!
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   for key, value in pairs opts
     ctxt[key] = value
-  mappings = Gabc.createMappingsFromSource ctxt, SOURCE
-  score = Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
-  score
+  harnais.layout ctxt, SOURCE, width
 
 -- Nombre de neumes du dernier système (et de chaque système, pour le détail).
 neumes = (score) ->

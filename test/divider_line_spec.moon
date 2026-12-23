@@ -17,6 +17,7 @@
 -- l'intervalle de portée (docs/agents/port.md, « Tailles »).
 
 ex = require("exsurge")
+harnais = require "harnais"
 Drawing = require("exsurge.drawing")
 Gabc = require("exsurge.gabc")
 Chant = require("exsurge.chant")
@@ -33,11 +34,7 @@ layout = (source, width, dropCap) ->
   -- Options du moteur : espace minimal « // » avant les barres, lettrine.
   ctxt.minimumDividerSpace = true
   ctxt.dropCapLines = 1
-  mappings = Gabc.createMappingsFromSource ctxt, source
-  score = Chant.ChantScore.new ctxt, mappings, dropCap
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
-  score
+  harnais.layout ctxt, source, width, dropCap
 
 -- Aucune barre n'ouvre un système ; toutes les barres du score restent gravées
 -- sur exactement une ligne, et aucun élément ne dépasse le bord droit.

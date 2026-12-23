@@ -1,7 +1,8 @@
 -- Annotation au-dessus de la lettrine : taille proportionnelle à la portée
 -- (indépendante du corps des paroles), annotationScale la multiplie ; le
 -- centrage ne bouge pas et les notes/lettrine restent inchangées.
-require("gabc_env").set require "gabc_pure"
+harnais = require "harnais"
+harnais.pure!
 E = require "exsurge.init"
 D = require "exsurge.drawing"
 Engine = require "gabc_engine"

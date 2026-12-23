@@ -1490,13 +1490,17 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
   trailingSpace = DefaultTrailingSpace
   endsWithSpace = false
   nextNoteMarks = {}
-  for mark in *marksForNext.noteMarks
-    nextNoteMarks[#nextNoteMarks + 1] = mark
-  nMarks = {}
-  for k, v in pairs marksForNext
-    nMarks[k] = v
-  nMarks.noteMarks = {}
-  marksForNext = nMarks
+  -- Les marques « pour la prochaine note » sont consommées : recopiées dans
+  -- nextNoteMarks, puis retirées de marksForNext.
+  takeNoteMarks = ->
+    for mark in *marksForNext.noteMarks
+      nextNoteMarks[#nextNoteMarks + 1] = mark
+    updated = {}
+    for k, v in pairs marksForNext
+      updated[k] = v
+    updated.noteMarks = {}
+    marksForNext = updated
+  takeNoteMarks!
   spaceBeforeNextNote = nil
   joinsNextElement = false
   autoFused = {}
@@ -1739,13 +1743,7 @@ parseNotations = (ctxt, data, sourceIndex, insertionIndex) ->
       trailingSpace = 0
       addNotation nil
       bracketedNotations = parseNotations ctxt, m[2], sourceIndex + 1
-      for mark in *marksForNext.noteMarks
-        nextNoteMarks[#nextNoteMarks + 1] = mark
-      nMarks = {}
-      for k, v in pairs marksForNext
-        nMarks[k] = v
-      nMarks.noteMarks = {}
-      marksForNext = nMarks
+      takeNoteMarks!
       for neume in *bracketedNotations
         neume.hasNoWidth = true
         neume.firstWithNoWidth = bracketedNotations[1]

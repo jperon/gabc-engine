@@ -4,15 +4,10 @@
 -- l'échelle retenue ; sans cible atteinte, le rendu normal est conservé.
 package.path = "./?.lua;./?/init.lua;" .. package.path
 
-Engine = require "gabc_engine"
-require("gabc_env").set require "gabc_pure"
+harnais = require "harnais"
+read = harnais.read
+Engine = harnais.engine!
 E = require "exsurge.init"
-
-read = (path) ->
-  f = assert io.open path, "rb"
-  data = f\read "*a"
-  f\close!
-  data
 
 source = read "test/corpus/puer-natus-est-optimal.gabc"
 width = 500

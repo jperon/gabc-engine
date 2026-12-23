@@ -1,7 +1,5 @@
+local harnais = require("harnais")
 local init = require("exsurge.init")
-local D = require("exsurge.drawing")
-local Gabc = require("exsurge.gabc")
-local Chant = require("exsurge.chant")
 local SOURCE = [[name: Rubrique;
 %%
 (c3) in(g) re(g)gno(g) cae(g)ló(ghr1)rum.(h.) (::)
@@ -80,14 +78,8 @@ local prevChunk = chunks[rubricIndex - 1]
 assert(count(prevChunk, "ChantNotationElement Custos") == 0, "pas de custos à la fin du système précédent la rubrique")
 local layout
 layout = function(source, width)
-  local ctxt = D.ChantContext.new()
-  ctxt:setFont("Fake", 16, { }, {
-    Regular = init.fakeFont
-  })
-  local mappings = Gabc.createMappingsFromSource(ctxt, source)
-  local score = Chant.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
+  local ctxt = harnais.context()
+  local score = harnais.layout(ctxt, source, width)
   return {
     score = score,
     ctxt = ctxt

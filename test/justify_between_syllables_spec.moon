@@ -15,6 +15,7 @@
 -- système inchangés) et ne change pas la largeur d'un neume ; elle ne change
 -- que la répartition de l'espace dans justifyElements.
 
+harnais = require "harnais"
 E = require "exsurge.init"
 D = require "exsurge.drawing"
 
@@ -31,10 +32,7 @@ layout = (source, width, opts = {}) ->
   ctxt.greedyStretchLimit = false
   for key, value in pairs opts
     ctxt[key] = value
-  mappings = E.createMappingsFromSource ctxt, source
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 -- Paroles d'un système, dans l'ordre.

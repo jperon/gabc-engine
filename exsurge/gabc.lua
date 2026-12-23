@@ -2423,17 +2423,21 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
   local trailingSpace = DefaultTrailingSpace
   local endsWithSpace = false
   local nextNoteMarks = { }
-  local _list_1 = marksForNext.noteMarks
-  for _index_0 = 1, #_list_1 do
-    local mark = _list_1[_index_0]
-    nextNoteMarks[#nextNoteMarks + 1] = mark
+  local takeNoteMarks
+  takeNoteMarks = function()
+    local _list_1 = marksForNext.noteMarks
+    for _index_0 = 1, #_list_1 do
+      local mark = _list_1[_index_0]
+      nextNoteMarks[#nextNoteMarks + 1] = mark
+    end
+    local updated = { }
+    for k, v in pairs(marksForNext) do
+      updated[k] = v
+    end
+    updated.noteMarks = { }
+    marksForNext = updated
   end
-  local nMarks = { }
-  for k, v in pairs(marksForNext) do
-    nMarks[k] = v
-  end
-  nMarks.noteMarks = { }
-  marksForNext = nMarks
+  takeNoteMarks()
   local spaceBeforeNextNote = nil
   local joinsNextElement = false
   local autoFused = { }
@@ -2766,17 +2770,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
       trailingSpace = 0
       addNotation(nil)
       local bracketedNotations = parseNotations(ctxt, m[2], sourceIndex + 1)
-      local _list_2 = marksForNext.noteMarks
-      for _index_0 = 1, #_list_2 do
-        local mark = _list_2[_index_0]
-        nextNoteMarks[#nextNoteMarks + 1] = mark
-      end
-      nMarks = { }
-      for k, v in pairs(marksForNext) do
-        nMarks[k] = v
-      end
-      nMarks.noteMarks = { }
-      marksForNext = nMarks
+      takeNoteMarks()
       for _index_0 = 1, #bracketedNotations do
         local neume = bracketedNotations[_index_0]
         neume.hasNoWidth = true
@@ -2825,7 +2819,7 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
     last = m.endpos
   end
   addNotation(nil)
-  nMarks = { }
+  local nMarks = { }
   for k, v in pairs(marksForNext) do
     nMarks[k] = v
   end
@@ -2833,9 +2827,9 @@ parseNotations = function(ctxt, data, sourceIndex, insertionIndex)
   marksForNext = nMarks
   for _index_0 = 1, #notations do
     local notation = notations[_index_0]
-    local _list_2 = (notation.notes or { })
-    for _index_1 = 1, #_list_2 do
-      local note = _list_2[_index_1]
+    local _list_1 = (notation.notes or { })
+    for _index_1 = 1, #_list_1 do
+      local note = _list_1[_index_1]
       if note.noLineBreak then
         local merged = { }
         if notation.noLineBreak then

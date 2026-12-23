@@ -270,12 +270,6 @@ local Pitch = oop.extend(nil, {
   transpose = function(self, step)
     return getmetatable(self).new(self:toInt() + step)
   end,
-  isHigherThan = function(self, pitch)
-    return self:toInt() > pitch:toInt()
-  end,
-  isLowerThan = function(self, pitch)
-    return self:toInt() < pitch:toInt()
-  end,
   equals = function(self, pitch)
     return self:toInt() == pitch:toInt()
   end

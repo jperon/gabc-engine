@@ -190,12 +190,6 @@ Pitch = oop.extend nil, {
   -- Exsurge.Core.ts:332
   transpose: (self, step) -> getmetatable(self).new self\toInt! + step
 
-  -- Exsurge.Core.ts:336
-  isHigherThan: (self, pitch) -> self\toInt! > pitch\toInt!
-
-  -- Exsurge.Core.ts:340
-  isLowerThan: (self, pitch) -> self\toInt! < pitch\toInt!
-
   -- Exsurge.Core.ts:344
   equals: (self, pitch) -> self\toInt! == pitch\toInt!
 }

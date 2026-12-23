@@ -332,23 +332,6 @@ Accidental = oop.extend ChantNotationElement, {
     glyph = GlyphVisualizer.new ctxt, glyphCode
     glyph\setStaffPosition ctxt, self.staffPosition
     glyph
-  adjustStep: (self, step) ->
-    switch self.accidentalType
-      when AccidentalType.Flat
-        return Step.Te if step == Step.Ti
-        return Step.Me if step == Step.Mi
-      when AccidentalType.Sharp
-        return Step.Du if step == Step.Do
-        return Step.Fu if step == Step.Fa
-      when AccidentalType.Natural
-        return Step.Ti if step == Step.Te
-        return Step.Mi if step == Step.Me
-        return Step.Do if step == Step.Du
-        return Step.Fa if step == Step.Fu
-    step
-  applyToPitch: (self, pitch) ->
-    return if self.pitch.octave != pitch.octave
-    pitch.step = self\adjustStep pitch.step
 }
 
 -- Signs.ts:491

@@ -1,6 +1,7 @@
 -- Césure à l'intérieur d'une syllabe GABC (hyphenate_within_syllables) :
 -- option opt-in, désactivée par défaut ; la partie coupée termine la ligne
 -- précédente sans note suivie du tiret, le neume reste avec la partie droite.
+harnais = require "harnais"
 latin = require "gabc_latin"
 sha1 = require "gabc_sha1"
 E = require "exsurge.init"
@@ -35,9 +36,7 @@ layout = (source, opts = {}) ->
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   for key, value in pairs opts
     ctxt[key] = value
-  score = E.ChantScore.new ctxt, E.createMappingsFromSource(ctxt, source), false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, 180
+  score = harnais.layout ctxt, source, 180
   ctxt, score
 
 ctxt, score = layout SOURCE, { hyphenateWithinSyllables: true }

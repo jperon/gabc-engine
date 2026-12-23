@@ -1,24 +1,19 @@
 local E = require("exsurge.init")
 local source = "name: T;\n%%\n(c4) al(f)le(g)lu(h)ia(i)\n"
+local harnais = require("harnais")
 local layout
 layout = function(spacing, threshold, src)
   if src == nil then
     src = source
   end
-  local ctxt = E.ChantContext.new()
-  ctxt:setFont("Fake", 14.4, { }, {
-    Regular = E.fakeFont
-  })
+  local ctxt = harnais.context(14.4)
   ctxt:setDimensions({
     intersyllablespacenotes = spacing
   })
   if threshold ~= nil then
     ctxt.hyphenThreshold = threshold
   end
-  local mappings = E.createMappingsFromSource(ctxt, src)
-  local score = E.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, 0)
+  local score = harnais.layout(ctxt, src, 0)
   return ctxt, score
 end
 local lyrics

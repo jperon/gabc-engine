@@ -1,3 +1,4 @@
+local harnais = require("harnais")
 local E = require("exsurge.init")
 local D = require("exsurge.drawing")
 local SOURCE = "name: T;\n%%\n(c4) Ky(f)ri(g)e(h) (:) le(j)i(j)son(k) (:) Chri(l)ste(m) (:) e(n)le(o)i(p)son.(q) (::)\n"
@@ -16,10 +17,7 @@ layout = function(source, width, opts)
   for key, value in pairs(opts) do
     ctxt[key] = value
   end
-  local mappings = E.createMappingsFromSource(ctxt, source)
-  local score = E.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
+  local score = harnais.layout(ctxt, source, width)
   return ctxt, score
 end
 local lyrics

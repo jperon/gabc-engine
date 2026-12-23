@@ -1,28 +1,19 @@
-local E = require("exsurge.init")
 local D = require("exsurge.drawing")
 local S = require("exsurge.signs")
 local LyricType = D.LyricType
+local harnais = require("harnais")
 local read
 read = function(name)
-  local file = assert(io.open("test/fixtures/compression/" .. name, "rb"))
-  local text = file:read("*a")
-  file:close()
-  return text
+  return harnais.read("test/fixtures/compression/" .. name)
 end
 local layout
 layout = function(source, width, scale)
-  local ctxt = D.ChantContext.new()
-  ctxt:setFont("Fake", 57.348, { }, {
-    Regular = E.fakeFont
-  })
+  local ctxt = harnais.context(57.348)
   ctxt:setGlyphScaling(24.6 / 2 / ctxt.glyphPunctumWidth)
   ctxt.minimumDividerSpace = true
   ctxt.keepLyricsWithinStaffRight = true
   ctxt.lyricWidthScale = scale
-  local mappings = E.createMappingsFromSource(ctxt, source)
-  local score = E.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
+  local score = harnais.layout(ctxt, source, width)
   return ctxt, score
 end
 local continuesWord

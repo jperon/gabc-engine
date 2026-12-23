@@ -68,24 +68,6 @@ local Latin = oop.extend(Language, {
       "áu",
       "oé"
     }
-    self.possibleDiphthongs = { }
-    local _list_0 = self.diphthongs
-    for _index_0 = 1, #_list_0 do
-      local d = _list_0[_index_0]
-      self.possibleDiphthongs[#self.possibleDiphthongs + 1] = d
-    end
-    local _list_1 = {
-      "ei",
-      "eu",
-      "ui",
-      "éi",
-      "éu",
-      "úi"
-    }
-    for _index_0 = 1, #_list_1 do
-      local d = _list_1[_index_0]
-      self.possibleDiphthongs[#self.possibleDiphthongs + 1] = d
-    end
     self.regexVowel = R.compile([[(i|(?:[qg]|^)u)?([eé][iu]|[uú]i|[ao][eé]|[aá]u|[aeiouáéíóúäëïöüāēīōūăĕĭŏŭåe̊o̊ůæœǽyýÿ)]], "gi")
     local wordExceptions = { }
     wordExceptions.huius = {
@@ -174,9 +156,6 @@ local Latin = oop.extend(Language, {
   isVowelThatMightBeConsonant = function(self, c)
     return has(self.vowelsThatMightBeConsonants, c)
   end,
-  isVowelActingAsConsonant = function(self, substring)
-    return self:isVowelThatMightBeConsonant(js.charat16(substring, 0)) and self:isVowel(js.charat16(substring, 1))
-  end,
   isMuteConsonantOrF = function(self, c)
     return has(self.muteConsonantsAndF, c)
   end,
@@ -185,9 +164,6 @@ local Latin = oop.extend(Language, {
   end,
   isDiphthong = function(self, s)
     return has(self.diphthongs, s)
-  end,
-  isPossibleDiphthong = function(self, s)
-    return has(self.possibleDiphthongs, s)
   end,
   syllabifyWord = function(self, word)
     local syllables = { }
@@ -330,12 +306,6 @@ local Spanish = oop.extend(Language, {
       "ú",
       "ü"
     }
-    self.weakVowels = {
-      "i",
-      "u",
-      "ü",
-      "y"
-    }
     self.strongVowels = {
       "a",
       "e",
@@ -395,9 +365,6 @@ local Spanish = oop.extend(Language, {
   end,
   isVowel = function(self, c)
     return has(self.vowels, c)
-  end,
-  isWeakVowel = function(self, c)
-    return has(self.weakVowels, c)
   end,
   isStrongVowel = function(self, c)
     return has(self.strongVowels, c)

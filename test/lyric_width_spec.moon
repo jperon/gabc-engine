@@ -1,7 +1,8 @@
 -- Paroles : condensation horizontale (lyricWidthScale) et interlettrage
 -- (lyricLetterSpacing) ne touchent que le texte des paroles, jamais les
 -- notes, et les valeurs par défaut laissent le SVG identique octet pour octet.
-require("gabc_env").set require "gabc_pure"
+harnais = require "harnais"
+harnais.pure!
 E = require "exsurge.init"
 D = require "exsurge.drawing"
 Engine = require "gabc_engine"
@@ -18,10 +19,7 @@ context = (opts) ->
 
 layout = (opts) ->
   ctxt = context opts
-  mappings = E.createMappingsFromSource ctxt, source
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, 1200
+  score = harnais.layout ctxt, source, 1200
   ctxt, score
 
 lyrics = (score) ->

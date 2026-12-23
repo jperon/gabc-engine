@@ -2,10 +2,8 @@
 -- (texte) est gravé en texte seul, sans portée, sans clé, sans custos.
 -- Voir docs/agents/linebreaking.md.
 
+harnais = require "harnais"
 init = require "exsurge.init"
-D = require "exsurge.drawing"
-Gabc = require "exsurge.gabc"
-Chant = require "exsurge.chant"
 
 SOURCE = [[name: Rubrique;
 %%
@@ -68,12 +66,8 @@ assert count(prevChunk, "ChantNotationElement Custos") == 0,
 -- 2. Hauteur : le système de la rubrique ne réserve pas d'espace de portée
 -- au-dessus du texte, et ne porte pas de custos.
 layout = (source, width) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: init.fakeFont }
-  mappings = Gabc.createMappingsFromSource ctxt, source
-  score = Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  ctxt = harnais.context!
+  score = harnais.layout ctxt, source, width
   { :score, :ctxt }
 
 { :score, :ctxt } = layout SOURCE, 200

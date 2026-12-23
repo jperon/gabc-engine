@@ -2,16 +2,12 @@
 -- ils débordent à gauche de leur note. Après une clé ou une barre, l'espacement
 -- doit leur réserver la place, sinon ils recouvrent le texte précédent ou
 -- l'élément structurel (cas « Fuit homo » : ℣. Ut juste après (z0::c3)).
-require("gabc_env").set require "gabc_pure"
-E = require "exsurge.init"
+harnais = require "harnais"
+harnais.pure!
 
 layout = (source, width) ->
-  ctxt = E.ChantContext.new!
-  ctxt\setFont "Fake", 14.4, {}, { Regular: E.fakeFont }
-  mappings = E.createMappingsFromSource ctxt, source
-  score = E.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  ctxt = harnais.context 14.4
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 -- Première parole dont le texte contient `needle`, avec la parole précédente

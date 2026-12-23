@@ -26,13 +26,8 @@ assert(penalty(1, "bar@finalis") < penalty(1, "bar@maior"))
 assert(penalty(2, "bar@finalis") < penalty(1, "bar@finalis"))
 assert(penalty(1, nil) == LB.penalties.afterBar)
 assert(penalty(-3, "bar@finalis") == LB.penalties.afterBar)
-local read
-read = function(path)
-  local f = assert(io.open(path, "rb"))
-  local data = f:read("*a")
-  f:close()
-  return data
-end
+local harnais = require("harnais")
+local read = harnais.read
 local source = read("test/corpus/dividers.gabc")
 local render
 render = function(opts)
@@ -50,17 +45,10 @@ local greedySource = [[name: T;
 ]]
 local greedy
 greedy = function(preference)
-  local ctxt = D.ChantContext.new()
-  ctxt:setFont("Fake", 16, { }, {
-    Regular = init.fakeFont
-  })
+  local ctxt = harnais.context()
   ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
   ctxt.barBreakPreference = preference
-  local mappings = init.createMappingsFromSource(ctxt, greedySource)
-  local score = init.Chant.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, 260)
-  return score
+  return harnais.layout(ctxt, greedySource, 260)
 end
 local endings
 endings = function(score)

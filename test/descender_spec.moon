@@ -3,6 +3,7 @@
 -- redessine en tête de page les fragments coupés (Q, g, q, virgule).
 
 js = require("exsurge.js")
+harnais = require "harnais"
 ex = require("exsurge")
 Drawing = require("exsurge.drawing")
 Gabc = require("exsurge.gabc")
@@ -36,11 +37,7 @@ layout = (font, width) ->
   ctxt = Drawing.ChantContext.new!
   ctxt\setFont "Fake", 16, {}, { Regular: font }
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
-  mappings = Gabc.createMappingsFromSource ctxt, SOURCE
-  score = Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
-  score
+  harnais.layout ctxt, SOURCE, width
 
 -- Extents verticaux des systèmes, comme exsurge/init.moon:line_extents, puis
 -- frontières de tranche par gabc_engine.system_bounds.

@@ -14,14 +14,10 @@ local S = require("exsurge.signs")
 local Custos
 Custos = S.Custos
 local CL = require("exsurge.chantline")
-local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates, hasVerseSign
-ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates, hasVerseSign = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore, CL.noteCounts, CL.splitCandidates, CL.hasVerseSign
+local ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClass, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates, hasVerseSign
+ChantLine, allowsCustosBefore, copyBeginningLyrics, goesBelowLyrics, isClass, isClefLineBreak, isHiddenAccidental, isTextOnlyBeforeDivider, resetNotation, startsTextOnlyLine, startsWordWithLyrics, breakableSpaceRegex, isUnbreakableBefore, noteCounts, splitCandidates, hasVerseSign = CL.ChantLine, CL.allowsCustosBefore, CL.copyBeginningLyrics, CL.goesBelowLyrics, CL.isClass, CL.isClefLineBreak, CL.isHiddenAccidental, CL.isTextOnlyBeforeDivider, CL.resetNotation, CL.startsTextOnlyLine, CL.startsWordWithLyrics, CL.breakableSpaceRegex, CL.isUnbreakableBefore, CL.noteCounts, CL.splitCandidates, CL.hasVerseSign
 local LyricArray
 LyricArray = D.LyricArray
-local isClass
-isClass = function(obj, cls)
-  return type(obj) == "table" and getmetatable(obj) == cls
-end
 local penalties = {
   endOfWord = -100,
   endOfSyllable = -50,
@@ -150,6 +146,7 @@ LineBreaker.new = function(score, ctxt, width)
     score = score,
     ctxt = ctxt,
     width = width,
+    areaLine = ChantLine.new(score),
     extraLines = 2,
     plannedEnds = { },
     lineEnds = { },
@@ -636,7 +633,7 @@ LineBreaker.layOutLineFrom = function(self, start, extent)
   ctxt.activeClef = clef
   local startsWithClefChange = clef == notations[i + 1]
   if startsWithClefChange then
-    if self:isClefLineBreak(i) then
+    if isClefLineBreak(notations, i) then
       i = i + 1
     end
     i = i + 1
@@ -689,7 +686,7 @@ LineBreaker.layOutLineFrom = function(self, start, extent)
       curr = notations[i + 1]
       local below = line.extraTextOnlyIndex ~= nil
       if line.numNotationsOnLine > 0 then
-        if self:isClefLineBreak(i) then
+        if isClefLineBreak(notations, i) then
           line.clefLineBreak = notations[i + 2]
           addLineEnd(i, -infinitePenalty, not line.clefLineBreak.justify)
           break
@@ -950,9 +947,6 @@ LineBreaker.clefBefore = function(self, index)
   end
   return self.clefs[index + 1]
 end
-LineBreaker.isClefLineBreak = function(self, index)
-  return isClefLineBreak(self.score.notations, index)
-end
 LineBreaker.getPenalty = function(self, index, translationStart)
   local notations = self.score.notations
   local prev = notations[index]
@@ -995,7 +989,7 @@ LineBreaker.isBlocked = function(self, index)
   if isTextOnlyBeforeDivider(notations, index) or startsTextOnlyLine(self.ctxt, notations, index) or self:leavesTooLittleForLastLine(index) then
     return true
   end
-  local inArea = self:keepsInArea(index - 1)
+  local inArea = self.areaLine:keepsInArea(index - 1)
   if inArea and not self:isOverlongArea(self:areaStart(index - 1)) then
     return true
   end
@@ -1007,14 +1001,8 @@ LineBreaker.isBlocked = function(self, index)
   end
   return false
 end
-LineBreaker.keepsInArea = function(self, index)
-  if not (self.areaLine) then
-    self.areaLine = ChantLine.new(self.score)
-  end
-  return self.areaLine:keepsInArea(index)
-end
 LineBreaker.areaStart = function(self, index)
-  while index > 0 and self:keepsInArea(index - 1) do
+  while index > 0 and self.areaLine:keepsInArea(index - 1) do
     index = index - 1
   end
   return index
@@ -1026,7 +1014,7 @@ LineBreaker.isOverlongArea = function(self, start)
   local overlong = self.overlongAreas[start]
   if overlong == nil then
     local last = start
-    while self:keepsInArea(last) do
+    while self.areaLine:keepsInArea(last) do
       last = last + 1
     end
     local lineIndex

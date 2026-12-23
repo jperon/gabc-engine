@@ -58,12 +58,6 @@ Note = oop.extend ChantLayoutElement, {
     self.origin.x = self.glyphVisualizer.origin.x
     self.origin.y = self.glyphVisualizer.origin.y
 
-  shapeModifierMatches: (self, shapeModifier) ->
-    if shapeModifier == NoteShapeModifiers.None
-      self.shapeModifiers == NoteShapeModifiers.None
-    else
-      band(self.shapeModifiers, shapeModifier) != 0
-
   createSvgFragment: (self, ctxt) ->
     self.glyphVisualizer.bounds.x = self.bounds.x
     self.glyphVisualizer.bounds.y = self.bounds.y
@@ -330,25 +324,6 @@ ChantScore = oop.extend nil, {
     if ctxt
       self\updateNotations ctxt
 
-  -- Chant.ts:1000
-  copyLines: (self, startLine, endLine) ->
-    result = getmetatable(self).new!
-    result.lines = {}
-    for i = startLine + 1, endLine
-      result.lines[#result.lines + 1] = self.lines[i]
-    result.bounds = self.bounds\clone!
-    lastLine = result.lines[#result.lines]
-    result.bounds.height = lastLine.bounds\bottom! - lastLine.origin.y
-    if startLine == 0
-      result.titles = self.titles
-      result.dropCap = self.dropCap
-      result.annotation = self.annotation
-      dropCap = self.dropCap
-      if dropCap and endLine <= self\lastLineBesideDropCap!
-        result.bounds.height = math.max result.bounds.height,
-          result.lines[1].bounds.y + dropCap.bounds.y - dropCap.origin.y + dropCap.bounds.height
-    result
-
   -- Chant.ts:1021
   updateSelection: (self, selection) ->
     self.selection = selection
@@ -557,13 +532,6 @@ ChantScore = oop.extend nil, {
       elseif notation.isClef
         ctxt.activeClef = notation
     self.needsLayout = false
-
-  performLayoutAsync: (self, ctxt, finishedCallback) ->
-    self\performLayout ctxt
-    finishedCallback self if finishedCallback
-
-  -- Chant.ts:1373
-  waitForLyricFont: (self, ctxt, ready) -> ready!
 
   -- Chant.ts:1493
   linesBesideDropCap: (self) -> if self.dropCap then (self.dropCap.linesBeside or 1) else 0
@@ -1020,34 +988,6 @@ ChantScore = oop.extend nil, {
     parts[#parts + 1] = js.numstr(self.annotationScale or 1)
     table.concat parts, ";"
 
-  -- Chant.ts:1949
-  paginate: (self, height, firstPageHeight) ->
-    firstPageHeight = height if firstPageHeight == nil
-    return unless height
-    laidOut = self.laidOutLines
-    if laidOut and laidOut.lines == self.lines
-      for i = 1, #self.lines
-        self.lines[i].bounds.y = laidOut.ys[i]
-    self.pages = {}
-    pageHeight = if firstPageHeight < math.huge then math.min(firstPageHeight, height) else height
-    self.firstPageEmpty = pageHeight < height and self\copyLines(0, self\lastLineBesideDropCap! + 1).bounds.height > pageHeight
-    pageHeight = height if self.firstPageEmpty
-    pageHeightOffset = 0
-    startLineIndex = 0
-    for i = 1, #self.lines - 1
-      line = self.lines[i + 1]
-      bottom = line.bounds\bottom! - pageHeightOffset - line.origin.y
-      if bottom > pageHeight and i > self\lastLineBesideDropCap!
-        self.pages[#self.pages + 1] = self\copyLines startLineIndex, i
-        startLineIndex = i
-        pageHeightOffset = line.bounds.y - line.origin.y
-        line.bounds.y = line.origin.y
-        pageHeight = height
-      else
-        line.bounds.y -= pageHeightOffset
-    self.pages[#self.pages + 1] = self\copyLines startLineIndex, #self.lines
-
-  -- Chant.ts:1997
   getSvgProps: (self, ctxt, zoom) ->
     width = if type(zoom) == "number" then zoom * self.bounds.width elseif zoom then nil else self.bounds.width
     height = if zoom then nil else self.bounds.height
@@ -1063,12 +1003,6 @@ ChantScore = oop.extend nil, {
       fragment[#fragment + 1] = ctxt.defs[def]
     fragment[#fragment + 1] = ctxt\createStyle!
     QuickSvg.createFragment "defs", A!, table.concat(fragment)
-
-  -- Chant.ts:2074
-  lineSvgProps: (self, ctxt, height) ->
-    A "xmlns", QuickSvg.ns, "version", "1.1", "class", ctxt\getSvgClass!,
-      "width", self.bounds.width, "height", height,
-      "viewBox", table.concat({ js.numstr(0), js.numstr(0), js.numstr(self.bounds.width), js.numstr(height) }, " ")
 
   -- Chant.ts:2085
   createSvg: (self, ctxt) ->
@@ -1104,33 +1038,6 @@ ChantScore = oop.extend nil, {
         placed[#placed + 1] = if element then (js.numstr(element.bounds.x) .. "," .. js.numstr(element.bounds.y)) else "nil"
       key = key .. "|" .. score\dropCapAndAnnotationSizes! .. "|" .. table.concat(placed, ",")
     key
-
-  -- Chant.ts:2145
-  dropCapTransformBesideLine: (self, i, top) ->
-    first = self.lines[1]
-    if self.dropCap and i > 0 and i <= self\lastLineBesideDropCap!
-      "translate(" .. js.numstr(first.bounds.x) .. "," .. js.numstr(first.bounds.y - top) .. ")"
-    else
-      nil
-
-  -- Chant.ts:2176
-  createSvgForEachLine: (self, ctxt) ->
-    fragment = {}
-    fragmentDefs = self\createDefsFragment ctxt
-    top = 0
-    for i = 1, #self.lines
-      lineFragment = fragmentDefs .. self.lines[i]\createSvgFragment(ctxt, top)
-      dropCapTransform = self\dropCapTransformBesideLine i - 1, top
-      if dropCapTransform
-        lineFragment = lineFragment .. QuickSvg.createFragment("g", A("transform", dropCapTransform), self.dropCap\createSvgFragment(ctxt))
-      height = self.lines[i].bounds.height + ctxt.staffInterval * 1.5
-      lineFragment = QuickSvg.createFragment "g", A!, lineFragment
-      props = self\lineSvgProps ctxt, height
-      put props, "xmlns:xlink", QuickSvg.xlink
-      lineFragment = QuickSvg.createFragment "svg", props, lineFragment
-      fragment[#fragment + 1] = lineFragment
-      top += height
-    table.concat fragment
 
   -- Chant.ts:2005 (serialization stubs)
   serializeToJson: (self) ->

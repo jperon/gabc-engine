@@ -205,11 +205,7 @@ eq(ortho.apply("(c4) A(g)ve(g) Ma(g)rí(g)a.(g) (::)"), "(c4) A(g)ve(g) Ma(g)rí
 -- le réglage désactivé garde la source, activé convertit les syllabes.
 exsurge = require "exsurge"
 options = dofile "test/corpus/options.lua"
-read = (path) ->
-    f = assert(io.open(path, "rb"))
-    data = f\read "*a"
-    f\close!
-    data
+{ :read } = require "harnais"
 
 name = "puer-natus-est-optimal"
 gabc = read("test/corpus/" .. name .. ".gabc")

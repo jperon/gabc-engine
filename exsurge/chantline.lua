@@ -2049,6 +2049,18 @@ ChantLine.centerDividers = function(self, ctxt)
     end
     return limit
   end
+  local previousTextOnlyRight
+  previousTextOnlyRight = function(index)
+    local k = index - 1
+    while k >= self.notationsStartIndex do
+      local notation = self.score.notations[k + 1]
+      if not (isClass(notation, TextOnly)) then
+        return notation.bounds:right()
+      end
+      k = k - 1
+    end
+    return 0
+  end
   for i = self.notationsStartIndex, lastIndex - 1 do
     local curr = self.score.notations[i + 1]
     if curr and curr.isDivider then
@@ -2092,20 +2104,7 @@ ChantLine.centerDividers = function(self, ctxt)
           leftPoint = prev.bounds:right()
         end
         if isClass(prev, TextOnly) then
-          local prevAlt = nil
-          k = i - 1
-          while k >= self.notationsStartIndex do
-            if not (isClass(self.score.notations[k + 1], TextOnly)) then
-              prevAlt = self.score.notations[k + 1]
-              break
-            end
-            k = k - 1
-          end
-          if prevAlt then
-            leftPoint = prevAlt.bounds:right()
-          else
-            leftPoint = 0
-          end
+          leftPoint = previousTextOnlyRight(i)
         end
         local minSpace = minimumDividerSpace(ctxt, curr)
         local rightLimit = self.staffRight - barWidth
@@ -2136,20 +2135,7 @@ ChantLine.centerDividers = function(self, ctxt)
           rightPoint = nxt.bounds.x
         end
         if isClass(prev, TextOnly) then
-          local prevAlt = nil
-          k = i - 1
-          while k >= self.notationsStartIndex do
-            if not (isClass(self.score.notations[k + 1], TextOnly)) then
-              prevAlt = self.score.notations[k + 1]
-              break
-            end
-            k = k - 1
-          end
-          if prevAlt then
-            leftPoint = prevAlt.bounds:right()
-          else
-            leftPoint = 0
-          end
+          leftPoint = previousTextOnlyRight(i)
         end
         if isClass(nxt, TextOnly) then
           local nextAlt = nil
@@ -4360,6 +4346,7 @@ ChantLine.lyricRow = function(self, index)
 end
 return {
   ChantLine = ChantLine,
+  isClass = isClass,
   isHiddenAccidental = isHiddenAccidental,
   startsWordWithLyrics = startsWordWithLyrics,
   isClefLineBreak = isClefLineBreak,

@@ -1,6 +1,6 @@
 package.path = "./?.lua;./?/init.lua;" .. package.path
-local Engine = require("gabc_engine")
-require("gabc_env").set(require("gabc_pure"))
+local harnais = require("harnais")
+local Engine = harnais.engine()
 local source = table.concat({
   "name: RubricEngine;",
   "%%",

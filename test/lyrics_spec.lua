@@ -1,5 +1,5 @@
-local Engine = require("gabc_engine")
-require("gabc_env").set(require("gabc_pure"))
+local harnais = require("harnais")
+local Engine = harnais.engine()
 local source = [[name: T;
 %%
 (c3) A(g) <i>Ps.</i> Can(ehg)tá(hi)te(i) Dó(i)mi(i)no(i) cán(ik)ti(j)cum(j) no(ji)vum :(ij..) (::)

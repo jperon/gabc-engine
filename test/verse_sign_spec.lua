@@ -1,21 +1,15 @@
-require("gabc_env").set(require("gabc_pure"))
-local E = require("exsurge.init")
+local harnais = require("harnais")
+harnais.pure()
 local layout
 layout = function(source, width, dimensions)
   if width == nil then
     width = 1200
   end
-  local ctxt = E.ChantContext.new()
+  local ctxt = harnais.context(14.4)
   if dimensions then
     ctxt:setDimensions(dimensions)
   end
-  ctxt:setFont("Fake", 14.4, { }, {
-    Regular = E.fakeFont
-  })
-  local mappings = E.createMappingsFromSource(ctxt, source)
-  local score = E.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
+  local score = harnais.layout(ctxt, source, width)
   return ctxt, score
 end
 local findSign

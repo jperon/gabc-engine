@@ -1,3 +1,4 @@
+local harnais = require("harnais")
 local init = require("exsurge.init")
 local D = require("exsurge.drawing")
 local layout
@@ -11,11 +12,7 @@ layout = function(source, width, lineBreaking)
   if lineBreaking then
     ctxt.lineBreaking = lineBreaking
   end
-  local mappings = init.createMappingsFromSource(ctxt, source)
-  local score = init.Chant.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
-  return score
+  return harnais.layout(ctxt, source, width)
 end
 local endings
 endings = function(score)

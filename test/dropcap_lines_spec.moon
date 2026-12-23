@@ -4,8 +4,8 @@
 -- reprend la pleine largeur.
 package.path = "./?.lua;./?/init.lua;" .. package.path
 
-Engine = require "gabc_engine"
-require("gabc_env").set require "gabc_pure"
+harnais = require "harnais"
+Engine = harnais.engine!
 
 body = table.concat ["Al(f)le(g)lu(h)ia(i) " for _ = 1, 20]
 source = (header) -> "name: Probe;\n" .. header .. "%%\n(c4) " .. body .. " (::)"

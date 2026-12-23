@@ -2,20 +2,14 @@
 -- bémol sur le poste de Do donne step -1 (Do♭ = Si de l'octave précédente).
 -- La position du custos doit rester calculable (stepToStaffOffset périodique).
 
-init = require "exsurge.init"
-D = require "exsurge.drawing"
-Gabc = require "exsurge.gabc"
-Chant = require "exsurge.chant"
 { :Pitch } = require "exsurge.core"
 
+harnais = require "harnais"
+
 layout = (source, width) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: init.fakeFont }
+  ctxt = harnais.context!
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
-  mappings = Gabc.createMappingsFromSource ctxt, source
-  score = Chant.ChantScore.new ctxt, mappings, false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   { :score, :ctxt }
 
 -- fxf : note f (poste 3 sous la clé c2 = Do), bémol au même poste, note f,

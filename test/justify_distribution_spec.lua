@@ -2,22 +2,18 @@ local E = require("exsurge.init")
 local D = require("exsurge.drawing")
 local SOURCE = "name: T;\n%%\n(c4) Ky(f)ri(g)e(h) (:) le(j)i(j)son(k) (:) Chri(l)ste(m) (:) e(n)le(o)i(p)son.(q) (::)\n"
 local WORDS = "name: T;\n%%\n(c4) a(f) b(g) c(h) d(i) (:) e(j) f(k) g(l) h(m) (::)\n"
+local harnais = require("harnais")
 local layout
 layout = function(source, width, opts)
   if opts == nil then
     opts = { }
   end
-  local ctxt = D.ChantContext.new()
-  ctxt:setFont("Fake", 16, { }, {
-    Regular = E.fakeFont
-  })
+  local ctxt = harnais.context()
   ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
   for key, value in pairs(opts) do
     ctxt[key] = value
   end
-  local score = E.ChantScore.new(ctxt, E.createMappingsFromSource(ctxt, source), false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
+  local score = harnais.layout(ctxt, source, width)
   return ctxt, score
 end
 local breaks

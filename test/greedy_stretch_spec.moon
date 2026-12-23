@@ -5,22 +5,18 @@
 -- interdits près du bord (unisson) font retenir la coupure antérieure, sans
 -- changer le nombre de systèmes des cas ordinaires.
 
-E = require "exsurge.init"
-D = require "exsurge.drawing"
-
 SOURCE = "name: T;\n%%\n(c4) a(f) b(g) c(h) d(i) (:) e(j) f(k) g(l) h(m) (::)\n"
 -- Unisson b(g) c(g) : saut interdit près du bord, la coupure remonte avant b.
 UNISON = "name: U;\n%%\n(c4) a(f) b(g) c(g) d(a) e(b) (::)\n"
 
+harnais = require "harnais"
+
 layout = (source, width, opts = {}) ->
-  ctxt = D.ChantContext.new!
-  ctxt\setFont "Fake", 16, {}, { Regular: E.fakeFont }
+  ctxt = harnais.context!
   ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
   for key, value in pairs opts
     ctxt[key] = value
-  score = E.ChantScore.new ctxt, E.createMappingsFromSource(ctxt, source), false
-  score\performLayout ctxt
-  score\layoutChantLines ctxt, width
+  score = harnais.layout ctxt, source, width
   ctxt, score
 
 lyrics = (score, line) ->

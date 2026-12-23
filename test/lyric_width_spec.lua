@@ -1,4 +1,5 @@
-require("gabc_env").set(require("gabc_pure"))
+local harnais = require("harnais")
+harnais.pure()
 local E = require("exsurge.init")
 local D = require("exsurge.drawing")
 local Engine = require("gabc_engine")
@@ -22,10 +23,7 @@ end
 local layout
 layout = function(opts)
   local ctxt = context(opts)
-  local mappings = E.createMappingsFromSource(ctxt, source)
-  local score = E.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, 1200)
+  local score = harnais.layout(ctxt, source, 1200)
   return ctxt, score
 end
 local lyrics

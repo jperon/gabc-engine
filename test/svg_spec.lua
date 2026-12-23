@@ -1,11 +1,6 @@
 local gabc = require("exsurge")
 local read
-read = function(path)
-  local f = io.open(path, "rb")
-  local data = f:read("*a")
-  f:close()
-  return data
-end
+read = require("harnais").read
 local options = dofile("test/corpus/options.lua")
 local names = { }
 local p = io.popen("ls -1 test/corpus/*.gabc")

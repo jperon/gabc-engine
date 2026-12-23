@@ -434,44 +434,6 @@ local Accidental = oop.extend(ChantNotationElement, {
     local glyph = GlyphVisualizer.new(ctxt, glyphCode)
     glyph:setStaffPosition(ctxt, self.staffPosition)
     return glyph
-  end,
-  adjustStep = function(self, step)
-    local _exp_0 = self.accidentalType
-    if AccidentalType.Flat == _exp_0 then
-      if step == Step.Ti then
-        return Step.Te
-      end
-      if step == Step.Mi then
-        return Step.Me
-      end
-    elseif AccidentalType.Sharp == _exp_0 then
-      if step == Step.Do then
-        return Step.Du
-      end
-      if step == Step.Fa then
-        return Step.Fu
-      end
-    elseif AccidentalType.Natural == _exp_0 then
-      if step == Step.Te then
-        return Step.Ti
-      end
-      if step == Step.Me then
-        return Step.Mi
-      end
-      if step == Step.Du then
-        return Step.Do
-      end
-      if step == Step.Fu then
-        return Step.Fa
-      end
-    end
-    return step
-  end,
-  applyToPitch = function(self, pitch)
-    if self.pitch.octave ~= pitch.octave then
-      return 
-    end
-    pitch.step = self:adjustStep(pitch.step)
   end
 })
 local Virgula = oop.extend(Divider, {

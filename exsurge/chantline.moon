@@ -1515,6 +1515,15 @@ ChantLine.centerDividers = (self, ctxt) ->
         limit = math.min limit,
           math.max(0, LyricArray.getLeft(moved.lyrics) - prevLyric\getRight! - required)
     limit
+  -- Dernière notation non TextOnly avant index : une barre terminale se cale
+  -- à sa droite plutôt qu'à celle du texte qui la précède.
+  previousTextOnlyRight = (index) ->
+    k = index - 1
+    while k >= self.notationsStartIndex
+      notation = self.score.notations[k + 1]
+      return notation.bounds\right! unless isClass notation, TextOnly
+      k -= 1
+    0
   for i = self.notationsStartIndex, lastIndex - 1
     curr = self.score.notations[i + 1]
     if curr and curr.isDivider
@@ -1539,15 +1548,7 @@ ChantLine.centerDividers = (self, ctxt) ->
         -- le custos : à droite si la ligne est justifiée, sinon après la
         -- dernière notation ; le custos reste au bord droit.
         leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
-        if isClass prev, TextOnly
-          prevAlt = nil
-          k = i - 1
-          while k >= self.notationsStartIndex
-            unless isClass self.score.notations[k + 1], TextOnly
-              prevAlt = self.score.notations[k + 1]
-              break
-            k -= 1
-          leftPoint = if prevAlt then prevAlt.bounds\right! else 0
+        leftPoint = previousTextOnlyRight i if isClass prev, TextOnly
         minSpace = minimumDividerSpace ctxt, curr
         rightLimit = self.staffRight - barWidth
         if self.custos
@@ -1563,15 +1564,7 @@ ChantLine.centerDividers = (self, ctxt) ->
       if prev and nxt
         leftPoint = if isClass(prev, TextOnly) and prev\hasLyrics! then prev.lyrics[1]\getRight! else prev.bounds\right!
         rightPoint = if isClass(nxt, TextOnly) and nxt\hasLyrics! then nxt.lyrics[1]\getLeft! else nxt.bounds.x
-        if isClass prev, TextOnly
-          prevAlt = nil
-          k = i - 1
-          while k >= self.notationsStartIndex
-            unless isClass self.score.notations[k + 1], TextOnly
-              prevAlt = self.score.notations[k + 1]
-              break
-            k -= 1
-          leftPoint = if prevAlt then prevAlt.bounds\right! else 0
+        leftPoint = previousTextOnlyRight i if isClass prev, TextOnly
         if isClass nxt, TextOnly
           nextAlt = nil
           endp = self.notationsStartIndex + self.numNotationsOnLine
@@ -3103,7 +3096,7 @@ ChantLine.lyricRow = (self, index) ->
   if index < #self.lyricRows then self.lyricRows[index + 1] else self.numLyricLines
 
 return {
-  :ChantLine, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
+  :ChantLine, :isClass, :isHiddenAccidental, :startsWordWithLyrics, :isClefLineBreak
   :isTextOnlyBeforeDivider, :goesBelowLyrics, :startsTextOnlyLine, :allowsCustosBefore
   :copyBeginningLyrics, :resetNotation, :hasBackspace, :shrinkConnector, :sumCondensable
   :breakableSpaceRegex, :isUnbreakableBefore, :noteCounts, :splitCandidates

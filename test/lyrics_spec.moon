@@ -1,7 +1,7 @@
 -- Paroles : tirets de syllabe et espaces de mot, à taille normale et à
 -- grande taille (set_base_sizes du paquet SILE).
-Engine = require "gabc_engine"
-require("gabc_env").set require "gabc_pure"
+harnais = require "harnais"
+Engine = harnais.engine!
 
 source = [[name: T;
 %%

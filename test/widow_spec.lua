@@ -11,24 +11,18 @@ local SOURCE = [[name: Veuve;
 %%
 (c4) Al(f)le(g)lú(h)ia(i) (::)
 ]]
+local harnais = require("harnais")
 local layout
 layout = function(width, opts)
   if opts == nil then
     opts = { }
   end
-  ctxt = Drawing.ChantContext.new()
-  ctxt:setFont("Fake", 16, { }, {
-    Regular = ex.fakeFont
-  })
+  ctxt = harnais.context()
   ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
   for key, value in pairs(opts) do
     ctxt[key] = value
   end
-  local mappings = Gabc.createMappingsFromSource(ctxt, SOURCE)
-  local score = Chant.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
-  return score
+  return harnais.layout(ctxt, SOURCE, width)
 end
 local neumes
 neumes = function(score)

@@ -22,16 +22,14 @@ local tallFont = {
     }
   end
 }
+local harnais = require("harnais")
 local layout
 layout = function(source)
   local ctxt = Drawing.ChantContext.new()
   ctxt:setFont("Fake", 16, { }, {
     Regular = tallFont
   })
-  local mappings = Gabc.createMappingsFromSource(ctxt, source)
-  local score = Chant.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, 1200)
+  local score = harnais.layout(ctxt, source, 1200)
   assert(#score.lines == 1, "lyric_descent_spec : un seul système attendu")
   local line = score.lines[1]
   local maxOrigin = 0

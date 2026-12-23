@@ -604,8 +604,6 @@ ChantContext = oop.extend nil, {
 
   -- Exsurge.Drawing.ts:1695
   convertStaffPositionToSymmetric: (self, staffPosition) -> staffPosition - self.staffLineCount
-  -- Exsurge.Drawing.ts:1699
-  convertSymmetricStaffPosition: (self, staffPositionSymmetric) -> staffPositionSymmetric + self.staffLineCount
 
   -- Exsurge.Drawing.ts:1709
   getFontForProperties: (self, properties, fontFamily) ->
@@ -719,13 +717,6 @@ ChantContext = oop.extend nil, {
   setMergeAnnotationWithTextLeft: (self, merge) ->
     self.mergeAnnotationWithTextLeft = if merge then D.mergeAnnotationWithTextLeft else nil
 
-  -- Exsurge.Drawing.ts:1932
-  setScaleDefs: (self, scaleDefs) ->
-    scaleDefs = js.truthy scaleDefs
-    if self.scaleDefs != scaleDefs
-      self.scaleDefs = scaleDefs
-      self\setGlyphScaling self.glyphScaling
-
   -- Exsurge.Drawing.ts:1945
   getSvgClass: (self) ->
     "Exsurge ChantScore" .. (if self.defIdPrefix != "" then " " .. self.defIdPrefix .. "ChantScore" else "")
@@ -742,11 +733,6 @@ ChantContext = oop.extend nil, {
       size = textType.size self if textType.size
       style[#style + 1] = "#{svgSelector} .#{cssClass}{fill:#{color};font-family:#{font};font-size:#{js.numstr(size)}px;font-kerning:normal}"
     table.concat style
-
-  -- Exsurge.Drawing.ts:1987 (DOM only)
-  createStyleNode: (self) -> error "DOM non porté"
-  -- Exsurge.Drawing.ts:1993 (DOM only)
-  createStyleTree: (self) -> error "DOM non porté"
 
   -- Exsurge.Drawing.ts:1997
   createStyle: (self) -> "<style>" .. self\createStyleCss! .. "</style>"
@@ -877,14 +863,6 @@ ChantContext = oop.extend nil, {
       i += 1
     nil
 
-  -- Exsurge.Drawing.ts:2093 (canvas only)
-  makeCanvasIfNeeded: (self) -> error "canvas non porté"
-  -- Exsurge.Drawing.ts:2100 (canvas only)
-  setCanvasSize: (self, width, height, scale) -> error "canvas non porté"
-  -- Exsurge.Drawing.ts:1843 (canvas only)
-  measureCanvasText: (self, font, text) -> error "canvas non porté"
-  -- Exsurge.Drawing.ts:1865 (DOM only)
-  measureSvgText: (self, node) -> error "DOM non porté"
 }
 
 -- Ordered attribute helpers
@@ -961,6 +939,16 @@ VerticalLineVisualizer = oop.extend SvgShape, {
 -- Drawing.ts:2215
 neumeLineStyle = (ctxt) -> { weight: ctxt.neumeLineWeight, color: ctxt.neumeLineColor, cssClass: "neumeLine" }
 
+-- Bornes communes des traits de neume : un trait de largeur neumeLineWeight,
+-- de y0 à y1.
+setNeumeLineBounds = (element, ctxt, y0, y1) ->
+  element.bounds.x = 0
+  element.bounds.y = y0
+  element.bounds.width = ctxt.neumeLineWeight
+  element.bounds.height = y1 - y0
+  element.origin.x = 0
+  element.origin.y = 0
+
 -- Drawing.ts:2221
 DividerLineVisualizer = oop.extend VerticalLineVisualizer, {
   init: (self, ctxt, staffPosition0, staffPosition1, divider) ->
@@ -1028,12 +1016,7 @@ NeumeLineVisualizer = oop.extend VerticalLineVisualizer, {
         staffPosition1 -= 1
       y1 += (ctxt.glyphPunctumHeight * ctxt.glyphScaling) / 2.2
     y1 += ctxt\calculateHeightFromStaffPosition staffPosition1
-    self.bounds.x = 0
-    self.bounds.y = y0
-    self.bounds.width = ctxt.neumeLineWeight
-    self.bounds.height = y1 - y0
-    self.origin.x = 0
-    self.origin.y = 0
+    setNeumeLineBounds self, ctxt, y0, y1
   lineStyle: (self, ctxt) -> neumeLineStyle ctxt
 }
 
@@ -1092,12 +1075,7 @@ VirgaLineVisualizer = oop.extend VerticalLineVisualizer, {
     y1 = nil
     if not long then y1 = y0 + ctxt.staffInterval * 1.8
     else y1 = y0 + ctxt.staffInterval * 2.7
-    self.bounds.x = 0
-    self.bounds.y = y0
-    self.bounds.width = ctxt.neumeLineWeight
-    self.bounds.height = y1 - y0
-    self.origin.x = 0
-    self.origin.y = 0
+    setNeumeLineBounds self, ctxt, y0, y1
   lineStyle: (self, ctxt) -> neumeLineStyle ctxt
 }
 
@@ -1822,16 +1800,6 @@ TextElement = oop.extend ChantLayoutElement, {
   lineBreakHeight: (self, ctxt, span, properties) ->
     properties = span\mergedProperties! if properties == nil
     self\lineSpacing(ctxt) * self\fontSizeForProperties(ctxt, properties) * (parseNewLine(span.newLine) or 1)
-
-  -- Drawing.ts:3786
-  getCanvasFontForProperties: (self, ctxt, properties) ->
-    properties = {} if properties == nil
-    font = ""
-    font = font .. "italic " if ordered_get(properties, "font-style") == "italic"
-    font = font .. "small-caps " if ordered_get(properties, "font-variant") == "small-caps"
-    font = font .. "bold " if ordered_get(properties, "font-weight") == "bold"
-    font = font .. js.numstr(self\fontSizeForProperties(ctxt, properties)) .. "px "
-    font .. (ordered_get(properties, "font-family") or self.fontFamily(ctxt))
 
   -- Drawing.ts:3796
   measureSubstringBBox: (self, ctxt, length) -> self\measureSubstring ctxt, length, true
@@ -3177,9 +3145,9 @@ Annotation = oop.extend TextElement, {
       return nil
     { top: -self.origin.y, bottom: self.bounds.height - self.origin.y }
   -- Une ligne d'annotation appartenant à un groupe (Annotations) reçoit ici
-  -- le décalage du groupe, que seule updateBounds applique ailleurs ; avec une
-  -- lettrine image, elle se centre sur l'image réellement dessinée. Les bounds
-  -- sont rendus après le dessin : rien ne change durablement.
+  -- le décalage du groupe ; avec une lettrine image, elle se centre sur
+  -- l'image réellement dessinée. Les bounds sont rendus après le dessin :
+  -- rien ne change durablement.
   createSvgFragment: (self, ctxt) ->
     x, y = self.bounds.x, self.bounds.y
     group = self.annotationsGroup
@@ -3210,11 +3178,6 @@ Annotations = oop.extend ChantLayoutElement, {
       -- Annotation.createSvgFragment).
       annotation.annotationsGroup = self
     self.padding = js.jsmax unpack(pads)
-  updateBounds: (self, multiplier) ->
-    multiplier = 1 if not multiplier
-    for annotation in *self.annotations
-      annotation.bounds.x += self.bounds.x * multiplier
-      annotation.bounds.y += self.bounds.y * multiplier
   recalculateMetrics: (self, ctxt) ->
     self.bounds.x = 0
     self.bounds.y = 0
@@ -3271,22 +3234,6 @@ ChantNotationElement = oop.extend ChantLayoutElement, {
 
   hasLyrics: (self) -> #self.lyrics != 0
 
-  getAllLyricsLeft: (self) ->
-    return self.bounds\right! if #self.lyrics == 0
-    x = 1.7976931348623157e308
-    for lyric in *self.lyrics
-      if lyric
-        x = math.min x, lyric\leftOffset!
-    self.bounds.x + x
-
-  getAllLyricsRight: (self) ->
-    return self.bounds.x if #self.lyrics == 0
-    x = -math.huge
-    for lyric in *self.lyrics
-      if lyric
-        x = math.max x, lyric.bounds.x + lyric.bounds.width
-    self.bounds.x + x
-
   addVisualizer: (self, element) ->
     unless element.ignoreBounds
       if self.bounds\isEmpty!
@@ -3294,13 +3241,6 @@ ChantNotationElement = oop.extend ChantLayoutElement, {
       else
         self.bounds\union element.bounds
     self.visualizers[#self.visualizers + 1] = element
-
-  prependVisualizer: (self, element) ->
-    if self.bounds\isEmpty!
-      self.bounds = element.bounds\clone!
-    else
-      self.bounds\union element.bounds
-    table.insert self.visualizers, 1, element
 
   parsedNabc: (self) ->
     return nil unless self.nabc

@@ -1,4 +1,5 @@
-require("gabc_env").set(require("gabc_pure"))
+local harnais = require("harnais")
+harnais.pure()
 local E = require("exsurge.init")
 local D = require("exsurge.drawing")
 local Engine = require("gabc_engine")

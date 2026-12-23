@@ -1,4 +1,5 @@
 local ex = require("exsurge")
+local harnais = require("harnais")
 local Drawing = require("exsurge.drawing")
 local Gabc = require("exsurge.gabc")
 local Chant = require("exsurge.chant")
@@ -15,11 +16,7 @@ layout = function(source, width, dropCap)
   ctxt:setGlyphScaling(STAFF / ctxt.glyphPunctumWidth)
   ctxt.minimumDividerSpace = true
   ctxt.dropCapLines = 1
-  local mappings = Gabc.createMappingsFromSource(ctxt, source)
-  local score = Chant.ChantScore.new(ctxt, mappings, dropCap)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
-  return score
+  return harnais.layout(ctxt, source, width, dropCap)
 end
 local checkDividers
 checkDividers = function(label, source, width, dropCap)

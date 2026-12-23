@@ -1,4 +1,5 @@
 local js = require("exsurge.js")
+local harnais = require("harnais")
 local ex = require("exsurge")
 local Drawing = require("exsurge.drawing")
 local Gabc = require("exsurge.gabc")
@@ -43,11 +44,7 @@ layout = function(font, width)
     Regular = font
   })
   ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
-  local mappings = Gabc.createMappingsFromSource(ctxt, SOURCE)
-  local score = Chant.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
-  return score
+  return harnais.layout(ctxt, SOURCE, width)
 end
 local systemBounds
 systemBounds = function(score)

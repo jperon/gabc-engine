@@ -6,11 +6,7 @@ package.path = "./?.lua;./?/init.lua;" .. package.path
 
 WebP = require "gabc_webp"
 
-read = (path) ->
-  handle = assert io.open path, "rb"
-  data = handle\read "*a"
-  handle\close!
-  data
+{ :read } = require "harnais"
 
 packed = (r, g, b, a) -> r * 16777216 + g * 65536 + b * 256 + a
 

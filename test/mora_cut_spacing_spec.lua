@@ -1,5 +1,4 @@
-local E = require("exsurge.init")
-local D = require("exsurge.drawing")
+local harnais = require("harnais")
 local layout
 layout = function(content, width, textSize)
   if width == nil then
@@ -8,19 +7,13 @@ layout = function(content, width, textSize)
   if textSize == nil then
     textSize = 16
   end
-  local ctxt = D.ChantContext.new()
-  ctxt:setFont("Fake", textSize, { }, {
-    Regular = E.fakeFont
-  })
+  local ctxt = harnais.context(textSize)
   ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
   ctxt.unbreakableSyllableNotes = 0
   ctxt.unbreakableInitialNotes = 0
   ctxt.unbreakableFinalNotes = 0
   local source = "name: T;\n%%\n(c4) " .. tostring(content) .. " (::)\n"
-  local mappings = E.createMappingsFromSource(ctxt, source)
-  local score = E.ChantScore.new(ctxt, mappings, false)
-  score:performLayout(ctxt)
-  score:layoutChantLines(ctxt, width)
+  local score = harnais.layout(ctxt, source, width)
   return ctxt, score
 end
 local dotToNextGap
