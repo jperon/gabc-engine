@@ -541,58 +541,60 @@ search_targetlines = (render_at, targets, base_scale, lo, hi, max_passes, start_
 SURVEY_TOLERANCE = 0.001
 SURVEY_MAX_PASSES = 24
 
--- Sonde la série des nombres de systèmes atteignables dans [lo, hi].
--- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
--- Le compte décroît presque monotone en l'échelle : chaque intervalle dont
--- les bornes diffèrent d'au moins un système est coupé jusqu'à la tolérance
--- ou l'épuisement de `max_passes`. Pour chaque compte observé, garde l'échelle la
--- plus proche de 1 (l'échelle 1 exacte est toujours évaluée si elle est dans
--- les bornes) et la taille du SVG à cette échelle. Renvoie la série triée par
--- compte, le nombre de passes et l'évaluation de l'échelle de base (svg et
--- lines conservés) ; en cas d'échec de rendu, nil, passes, nil, err.
-survey_series = (render_at, base_scale, lo, hi, max_passes) ->
+-- État de la sonde : cache par échelle, entrées évaluées, passes consommées,
+-- échec éventuel du rendu et clé de l'échelle de base (seule à garder son svg
+-- et ses lines).
+survey_state = (render_at, base_scale, max_passes) ->
   max_passes = math.floor (tonumber(max_passes) or SURVEY_MAX_PASSES)
   max_passes = math.max 1, math.min 64, max_passes
-  base_key = string.format "%.9f", base_scale
-  cache = {}
-  entries = {}
-  passes = 0
-  failure = nil
-  evaluate = (scale) ->
-    key = string.format "%.9f", scale
-    return cache[key] if cache[key]
-    return nil if passes >= max_passes or failure
-    passes += 1
-    svg, lines, err = render_at scale
-    unless svg
-      failure = err or "rendu impossible"
-      return nil
-    width, height = parse_size svg
-    entry = { :scale, count: #lines, :width, :height }
-    if key == base_key
-      entry.svg = svg
-      entry.lines = lines
-    cache[key] = entry
-    entries[#entries + 1] = entry
-    entry
-  base = evaluate base_scale
-  return nil, passes, nil, failure unless base
+  {
+    :render_at
+    :max_passes
+    base_key: scale_key base_scale
+    cache: {}
+    entries: {}
+    passes: 0
+    failure: nil
+  }
+
+-- Évalue une échelle, une fois par clé : compte de systèmes et taille du SVG.
+survey_evaluate = (st, scale) ->
+  key = scale_key scale
+  return st.cache[key] if st.cache[key]
+  return nil if st.passes >= st.max_passes or st.failure
+  st.passes += 1
+  svg, lines, err = st.render_at scale
+  unless svg
+    st.failure = err or "rendu impossible"
+    return nil
+  width, height = parse_size svg
+  entry = { :scale, count: #lines, :width, :height }
+  if key == st.base_key
+    entry.svg = svg
+    entry.lines = lines
+  st.cache[key] = entry
+  st.entries[#st.entries + 1] = entry
+  entry
+
+-- Coupe chaque intervalle dont les bornes diffèrent d'au moins un système,
+-- jusqu'à la tolérance ou l'épuisement de `max_passes`.
+survey_refine = (st, lo, hi) ->
   -- Ancre : l'échelle 1 exacte, référence de « la plus proche de 1 ».
-  evaluate 1 if lo <= 1 and 1 <= hi
-  left = evaluate lo
-  right = evaluate hi
+  survey_evaluate st, 1 if lo <= 1 and 1 <= hi
+  left = survey_evaluate st, lo
+  right = survey_evaluate st, hi
   queue = {}
   if left and right and lo != hi
     queue[1] = { lo, left.count, hi, right.count }
   index = 1
-  while index <= #queue and not failure and passes < max_passes
+  while index <= #queue and not st.failure and st.passes < st.max_passes
     a, ca, b, cb = queue[index][1], queue[index][2], queue[index][3], queue[index][4]
     index += 1
     -- Même pour deux comptes voisins : la frontière est raffinée jusqu'à la
     -- tolérance, pour que l'échelle gardée soit bien la plus proche de 1.
     if math.abs(ca - cb) >= 1 and b - a > SURVEY_TOLERANCE
       mid = (a + b) / 2
-      entry = evaluate mid
+      entry = survey_evaluate st, mid
       break unless entry
       if entry.count == ca
         -- Rien de neuf à gauche ; des comptes intermédiaires peuvent rester
@@ -603,9 +605,12 @@ survey_series = (render_at, base_scale, lo, hi, max_passes) ->
       else
         queue[#queue + 1] = { a, ca, mid, entry.count }
         queue[#queue + 1] = { mid, entry.count, b, cb }
-  return nil, passes, nil, failure if failure
+
+-- Série triée par compte : pour chaque compte observé, l'échelle la plus
+-- proche de 1 (à égalité la plus petite) et la taille du SVG à cette échelle.
+survey_series_of = (st) ->
   best = {}
-  for entry in *entries
+  for entry in *st.entries
     current = best[entry.count]
     if not current or
         math.abs(entry.scale - 1) < math.abs(current.scale - 1) or
@@ -625,7 +630,20 @@ survey_series = (render_at, base_scale, lo, hi, max_passes) ->
       width: entry.width
       height: entry.height
     }
-  series, passes, base
+  series
+
+-- Sonde la série des nombres de systèmes atteignables dans [lo, hi].
+-- `render_at(scale)` rend le score et renvoie svg, lines (ou nil, nil, err).
+-- Le compte décroît presque monotone en l'échelle. Renvoie la série triée par
+-- compte, le nombre de passes et l'évaluation de l'échelle de base (svg et
+-- lines conservés) ; en cas d'échec de rendu, nil, passes, nil, err.
+survey_series = (render_at, base_scale, lo, hi, max_passes) ->
+  st = survey_state render_at, base_scale, max_passes
+  base = survey_evaluate st, base_scale
+  return nil, st.passes, nil, st.failure unless base
+  survey_refine st, lo, hi
+  return nil, st.passes, nil, st.failure if st.failure
+  survey_series_of(st), st.passes, base
 
 M = {
   :parse_size

@@ -753,54 +753,57 @@ search_targetlines = function(render_at, targets, base_scale, lo, hi, max_passes
 end
 local SURVEY_TOLERANCE = 0.001
 local SURVEY_MAX_PASSES = 24
-local survey_series
-survey_series = function(render_at, base_scale, lo, hi, max_passes)
+local survey_state
+survey_state = function(render_at, base_scale, max_passes)
   max_passes = math.floor((tonumber(max_passes) or SURVEY_MAX_PASSES))
   max_passes = math.max(1, math.min(64, max_passes))
-  local base_key = string.format("%.9f", base_scale)
-  local cache = { }
-  local entries = { }
-  local passes = 0
-  local failure = nil
-  local evaluate
-  evaluate = function(scale)
-    local key = string.format("%.9f", scale)
-    if cache[key] then
-      return cache[key]
-    end
-    if passes >= max_passes or failure then
-      return nil
-    end
-    passes = passes + 1
-    local svg, lines, err = render_at(scale)
-    if not (svg) then
-      failure = err or "rendu impossible"
-      return nil
-    end
-    local width, height = parse_size(svg)
-    local entry = {
-      scale = scale,
-      count = #lines,
-      width = width,
-      height = height
-    }
-    if key == base_key then
-      entry.svg = svg
-      entry.lines = lines
-    end
-    cache[key] = entry
-    entries[#entries + 1] = entry
-    return entry
+  return {
+    render_at = render_at,
+    max_passes = max_passes,
+    base_key = scale_key(base_scale),
+    cache = { },
+    entries = { },
+    passes = 0,
+    failure = nil
+  }
+end
+local survey_evaluate
+survey_evaluate = function(st, scale)
+  local key = scale_key(scale)
+  if st.cache[key] then
+    return st.cache[key]
   end
-  local base = evaluate(base_scale)
-  if not (base) then
-    return nil, passes, nil, failure
+  if st.passes >= st.max_passes or st.failure then
+    return nil
   end
+  st.passes = st.passes + 1
+  local svg, lines, err = st.render_at(scale)
+  if not (svg) then
+    st.failure = err or "rendu impossible"
+    return nil
+  end
+  local width, height = parse_size(svg)
+  local entry = {
+    scale = scale,
+    count = #lines,
+    width = width,
+    height = height
+  }
+  if key == st.base_key then
+    entry.svg = svg
+    entry.lines = lines
+  end
+  st.cache[key] = entry
+  st.entries[#st.entries + 1] = entry
+  return entry
+end
+local survey_refine
+survey_refine = function(st, lo, hi)
   if lo <= 1 and 1 <= hi then
-    evaluate(1)
+    survey_evaluate(st, 1)
   end
-  local left = evaluate(lo)
-  local right = evaluate(hi)
+  local left = survey_evaluate(st, lo)
+  local right = survey_evaluate(st, hi)
   local queue = { }
   if left and right and lo ~= hi then
     queue[1] = {
@@ -811,12 +814,12 @@ survey_series = function(render_at, base_scale, lo, hi, max_passes)
     }
   end
   local index = 1
-  while index <= #queue and not failure and passes < max_passes do
+  while index <= #queue and not st.failure and st.passes < st.max_passes do
     local a, ca, b, cb = queue[index][1], queue[index][2], queue[index][3], queue[index][4]
     index = index + 1
     if math.abs(ca - cb) >= 1 and b - a > SURVEY_TOLERANCE then
       local mid = (a + b) / 2
-      local entry = evaluate(mid)
+      local entry = survey_evaluate(st, mid)
       if not (entry) then
         break
       end
@@ -850,12 +853,13 @@ survey_series = function(render_at, base_scale, lo, hi, max_passes)
       end
     end
   end
-  if failure then
-    return nil, passes, nil, failure
-  end
+end
+local survey_series_of
+survey_series_of = function(st)
   local best = { }
-  for _index_0 = 1, #entries do
-    local entry = entries[_index_0]
+  local _list_0 = st.entries
+  for _index_0 = 1, #_list_0 do
+    local entry = _list_0[_index_0]
     local current = best[entry.count]
     if not current or math.abs(entry.scale - 1) < math.abs(current.scale - 1) or (math.abs(entry.scale - 1) == math.abs(current.scale - 1) and entry.scale < current.scale) then
       best[entry.count] = entry
@@ -877,7 +881,20 @@ survey_series = function(render_at, base_scale, lo, hi, max_passes)
       height = entry.height
     }
   end
-  return series, passes, base
+  return series
+end
+local survey_series
+survey_series = function(render_at, base_scale, lo, hi, max_passes)
+  local st = survey_state(render_at, base_scale, max_passes)
+  local base = survey_evaluate(st, base_scale)
+  if not (base) then
+    return nil, st.passes, nil, st.failure
+  end
+  survey_refine(st, lo, hi)
+  if st.failure then
+    return nil, st.passes, nil, st.failure
+  end
+  return survey_series_of(st), st.passes, base
 end
 local M = {
   parse_size = parse_size,
