@@ -424,23 +424,26 @@ LineBreaker.getTrialLines = (self) ->
 -- LineBreaking.ts:725
 LineBreaker.getSettings = (self) -> layoutSettings self.score, self.ctxt
 
--- LineBreaking.ts:735
-LineBreaker.layOutLineFrom = (self, start, extent) ->
-  self.touchedFrom = math.min self.touchedFrom, start - 1
-  ctxt = self.ctxt
-  score = self.score
-  notations = score.notations
-  ends = {}
-  line = ChantLine.new score
+-- Étapes nommées de LineBreaker.layOutLineFrom : ouverture de la ligne, clé de
+-- départ, suivi des traductions et encre atteinte.
+
+-- Ligne neuve bornée à l'étendue demandée.
+beginLine = (self, start, extent) ->
+  line = ChantLine.new self.score
   line.notationsStartIndex = start
   line.staffLeft = extent.staffLeft
   line.paddingLeft = extent.paddingLeft
   line.staffRight = extent.staffRight
   line.extraTextOnlyIndex = nil
   line.extraTextOnlyLyricIndex = 0
+  line
 
+-- Clé de départ de la ligne (clone posé à gauche), notation courante et index
+-- de la première notation à poser ; les paroles de début viennent de la
+-- notation précédente.
+placeStartingClef = (self, ctxt, line, start) ->
+  notations = self.score.notations
   beginningLyrics = if start > 0 then copyBeginningLyrics(ctxt, notations[start]) else nil
-
   i = start
   clef = self\clefAt start
   ctxt.activeClef = clef
@@ -454,11 +457,41 @@ LineBreaker.layOutLineFrom = (self, start, extent) ->
   if ctxt.clefVisibility != "visible" and not startsWithClefChange
     line.startingClef\hide ctxt
   line.startingClef.bounds.x = line.staffLeft
-
   curr = line.startingClef
   LyricArray.setNotation beginningLyrics, curr if beginningLyrics
   LyricArray.mergeIn line.lastLyrics, curr.lyrics if curr\hasLyrics!
+  i, curr, clef
 
+-- Traduction en cours : la fin d'une traduction la clôt, son début l'ouvre, et
+-- chaque traduction rencontrée note ses deux bornes. Rend le début courant.
+trackTranslation = (curr, translationStart, translationEnds) ->
+  if translationStart and curr == translationStart.translationText[1].endNeume
+    translationStart = nil
+  elseif curr.translationText and #curr.translationText > 0 and curr.translationText[1].endNeume
+    translationStart = curr
+  if curr.translationText and #curr.translationText > 0
+    translationEnds[#translationEnds + 1] = curr
+    translationEnds[#translationEnds + 1] = curr.translationText[1].endNeume
+  translationStart
+
+-- Encre atteinte par la ligne : bord droit de la notation (paroles comprises)
+-- moins l'espace condensable. Rend l'encre et si elle dépasse la portée.
+updateReach = (line, curr, condensableSpaces, reach) ->
+  right = curr.bounds\right!
+  if curr\hasLyrics!
+    right = math.max right, LyricArray.getRight(curr.lyrics, false, true)
+  reach = math.max reach, right - condensableSpaces.sum
+  reach, reach > line.staffRight
+
+-- LineBreaking.ts:735
+LineBreaker.layOutLineFrom = (self, start, extent) ->
+  self.touchedFrom = math.min self.touchedFrom, start - 1
+  ctxt = self.ctxt
+  score = self.score
+  notations = score.notations
+  ends = {}
+  line = beginLine self, start, extent
+  i, curr, clef = placeStartingClef self, ctxt, line, start
   condensableSpaces = { sum: 0 }
   stretch = { prev: nil, prevLyrics: {}, accidental: nil, sum: 0, custos: nil, sumWithoutCustos: 0 }
   prevNeume = curr
@@ -563,13 +596,7 @@ LineBreaker.layOutLineFrom = (self, start, extent) ->
 
     LyricArray.mergeIn line.lastLyrics, curr.lyrics if curr\hasLyrics!
 
-    if translationStart and curr == translationStart.translationText[1].endNeume
-      translationStart = nil
-    elseif curr.translationText and #curr.translationText > 0 and curr.translationText[1].endNeume
-      translationStart = curr
-    if curr.translationText and #curr.translationText > 0
-      translationEnds[#translationEnds + 1] = curr
-      translationEnds[#translationEnds + 1] = curr.translationText[1].endNeume
+    translationStart = trackTranslation curr, translationStart, translationEnds
 
     line.numNotationsOnLine += 1
     self\addToStretch line, stretch, i unless below
@@ -587,11 +614,8 @@ LineBreaker.layOutLineFrom = (self, start, extent) ->
     if below and isClass(curr, TextOnly)
       i += 1
       continue
-    right = curr.bounds\right!
-    if curr\hasLyrics!
-      right = math.max right, LyricArray.getRight(curr.lyrics, false, true)
-    reach = math.max reach, right - condensableSpaces.sum
-    if reach > line.staffRight
+    reach, reachOverflow = updateReach line, curr, condensableSpaces, reach
+    if reachOverflow
       widest = line.staffRight
       break
     i += 1
