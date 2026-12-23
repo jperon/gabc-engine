@@ -7,12 +7,15 @@ Exsurge = require "exsurge"
 Drawing = Exsurge.Drawing
 DropCapImage = Drawing.DropCapImage
 
--- Dernière lettrine construite, pour lire sa géométrie et ses retraits.
+-- Dernière lettrine construite (et son contexte), pour lire sa géométrie et
+-- ses retraits.
 last_dropcap = nil
+last_ctxt = nil
 original_dropcap_init = DropCapImage.init
 DropCapImage.init = (self, ctxt, text, source_index) ->
   original_dropcap_init self, ctxt, text, source_index
   last_dropcap = self
+  last_ctxt = ctxt
 
 body = table.concat ["Al(f)le(g)lu(h)ia(i) " for _ = 1, 20]
 source = "name: Probe;\n%%\n(c4) " .. body .. " (::)"
@@ -51,7 +54,7 @@ close = (a, b, label) ->
 -- Bord droit de l'encre de chaque bande, avec la découpe du moteur :
 -- recouvrement de 10 % de bande, décalage vertical en lignes, dernière bande
 -- prolongée jusqu'au bas de l'image.
-band_rightmosts = (img, lines, shift = 0) ->
+expected_rightmosts = (img, lines, shift = 0) ->
   band = img.height / lines
   overlap = band * 0.1
   out = {}
@@ -78,7 +81,7 @@ check_wrap = (label, svg, img, linesBeside, margin = 0, yoffset = 0) ->
   box = image_box svg
   xs = staff_lefts svg
   scale = box.width / img.width
-  offsets = band_rightmosts img, linesBeside, yoffset / scale
+  offsets = expected_rightmosts img, linesBeside, yoffset / scale
   assert #xs >= linesBeside + 1, "#{label}: systèmes insuffisants"
   for i = 1, linesBeside
     expected = if offsets[i] > 0 then math.max(0, box.x + offsets[i] * scale + margin) else 0
@@ -236,7 +239,7 @@ assert key == dropcap.indentsKey, "recalcul inutile"
 assert indents == dropcap.lineIndents, "retraits recalculés"
 href = dropcap.image.href
 dropcap.image.href = nil
-assert dropcap\createSvgFragment(dropcap.ctxt) == "", "fragment sans href"
+assert dropcap\createSvgFragment(last_ctxt) == "", "fragment sans href"
 dropcap.image.href = href
 width = dropcap.image.width
 dropcap.image.width = nil

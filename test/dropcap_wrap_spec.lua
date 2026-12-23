@@ -19,19 +19,15 @@ local rectangle = {
 for y = 1, 10 do
   rectangle.rows[y] = "##########"
 end
-eq_list(Wrap.wrap_offsets(rectangle, 5, 0), {
+eq_list(Wrap.band_rightmosts(rectangle, 2), {
   10,
   10
-}, "rectangle sans marge")
-eq_list(Wrap.wrap_offsets(rectangle, 5, 3), {
-  13,
-  13
-}, "rectangle avec marge")
-eq_list(Wrap.wrap_offsets(rectangle, 4, 1), {
-  11,
-  11,
-  11
-}, "rectangle bandes de 4")
+}, "rectangle 2 bandes")
+eq_list(Wrap.band_rightmosts(rectangle, 3), {
+  10,
+  10,
+  10
+}, "rectangle 3 bandes")
 local triangle = {
   width = 10,
   height = 10,
@@ -40,15 +36,11 @@ local triangle = {
 for y = 1, 10 do
   triangle.rows[y] = ("##########"):sub(1, y)
 end
-eq_list(Wrap.wrap_offsets(triangle, 5, 0), {
+eq_list(Wrap.band_rightmosts(triangle, 2), {
   5,
   10
 }, "triangle")
-eq_list(Wrap.wrap_offsets(triangle, 5, 2), {
-  7,
-  12
-}, "triangle avec marge")
-eq_list(Wrap.wrap_offsets(triangle, 2, 0), {
+eq_list(Wrap.band_rightmosts(triangle, 5), {
   2,
   4,
   6,
@@ -71,16 +63,16 @@ for y = 1, 10 do
   end
   circle.rows[y] = row
 end
-eq_list(Wrap.wrap_offsets(circle, 2, 0), {
+eq_list(Wrap.band_rightmosts(circle, 5), {
   9,
   10,
   10,
   10,
   9
 }, "cercle")
-eq_list(Wrap.wrap_offsets(circle, 5, 1), {
-  11,
-  11
+eq_list(Wrap.band_rightmosts(circle, 2), {
+  10,
+  10
 }, "cercle bandes de 5")
 local sparse = {
   width = 4,
@@ -96,7 +88,7 @@ local sparse = {
     ""
   }
 }
-eq_list(Wrap.wrap_offsets(sparse, 2, 0), {
+eq_list(Wrap.band_rightmosts(sparse, 4), {
   4,
   0,
   0,
@@ -110,10 +102,66 @@ local short = {
     "####"
   }
 }
-eq_list(Wrap.wrap_offsets(short, 1, 0), {
+eq_list(Wrap.band_rightmosts(short, 2), {
   2,
   4
 }, "lignes courtes")
+local shifted = {
+  width = 4,
+  height = 10,
+  rows = { }
+}
+for y = 1, 10 do
+  if y == 1 then
+    shifted.rows[y] = "####"
+  else
+    shifted.rows[y] = ""
+  end
+end
+eq_list(Wrap.band_rightmosts(shifted, 2), {
+  4,
+  0
+}, "sans décalage")
+eq_list(Wrap.band_rightmosts(shifted, 2, 5), {
+  0,
+  4
+}, "décalage de 5 pixels")
+local border = {
+  width = 4,
+  height = 10,
+  rows = { }
+}
+for y = 1, 10 do
+  if y == 5 then
+    border.rows[y] = "####"
+  else
+    border.rows[y] = ""
+  end
+end
+eq_list(Wrap.band_rightmosts(border, 2), {
+  4,
+  0
+}, "sans recouvrement")
+eq_list(Wrap.band_rightmosts(border, 2, 0, 1), {
+  4,
+  4
+}, "recouvrement d'un pixel")
+local bottom = {
+  width = 4,
+  height = 10,
+  rows = { }
+}
+for y = 1, 10 do
+  if y == 10 then
+    bottom.rows[y] = "####"
+  else
+    bottom.rows[y] = ""
+  end
+end
+eq_list(Wrap.band_rightmosts(bottom, 2, 2), {
+  0,
+  4
+}, "dernière bande jusqu'au bas")
 eq_list(Wrap.mask_from_coverage({
   {
     0,

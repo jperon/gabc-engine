@@ -3991,27 +3991,6 @@ local DropCap = oop.extend(TextElement, {
   textBesideDropCap = false,
   fitToOneLine = false
 })
-local dropcap_is_ink
-dropcap_is_ink = function(value)
-  if type(value) == "number" then
-    return value > 0
-  elseif type(value) == "string" then
-    return value ~= "" and value ~= "." and value ~= " "
-  end
-  return value and true or false
-end
-local row_rightmost
-row_rightmost = function(row, width)
-  if not (row) then
-    return 0
-  end
-  for x = width, 1, -1 do
-    if dropcap_is_ink(row[x]) then
-      return x
-    end
-  end
-  return 0
-end
 local resolve_dropcap_offset
 resolve_dropcap_offset = function(spec, base, staff_interval)
   if not (spec) then
@@ -4043,7 +4022,6 @@ local DropCapImage = oop.extend(DropCap, {
     self.drawX = ctxt.dropCapImageX
     self.drawY = ctxt.dropCapImageY
     self.staffInterval = ctxt.staffInterval or 0
-    self.ctxt = ctxt
   end,
   measureAtSize = function(self, ctxt, size)
     DropCap.measureAtSize(self, ctxt, size)
@@ -4112,28 +4090,12 @@ local DropCapImage = oop.extend(DropCap, {
     if image_height <= 0 then
       return 
     end
-    local image_width = self.image.width or (self.image.rows[1] and #self.image.rows[1]) or 0
     local image_scale = geometry.height / image_height
     local lines = self.linesBeside or 1
     local band = image_height / lines
     local shift = geometry.yoffset / image_scale
-    local overlap = band * 0.1
-    self.ctxt.leftOverflow = math.max(self.ctxt.leftOverflow, -geometry.left)
-    for band_index = 1, lines do
-      local lower = (band_index - 1) * band - shift - overlap
-      local upper = band_index * band - shift + overlap
-      local y0 = math.max(1, math.floor(lower) + 1)
-      local y1 = math.min(image_height, math.ceil(upper))
-      if band_index == lines then
-        y1 = image_height
-      end
-      local rightmost = 0
-      for y = y0, y1 do
-        local x = row_rightmost(self.image.rows[y], image_width)
-        if x > rightmost then
-          rightmost = x
-        end
-      end
+    local rightmosts = (require("gabc_dropcap")).band_rightmosts(self.image, lines, shift, band * 0.1)
+    for band_index, rightmost in ipairs(rightmosts) do
       if rightmost > 0 then
         self.lineIndents[band_index] = math.max(0, geometry.left + rightmost * image_scale + self.margin)
       else
@@ -4152,13 +4114,14 @@ local DropCapImage = oop.extend(DropCap, {
     local geometry = self:drawnGeometry()
     ctxt.leftOverflow = math.max(ctxt.leftOverflow, -geometry.left)
     ctxt.dropcapCenter = geometry.left + geometry.width / 2
-    ctxt.dropcapGeometry = {
+    local dropcapGeometry = {
       x = geometry.left,
       y = self.bounds.y - geometry.origin + geometry.yoffset,
       width = geometry.width,
       height = geometry.height
     }
-    return QuickSvg.createFragment("image", A("x", geometry.left, "y", self.bounds.y - geometry.origin + geometry.yoffset, "width", geometry.width, "height", geometry.height, "xlink:href", self.image.href, "class", "dropCapImage"), "")
+    ctxt.dropcapGeometry = dropcapGeometry
+    return QuickSvg.createFragment("image", A("x", dropcapGeometry.x, "y", dropcapGeometry.y, "width", dropcapGeometry.width, "height", dropcapGeometry.height, "xlink:href", self.image.href, "class", "dropCapImage"), "")
   end
 })
 local TitleTextElement = oop.extend(TextElement, {

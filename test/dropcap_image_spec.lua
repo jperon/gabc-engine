@@ -3,10 +3,12 @@ local Exsurge = require("exsurge")
 local Drawing = Exsurge.Drawing
 local DropCapImage = Drawing.DropCapImage
 local last_dropcap = nil
+local last_ctxt = nil
 local original_dropcap_init = DropCapImage.init
 DropCapImage.init = function(self, ctxt, text, source_index)
   original_dropcap_init(self, ctxt, text, source_index)
   last_dropcap = self
+  last_ctxt = ctxt
 end
 local body = table.concat((function()
   local _accum_0 = { }
@@ -69,8 +71,8 @@ local close
 close = function(a, b, label)
   return assert(math.abs(a - b) < 0.01, tostring(label) .. ": " .. tostring(a) .. " au lieu de " .. tostring(b))
 end
-local band_rightmosts
-band_rightmosts = function(img, lines, shift)
+local expected_rightmosts
+expected_rightmosts = function(img, lines, shift)
   if shift == nil then
     shift = 0
   end
@@ -112,7 +114,7 @@ check_wrap = function(label, svg, img, linesBeside, margin, yoffset)
   local box = image_box(svg)
   local xs = staff_lefts(svg)
   local scale = box.width / img.width
-  local offsets = band_rightmosts(img, linesBeside, yoffset / scale)
+  local offsets = expected_rightmosts(img, linesBeside, yoffset / scale)
   assert(#xs >= linesBeside + 1, tostring(label) .. ": systèmes insuffisants")
   for i = 1, linesBeside do
     local expected
@@ -351,7 +353,7 @@ assert(key == dropcap.indentsKey, "recalcul inutile")
 assert(indents == dropcap.lineIndents, "retraits recalculés")
 local href = dropcap.image.href
 dropcap.image.href = nil
-assert(dropcap:createSvgFragment(dropcap.ctxt) == "", "fragment sans href")
+assert(dropcap:createSvgFragment(last_ctxt) == "", "fragment sans href")
 dropcap.image.href = href
 local width = dropcap.image.width
 dropcap.image.width = nil

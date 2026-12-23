@@ -2999,21 +2999,6 @@ DropCap = oop.extend TextElement, {
 -- { width, height, rows, href }, rows étant le masque binaire de l'encre et
 -- href l'URL SVG (chemin ou data:image/png;base64,...).
 
--- Encre d'un pixel de masque (même convention que gabc_dropcap) et bord droit
--- de l'encre d'une ligne.
-dropcap_is_ink = (value) ->
-  if type(value) == "number"
-    return value > 0
-  elseif type(value) == "string"
-    return value != "" and value != "." and value != " "
-  value and true or false
-
-row_rightmost = (row, width) ->
-  return 0 unless row
-  for x = width, 1, -1
-    return x if dropcap_is_ink row[x]
-  0
-
 -- Décalage { value, unit } en unités SVG : « staff » en interlignes de portée,
 -- « svg » tel quel, « fraction » de la base (largeur ou hauteur dessinée).
 resolve_dropcap_offset = (spec, base, staff_interval) ->
@@ -3035,13 +3020,12 @@ DropCapImage = oop.extend DropCap, {
     self.margin = ctxt.dropCapImageMargin or self.padding
     self.lineIndents = nil
     self.indentsKey = nil
-    -- Échelle et décalages du dessin, et le contexte où consigner le
-    -- débordement à gauche (updateIndents n'a pas de contexte en argument).
+    -- Échelle et décalages du dessin (la boîte de mise en page ne les suit
+    -- pas).
     self.drawScale = ctxt.dropCapImageScale or 1
     self.drawX = ctxt.dropCapImageX
     self.drawY = ctxt.dropCapImageY
     self.staffInterval = ctxt.staffInterval or 0
-    self.ctxt = ctxt
   measureAtSize: (self, ctxt, size) ->
     DropCap.measureAtSize self, ctxt, size
     -- Boîte de l'image : du haut du dessin à la ligne de base (origin.y).
@@ -3089,39 +3073,21 @@ DropCapImage = oop.extend DropCap, {
     return unless self.image and self.image.rows and geometry.height > 0
     image_height = self.image.height or #self.image.rows
     return if image_height <= 0
-    image_width = self.image.width or (self.image.rows[1] and #self.image.rows[1]) or 0
     image_scale = geometry.height / image_height
     lines = self.linesBeside or 1
     band = image_height / lines
     -- Un décalage y positif descend l'image : les bandes remontent d'autant.
     shift = geometry.yoffset / image_scale
-    -- Les systèmes ne sont pas forcément répartis régulièrement dans
-    -- l'image : chaque bande est élargie pour qu'une ligne dont l'étendue
-    -- franchit une frontière dégage encore l'encre de la bande voisine.
-    overlap = band * 0.1
-    self.ctxt.leftOverflow = math.max self.ctxt.leftOverflow, -geometry.left
-    for band_index = 1, lines
-      lower = (band_index - 1) * band - shift - overlap
-      upper = band_index * band - shift + overlap
-      y0 = math.max(1, math.floor(lower) + 1)
-      y1 = math.min(image_height, math.ceil(upper))
-      -- Sous la dernière ligne couverte il n'y a plus de bande : garder
-      -- toutes les lignes restantes pour que la dernière dégage le bas.
-      if band_index == lines
-        y1 = image_height
-      rightmost = 0
-      for y = y0, y1
-        x = row_rightmost self.image.rows[y], image_width
-        if x > rightmost
-          rightmost = x
-      if rightmost > 0
-        -- Retrait depuis le bord gauche du système : gauche de l'image,
-        -- largeur d'encre, marge. Borné à 0 : le texte ne commence jamais
-        -- à gauche du cadre.
-        self.lineIndents[band_index] = math.max(0,
-          geometry.left + rightmost * image_scale + self.margin)
+    rightmosts = (require "gabc_dropcap").band_rightmosts self.image, lines,
+      shift, band * 0.1
+    for band_index, rightmost in ipairs rightmosts
+      -- Retrait depuis le bord gauche du système : gauche de l'image, largeur
+      -- d'encre, marge. Borné à 0 : le texte ne commence jamais à gauche du
+      -- cadre.
+      self.lineIndents[band_index] = if rightmost > 0
+        math.max 0, geometry.left + rightmost * image_scale + self.margin
       else
-        self.lineIndents[band_index] = 0
+        0
   indentForLine: (self, lineIndex) ->
     self\updateIndents!
     self.lineIndents[lineIndex + 1] or 0
@@ -3130,17 +3096,18 @@ DropCapImage = oop.extend DropCap, {
     geometry = self\drawnGeometry!
     ctxt.leftOverflow = math.max ctxt.leftOverflow, -geometry.left
     ctxt.dropcapCenter = geometry.left + geometry.width / 2
-    ctxt.dropcapGeometry = {
+    dropcapGeometry = {
       x: geometry.left
       y: self.bounds.y - geometry.origin + geometry.yoffset
       width: geometry.width
       height: geometry.height
     }
+    ctxt.dropcapGeometry = dropcapGeometry
     QuickSvg.createFragment "image", A(
-      "x", geometry.left,
-      "y", self.bounds.y - geometry.origin + geometry.yoffset,
-      "width", geometry.width,
-      "height", geometry.height,
+      "x", dropcapGeometry.x,
+      "y", dropcapGeometry.y,
+      "width", dropcapGeometry.width,
+      "height", dropcapGeometry.height,
       "xlink:href", self.image.href,
       "class", "dropCapImage"), ""
 }
