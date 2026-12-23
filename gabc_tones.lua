@@ -1231,25 +1231,19 @@ parse_verse = function(text)
   }
 end
 gabc_tones.parse_verse = parse_verse
-local apply_cadence
-apply_cadence = function(syls, tokens, tone, first_i, last_i)
-  for i = first_i, last_i do
-    syls[i].notes = tone.tenor
+local in_cadence
+in_cadence = function(syls, i, a)
+  return a ~= nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
+end
+local note_of
+note_of = function(tok, i, a, syls, last_i)
+  if tok.open and not tok.accent and i ~= last_i and in_cadence(syls, i, a) and syls[i].role ~= "prep" then
+    return tok.notes
   end
-  if #tokens == 0 then
-    return 
-  end
-  local in_cadence
-  in_cadence = function(i, a)
-    return a ~= nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
-  end
-  local note_of
-  note_of = function(tok, i, a)
-    if tok.open and not tok.accent and i ~= last_i and in_cadence(i, a) and syls[i].role ~= "prep" then
-      return tok.notes
-    end
-    return (tok.notes:gsub("r", ""))
-  end
+  return (tok.notes:gsub("r", ""))
+end
+local accent_anchor
+accent_anchor = function(syls, tokens, first_i, last_i)
   local acc_tok = nil
   for t = #tokens, 1, -1 do
     if tokens[t].accent then
@@ -1264,28 +1258,52 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
       break
     end
   end
-  if not (acc_tok and anchor) then
-    local best_k = math.min(#tokens, last_i - first_i + 1)
-    for j = 0, best_k - 1 do
-      syls[last_i - j].notes = note_of(tokens[#tokens - j], last_i - j, nil)
-    end
-    return 
+  return acc_tok, anchor
+end
+local place_tail
+place_tail = function(syls, tokens, first_i, last_i)
+  local best_k = math.min(#tokens, last_i - first_i + 1)
+  for j = 0, best_k - 1 do
+    syls[last_i - j].notes = note_of(tokens[#tokens - j], last_i - j, nil, syls, last_i)
   end
-  syls[anchor].notes = note_of(tokens[acc_tok], anchor, anchor)
+end
+local place_after_accent
+place_after_accent = function(syls, tokens, acc_tok, anchor, last_i)
   local t, i = #tokens, last_i
   while t > acc_tok and i > anchor do
     local tok = tokens[t]
-    syls[i].notes = note_of(tok, i, anchor)
+    syls[i].notes = note_of(tok, i, anchor, syls, last_i)
     if tok.open and not tok.accent then
       while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor do
         i = i - 1
-        syls[i].notes = note_of(tok, i, anchor)
+        syls[i].notes = note_of(tok, i, anchor, syls, last_i)
       end
     end
     i = i - 1
     t = t - 1
   end
-  t, i = acc_tok - 1, anchor - 1
+end
+local place_open_segment
+place_open_segment = function(syls, tokens, tok, t, i, floor, open_used)
+  local seg_tok = t - 1
+  while seg_tok >= 1 and not tokens[seg_tok].accent do
+    seg_tok = seg_tok - 1
+  end
+  local closed = tok.notes:gsub("r", "")
+  syls[i].notes = closed
+  while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor do
+    i = i - 1
+    syls[i].notes = closed
+  end
+  if not (open_used) then
+    syls[i].notes = tok.notes
+    open_used = true
+  end
+  return i, open_used
+end
+local place_before_accent
+place_before_accent = function(syls, tokens, acc_tok, anchor, first_i, last_i)
+  local t, i = acc_tok - 1, anchor - 1
   local open_floor, open_used = nil, false
   if t >= 1 and tokens[t].open and not tokens[t].accent and syls[anchor].accent then
     local has_prev_accent = false
@@ -1314,25 +1332,12 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
     local consumed = true
     if tok.open and not tok.accent then
       if floor >= first_i then
-        local seg_tok = t - 1
-        while seg_tok >= 1 and not tokens[seg_tok].accent do
-          seg_tok = seg_tok - 1
-        end
-        local closed = tok.notes:gsub("r", "")
-        syls[i].notes = closed
-        while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor do
-          i = i - 1
-          syls[i].notes = closed
-        end
-        if not (open_used) then
-          syls[i].notes = tok.notes
-          open_used = true
-        end
+        i, open_used = place_open_segment(syls, tokens, tok, t, i, floor, open_used)
       elseif syls[i].role == "prep" or (i == anchor - 1 and syls[i].role == "accent") then
-        syls[i].notes = note_of(tok, i, anchor)
+        syls[i].notes = note_of(tok, i, anchor, syls, last_i)
         while (i - first_i) > (t - 1) and (i - 1) >= first_i and syls[i - 1].role == "prep" do
           i = i - 1
-          syls[i].notes = note_of(tok, i, anchor)
+          syls[i].notes = note_of(tok, i, anchor, syls, last_i)
         end
       else
         consumed = false
@@ -1342,7 +1347,7 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
         i = i - 1
       end
       if i >= first_i then
-        syls[i].notes = note_of(tok, i, anchor)
+        syls[i].notes = note_of(tok, i, anchor, syls, last_i)
       end
     else
       local j = i
@@ -1350,10 +1355,10 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
         j = j - 1
       end
       if j > floor and syls[j].role == "prep" then
-        syls[j].notes = note_of(tok, j, anchor)
+        syls[j].notes = note_of(tok, j, anchor, syls, last_i)
         i = j
       else
-        syls[i].notes = note_of(tok, i, anchor)
+        syls[i].notes = note_of(tok, i, anchor, syls, last_i)
       end
     end
     if consumed then
@@ -1361,6 +1366,23 @@ apply_cadence = function(syls, tokens, tone, first_i, last_i)
     end
     t = t - 1
   end
+end
+local apply_cadence
+apply_cadence = function(syls, tokens, tone, first_i, last_i)
+  for i = first_i, last_i do
+    syls[i].notes = tone.tenor
+  end
+  if #tokens == 0 then
+    return 
+  end
+  local acc_tok, anchor = accent_anchor(syls, tokens, first_i, last_i)
+  if not (acc_tok and anchor) then
+    place_tail(syls, tokens, first_i, last_i)
+    return 
+  end
+  syls[anchor].notes = note_of(tokens[acc_tok], anchor, anchor, syls, last_i)
+  place_after_accent(syls, tokens, acc_tok, anchor, last_i)
+  return place_before_accent(syls, tokens, acc_tok, anchor, first_i, last_i)
 end
 local mark_roles
 mark_roles = function(syls, tone, med_at)

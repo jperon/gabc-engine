@@ -822,37 +822,28 @@ parse_verse = (text) ->
 
 gabc_tones.parse_verse = parse_verse
 
--- Place les notes d'une cadence sur les syllabes d'une moitié de verset en
--- suivant les rôles calculés par `mark_roles` (unique calcul des positions) :
--- le jeton accentué tombe sur la dernière syllabe de rôle accent, les jetons
--- suivants s'alignent depuis la fin, et un jeton ouvert (`r`, non accentué)
--- se répète sur les syllabes surnuméraires. C'est la marche arrière de jgabc
--- applyPsalmTone (psalmtone.js l. 753–1080) : `lastOpen` n'est pas consommé
--- et remplit tant qu'il reste plus de syllabes que de jetons
--- (`while(si > ti && s)` l. 941, `while(!s.accent && count < 2)` l. 821).
-apply_cadence = (syls, tokens, tone, first_i, last_i) ->
-    for i = first_i, last_i
-        syls[i].notes = tone.tenor
-    return if #tokens == 0
-    -- Syllabe de cadence : rôle marqué par mark_roles, ou après l'accent
-    -- (post-accent). Les autres sont la corde de récitation.
-    in_cadence = (i, a) ->
-        a != nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
-    -- Une note n'est creuse (`r`) que sur une syllabe de la cadence qui n'est
-    -- pas une préparation fixe de la formule : note flexible voisine de
-    -- l'accent (rôle accent) ou syllabe post-accent surnuméraire d'un
-    -- proparoxyton (dactyle). La récitation, les préparations de la formule et
-    -- la note finale restent pleines (convention des livres de Solesmes : la
-    -- syllabe ajoutée est la creuse). jgabc marque de même la note ouverte de
-    -- la syllabe voisine de l'accent (`[ocba]`, psalmtone.js l. 833/905).
-    note_of = (tok, i, a) ->
-        if tok.open and not tok.accent and i != last_i and
-                in_cadence(i, a) and syls[i].role != "prep"
-            return tok.notes
-        (tok.notes\gsub "r", "")
-    -- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
-    -- accent. jgabc cale le premier sur `lastAccentI` du second
-    -- (psalmtone.js l. 792).
+-- Syllabe de cadence : rôle marqué par mark_roles, ou après l'accent
+-- (post-accent). Les autres sont la corde de récitation.
+in_cadence = (syls, i, a) ->
+    a != nil and (i > a or syls[i].role == "prep" or syls[i].role == "accent")
+
+-- Une note n'est creuse (`r`) que sur une syllabe de la cadence qui n'est
+-- pas une préparation fixe de la formule : note flexible voisine de
+-- l'accent (rôle accent) ou syllabe post-accent surnuméraire d'un
+-- proparoxyton (dactyle). La récitation, les préparations de la formule et
+-- la note finale restent pleines (convention des livres de Solesmes : la
+-- syllabe ajoutée est la creuse). jgabc marque de même la note ouverte de
+-- la syllabe voisine de l'accent (`[ocba]`, psalmtone.js l. 833/905).
+note_of = (tok, i, a, syls, last_i) ->
+    if tok.open and not tok.accent and i != last_i and
+            in_cadence(syls, i, a) and syls[i].role != "prep"
+        return tok.notes
+    (tok.notes\gsub "r", "")
+
+-- Ancre : dernier jeton accentué de la formule, dernière syllabe marquée
+-- accent. jgabc cale le premier sur `lastAccentI` du second
+-- (psalmtone.js l. 792).
+accent_anchor = (syls, tokens, first_i, last_i) ->
     acc_tok = nil
     for t = #tokens, 1, -1
         if tokens[t].accent
@@ -863,34 +854,59 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         if syls[i].role == "accent"
             anchor = i
             break
-    unless acc_tok and anchor
-        -- Formule sans accent ou syllabes sans rôle : ancien alignement, les
-        -- N derniers jetons sur les N dernières syllabes.
-        best_k = math.min #tokens, last_i - first_i + 1
-        for j = 0, best_k - 1
-            syls[last_i - j].notes = note_of tokens[#tokens - j], last_i - j, nil
-        return
-    syls[anchor].notes = note_of tokens[acc_tok], anchor, anchor
-    -- Après l'accent : du dernier jeton vers la fin ; syllabes post-toniques
-    -- surnuméraires (dactyle) remplies par le jeton ouvert le plus proche.
+    acc_tok, anchor
+
+-- Formule sans accent ou syllabes sans rôle : ancien alignement, les N
+-- derniers jetons sur les N dernières syllabes.
+place_tail = (syls, tokens, first_i, last_i) ->
+    best_k = math.min #tokens, last_i - first_i + 1
+    for j = 0, best_k - 1
+        syls[last_i - j].notes = note_of tokens[#tokens - j], last_i - j, nil, syls, last_i
+
+-- Après l'accent : du dernier jeton vers la fin ; syllabes post-toniques
+-- surnuméraires (dactyle) remplies par le jeton ouvert le plus proche.
+place_after_accent = (syls, tokens, acc_tok, anchor, last_i) ->
     t, i = #tokens, last_i
     while t > acc_tok and i > anchor
         tok = tokens[t]
-        syls[i].notes = note_of tok, i, anchor
+        syls[i].notes = note_of tok, i, anchor, syls, last_i
         if tok.open and not tok.accent
             while (i - anchor - 1) > (t - acc_tok - 1) and (i - 1) > anchor
                 i -= 1
-                syls[i].notes = note_of tok, i, anchor
+                syls[i].notes = note_of tok, i, anchor, syls, last_i
         i -= 1
         t -= 1
-    -- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
-    -- (accent -> syllabe accentuée, autre -> préparatoire), et un jeton ouvert
-    -- se répète sur les syllabes restantes tant qu'il en reste plus que de
-    -- jetons. Entre deux accents d'une cadence à deux accents (médiante du
-    -- ton 7, terminaison du ton 5), les jetons intermédiaires se répartissent
-    -- sur les syllabes intermédiaires, bornées par l'accent précédent : un
-    -- jeton ouvert y absorbe les syllabes surnuméraires comme après le
-    -- dernier accent, au lieu de déborder sur la syllabe de l'accent.
+
+-- Segment entre deux accents : répétition du jeton ouvert tant qu'il reste
+-- plus de syllabes que de jetons du segment. Une seule syllabe creuse par
+-- segment : le premier jeton ouvert rencontré en remontant depuis l'accent
+-- suivant (le plus proche de lui) la porte. Les autres jetons ouverts du
+-- segment et les répétitions sont pleins (convention des livres de Solesmes,
+-- jgabc psalmtone.js l. 552–575 : `gabcClosed` pour les répétitions).
+-- Renvoie la position courante et si la syllabe creuse est posée.
+place_open_segment = (syls, tokens, tok, t, i, floor, open_used) ->
+    seg_tok = t - 1
+    while seg_tok >= 1 and not tokens[seg_tok].accent
+        seg_tok -= 1
+    closed = tok.notes\gsub "r", ""
+    syls[i].notes = closed
+    while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor
+        i -= 1
+        syls[i].notes = closed
+    unless open_used
+        syls[i].notes = tok.notes
+        open_used = true
+    i, open_used
+
+-- Avant l'accent : chaque jeton rejoint le rôle que mark_roles a marqué
+-- (accent -> syllabe accentuée, autre -> préparatoire), et un jeton ouvert
+-- se répète sur les syllabes restantes tant qu'il en reste plus que de
+-- jetons. Entre deux accents d'une cadence à deux accents (médiante du
+-- ton 7, terminaison du ton 5), les jetons intermédiaires se répartissent
+-- sur les syllabes intermédiaires, bornées par l'accent précédent : un
+-- jeton ouvert y absorbe les syllabes surnuméraires comme après le
+-- dernier accent, au lieu de déborder sur la syllabe de l'accent.
+place_before_accent = (syls, tokens, acc_tok, anchor, first_i, last_i) ->
     t, i = acc_tok - 1, anchor - 1
     -- Segment courant (borné par l'accent à gauche) et note creuse déjà posée.
     open_floor, open_used = nil, false
@@ -918,33 +934,15 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         consumed = true
         if tok.open and not tok.accent
             if floor >= first_i
-                -- Segment entre deux accents : répétition du jeton ouvert
-                -- tant qu'il reste plus de syllabes que de jetons du segment.
-                seg_tok = t - 1
-                while seg_tok >= 1 and not tokens[seg_tok].accent
-                    seg_tok -= 1
-                -- Une seule syllabe creuse par segment : le premier jeton
-                -- ouvert rencontré en remontant depuis l'accent suivant (le
-                -- plus proche de lui) la porte. Les autres jetons ouverts du
-                -- segment et les répétitions sont pleins (convention des
-                -- livres de Solesmes, jgabc psalmtone.js l. 552–575 :
-                -- `gabcClosed` pour les répétitions).
-                closed = tok.notes\gsub "r", ""
-                syls[i].notes = closed
-                while (i - floor - 1) > (t - seg_tok - 1) and (i - 1) > floor
-                    i -= 1
-                    syls[i].notes = closed
-                unless open_used
-                    syls[i].notes = tok.notes
-                    open_used = true
+                i, open_used = place_open_segment syls, tokens, tok, t, i, floor, open_used
             elseif syls[i].role == "prep" or (i == anchor - 1 and syls[i].role == "accent")
                 -- Préparation fixe (ou voisine immédiate de l'accent pour la
                 -- note creuse d'un proparoxyton) : le jeton ouvert s'y pose et
                 -- se répète sur les préparations.
-                syls[i].notes = note_of tok, i, anchor
+                syls[i].notes = note_of tok, i, anchor, syls, last_i
                 while (i - first_i) > (t - 1) and (i - 1) >= first_i and syls[i - 1].role == "prep"
                     i -= 1
-                    syls[i].notes = note_of tok, i, anchor
+                    syls[i].notes = note_of tok, i, anchor, syls, last_i
             else
                 -- Jeton ouvert sans place : il ne consomme pas de syllabe
                 -- (jgabc le laisse en attente, psalmtone.js l. 857 `++si`).
@@ -952,21 +950,41 @@ apply_cadence = (syls, tokens, tone, first_i, last_i) ->
         elseif tok.accent
             while i >= first_i and syls[i].role != "accent"
                 i -= 1
-            syls[i].notes = note_of(tok, i, anchor) if i >= first_i
+            syls[i].notes = note_of(tok, i, anchor, syls, last_i) if i >= first_i
         else
             j = i
             while j > floor and syls[j].role != "prep"
                 j -= 1
             if j > floor and syls[j].role == "prep"
                 -- Préparation fixe de la formule : le jeton s'y pose.
-                syls[j].notes = note_of tok, j, anchor
+                syls[j].notes = note_of tok, j, anchor, syls, last_i
                 i = j
             else
                 -- Plus de préparation à sa portée : le jeton consomme la
                 -- syllabe courante au lieu de traverser la cadence.
-                syls[i].notes = note_of tok, i, anchor
+                syls[i].notes = note_of tok, i, anchor, syls, last_i
         i -= 1 if consumed
         t -= 1
+
+-- Place les notes d'une cadence sur les syllabes d'une moitié de verset en
+-- suivant les rôles calculés par `mark_roles` (unique calcul des positions) :
+-- le jeton accentué tombe sur la dernière syllabe de rôle accent, les jetons
+-- suivants s'alignent depuis la fin, et un jeton ouvert (`r`, non accentué)
+-- se répète sur les syllabes surnuméraires. C'est la marche arrière de jgabc
+-- applyPsalmTone (psalmtone.js l. 753–1080) : `lastOpen` n'est pas consommé
+-- et remplit tant qu'il reste plus de syllabes que de jetons
+-- (`while(si > ti && s)` l. 941, `while(!s.accent && count < 2)` l. 821).
+apply_cadence = (syls, tokens, tone, first_i, last_i) ->
+    for i = first_i, last_i
+        syls[i].notes = tone.tenor
+    return if #tokens == 0
+    acc_tok, anchor = accent_anchor syls, tokens, first_i, last_i
+    unless acc_tok and anchor
+        place_tail syls, tokens, first_i, last_i
+        return
+    syls[anchor].notes = note_of tokens[acc_tok], anchor, anchor, syls, last_i
+    place_after_accent syls, tokens, acc_tok, anchor, last_i
+    place_before_accent syls, tokens, acc_tok, anchor, first_i, last_i
 
 -- Pointage des syllabes d'un verset : accents (gras) et préparatoires
 -- (italique) des deux cadences. C'est l'unique calcul des rôles, partagé par
