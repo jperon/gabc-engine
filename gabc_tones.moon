@@ -1259,4 +1259,80 @@ indication_of = (gabc) ->
 
 gabc_tones.indication_of = indication_of
 
+-- Versicules (℣./℟.) : trois tons, clef c3/c4, une ligne.
+-- Sources : Liber Usualis 1961 p. 118 (n° 1 festif, n° 2 simple ; exemples
+-- notés pp. 374, 381, 389) et pp. 630, 658, 1785, 1804 (ton funèbre,
+-- triduum et office des défunts) ; mélisme du ton festif : chants
+-- 900091–900096 de la base (`g_hvGFEfgf.`), épisèmes verticaux du LU.
+VERSICLES =
+    festivus:
+        clef: "c3"
+        tenor: "h"
+        final: "g_'hvGF'Efgf."
+    simplex:
+        clef: "c3"
+        tenor: "h"
+        final: "f."
+    funebris:
+        clef: "c4"
+        tenor: "h"
+        final: "g."
+
+-- Position du dernier accent d'un versicule : avant-dernière syllabe si
+-- elle est accentuée, sinon antépénultième si elle l'est, sinon
+-- avant-dernière (LU p. 118, monosyllabe ou mot hébreu en fin de verset).
+last_accent_index = (syls) ->
+    n = #syls
+    return nil if n < 2
+    penult = n - 1
+    return penult if syls[penult].accent
+    return n - 2 if n >= 3 and syls[n - 2].accent
+    penult
+
+-- GABC d'un versicule, ou nil et l'erreur. Une seule ligne, aucune balise
+-- de style ni barre interne ; elle se termine toujours par `(::)`.
+versicle = (text, kind) ->
+    tone = VERSICLES[kind]
+    return nil, "type de versicule inconnu : #{tostring kind}" unless tone
+    parsed = parse_verse text
+    syls = parsed.syls
+    return nil, "versicule vide" unless #syls > 0
+    for s in *syls
+        s.role = nil
+        s.mark = nil
+    latin.add_implicit_accents syls
+    if kind == "festivus"
+        for i = 1, #syls - 1
+            syls[i].notes = "h"
+        syls[#syls].notes = tone.final
+    elseif kind == "simplex"
+        acc = last_accent_index syls
+        unless acc
+            syls[1].notes = tone.final
+        else
+            for i = 1, acc
+                syls[i].notes = "h"
+            for i = acc + 1, #syls - 1
+                syls[i].notes = "f"
+            syls[#syls].notes = "f."
+    elseif kind == "funebris"
+        acc = last_accent_index syls
+        unless acc
+            syls[1].notes = tone.final
+        else
+            for i = 1, acc - 1
+                syls[i].notes = "h"
+            syls[acc - 2].notes = "i'" if acc - 2 >= 1
+            if acc == #syls - 1
+                syls[acc].notes = "g."
+                syls[#syls].notes = "g."
+            else
+                syls[acc].notes = "g'"
+                syls[acc + 1].notes = "g"
+                syls[#syls].notes = "g."
+    trimmed = final_punctuation syls
+    verse_gabc syls, tone, 0, trimmed
+
+gabc_tones.versicle = versicle
+
 return gabc_tones

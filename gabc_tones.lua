@@ -1689,4 +1689,96 @@ indication_of = function(gabc)
   end
 end
 gabc_tones.indication_of = indication_of
+local VERSICLES = {
+  festivus = {
+    clef = "c3",
+    tenor = "h",
+    final = "g_'hvGF'Efgf."
+  },
+  simplex = {
+    clef = "c3",
+    tenor = "h",
+    final = "f."
+  },
+  funebris = {
+    clef = "c4",
+    tenor = "h",
+    final = "g."
+  }
+}
+local last_accent_index
+last_accent_index = function(syls)
+  local n = #syls
+  if n < 2 then
+    return nil
+  end
+  local penult = n - 1
+  if syls[penult].accent then
+    return penult
+  end
+  if n >= 3 and syls[n - 2].accent then
+    return n - 2
+  end
+  return penult
+end
+local versicle
+versicle = function(text, kind)
+  local tone = VERSICLES[kind]
+  if not (tone) then
+    return nil, "type de versicule inconnu : " .. tostring(tostring(kind))
+  end
+  local parsed = parse_verse(text)
+  local syls = parsed.syls
+  if not (#syls > 0) then
+    return nil, "versicule vide"
+  end
+  for _index_0 = 1, #syls do
+    local s = syls[_index_0]
+    s.role = nil
+    s.mark = nil
+  end
+  latin.add_implicit_accents(syls)
+  if kind == "festivus" then
+    for i = 1, #syls - 1 do
+      syls[i].notes = "h"
+    end
+    syls[#syls].notes = tone.final
+  elseif kind == "simplex" then
+    local acc = last_accent_index(syls)
+    if not (acc) then
+      syls[1].notes = tone.final
+    else
+      for i = 1, acc do
+        syls[i].notes = "h"
+      end
+      for i = acc + 1, #syls - 1 do
+        syls[i].notes = "f"
+      end
+      syls[#syls].notes = "f."
+    end
+  elseif kind == "funebris" then
+    local acc = last_accent_index(syls)
+    if not (acc) then
+      syls[1].notes = tone.final
+    else
+      for i = 1, acc - 1 do
+        syls[i].notes = "h"
+      end
+      if acc - 2 >= 1 then
+        syls[acc - 2].notes = "i'"
+      end
+      if acc == #syls - 1 then
+        syls[acc].notes = "g."
+        syls[#syls].notes = "g."
+      else
+        syls[acc].notes = "g'"
+        syls[acc + 1].notes = "g"
+        syls[#syls].notes = "g."
+      end
+    end
+  end
+  local trimmed = final_punctuation(syls)
+  return verse_gabc(syls, tone, 0, trimmed)
+end
+gabc_tones.versicle = versicle
 return gabc_tones
