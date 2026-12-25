@@ -1704,6 +1704,11 @@ local VERSICLES = {
     clef = "c4",
     tenor = "h",
     final = "g."
+  },
+  solemnis = {
+    clef = "c3",
+    tenor = "h",
+    final = "hiH'G/hih./ghG'FE'/fggf."
   }
 }
 local last_accent_index
@@ -1721,11 +1726,139 @@ last_accent_index = function(syls)
   end
   return penult
 end
+local trim
+trim = function(s)
+  local t = tostring(s or "")
+  t = t:gsub("^%s+", "")
+  t = t:gsub("%s+$", "")
+  return t
+end
+local alleluia_word
+alleluia_word = function(word)
+  local base = tostring(word or ""):gsub("[%p]+$", "")
+  base = base:lower()
+  return base == "allelúja" or base == "allelúia"
+end
+local solemnis_split
+solemnis_split = function(text)
+  local s = tostring(text or "")
+  local bar = s:find(" | ", 1, true)
+  if bar then
+    local left = s:sub(1, bar - 1)
+    local right = s:sub(bar + 3)
+    left = left:gsub("|", "")
+    right = right:gsub("|", "")
+    return trim(left), trim(right)
+  end
+  local trimmed = trim(s)
+  local word = trimmed:match("([^%s]+)$")
+  if not (word) then
+    return nil
+  end
+  if not (alleluia_word(word)) then
+    return nil
+  end
+  local start = #trimmed - #word + 1
+  local left = trimmed:sub(1, start - 1)
+  return trim(left), word
+end
+local solemnis_member
+solemnis_member = function(text)
+  local parsed = parse_verse(text)
+  local syls = parsed.syls
+  if not (#syls > 0) then
+    return nil, "membre vide"
+  end
+  if not (#syls >= 2) then
+    return nil, "membre de moins de deux syllabes"
+  end
+  for _index_0 = 1, #syls do
+    local s = syls[_index_0]
+    s.role = nil
+    s.mark = nil
+  end
+  latin.add_implicit_accents(syls)
+  return syls
+end
+local solemnis_syllables_gabc
+solemnis_syllables_gabc = function(syls, trimmed)
+  local out = { }
+  for i, s in ipairs(syls) do
+    local open, close = style_of(s)
+    local punc, space = split_tail(s.tail)
+    if trimmed and i == #syls then
+      punc = trimmed
+    end
+    local connector = hiatus_connector(s, syls[i + 1])
+    out[#out + 1] = tostring(open) .. tostring(s.text or "") .. tostring(close) .. tostring(s.mark or "") .. tostring(punc) .. tostring(connector) .. "(" .. tostring(s.notes) .. ")" .. tostring(space)
+  end
+  return table.concat(out)
+end
+local versicle_solemnis
+versicle_solemnis = function(text, tone)
+  local left_text, right_text = solemnis_split(text)
+  if not (left_text) then
+    return nil, "césure absente"
+  end
+  if left_text == "" or right_text == "" then
+    return nil, "membre vide"
+  end
+  local left_syls, err = solemnis_member(left_text)
+  if not (left_syls) then
+    return nil, err
+  end
+  local right_syls
+  right_syls, err = solemnis_member(right_text)
+  if not (right_syls) then
+    return nil, err
+  end
+  local n1 = #left_syls
+  for i = 1, n1 do
+    left_syls[i].notes = "h"
+  end
+  local acc1 = last_accent_index(left_syls)
+  if acc1 then
+    left_syls[acc1].notes = "hi"
+  end
+  left_syls[n1].notes = "h_'"
+  local n2 = #right_syls
+  local acc2 = last_accent_index(right_syls)
+  right_syls[acc2].notes = "f_h"
+  for i = acc2 + 1, n2 - 1 do
+    right_syls[i].notes = "h"
+  end
+  right_syls[n2].notes = tone.final
+  local before = acc2 - 1
+  if right_text:match("%s") == nil and alleluia_word(right_text) then
+    for i = 1, before - 1 do
+      right_syls[i].notes = "h"
+    end
+    if before >= 1 then
+      right_syls[before].notes = "fe"
+    end
+  elseif before == 1 then
+    right_syls[1].notes = "fe"
+  elseif before >= 2 then
+    for i = 1, before - 2 do
+      right_syls[i].notes = "h"
+    end
+    right_syls[before - 1].notes = "f'"
+    right_syls[before].notes = "e"
+  end
+  local trimmed = final_punctuation(right_syls)
+  local left_gabc = solemnis_syllables_gabc(left_syls, nil)
+  left_gabc = left_gabc:gsub("%s+$", "")
+  local right_gabc = solemnis_syllables_gabc(right_syls, trimmed)
+  return "(" .. tostring(tone.clef) .. ")" .. tostring(left_gabc) .. " (,) " .. tostring(right_gabc) .. "(::)"
+end
 local versicle
 versicle = function(text, kind)
   local tone = VERSICLES[kind]
   if not (tone) then
     return nil, "type de versicule inconnu : " .. tostring(tostring(kind))
+  end
+  if kind == "solemnis" then
+    return versicle_solemnis(text, tone)
   end
   local parsed = parse_verse(text)
   local syls = parsed.syls

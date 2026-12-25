@@ -31,6 +31,27 @@ suffix = (text, kind, tail, clef) ->
     "#{kind} « #{text} » : obtenu #{gabc}, suffixe attendu #{tail}"
   gabc
 
+solemnis_invariants = (gabc, label) ->
+  assert type(gabc) == "string", "#{label} : GABC absent"
+  assert (gabc\sub(1, 4) == "(c3)"), "#{label} : clé c3 attendue"
+  assert ((gabc\sub(-4)) == "(::)"), "#{label} : doit finir par (::)"
+  assert not (gabc\find("|", 1, true)), "#{label} : barre | interdite"
+  assert not (gabc\find("(;)", 1, true)), "#{label} : (;) interne interdit"
+  assert not (gabc\find("<b>", 1, true)), "#{label} : balise <b> interdite"
+  assert not (gabc\find("<i>", 1, true)), "#{label} : balise <i> interdite"
+  first_bar = gabc\find("(,)", 1, true)
+  assert first_bar, "#{label} : barre (,) absente"
+  assert not (gabc\find("(,)", first_bar + 3, true)),
+    "#{label} : plusieurs barres (,)"
+
+solemnis_checked = (text, expected) ->
+  gabc, err = tones.versicle text, "solemnis"
+  assert gabc, "solemnis « #{text} » : erreur #{tostring err}"
+  solemnis_invariants gabc, "solemnis « #{text} »"
+  assert gabc == expected,
+    "solemnis « #{text} » : obtenu #{gabc}, attendu #{expected}"
+  gabc
+
 -- 1. Ton festif : ténor h partout sauf la dernière syllabe, mélisme
 -- g_'hvGF'Efgf. (épisèmes verticaux du LU), quel que soit l'accent.
 fest = checked "Tamquam sponsus.", "festivus",
@@ -91,5 +112,56 @@ for kind, text in pairs {
   ok, svg, _, render_err = pcall engine.render, gabc, 400, {}
   assert ok and svg and #svg > 0 and not render_err,
     "rendu gabc_engine #{kind} : #{tostring(svg)} #{tostring(render_err)}"
+
+-- 8. Ton solennel des grandes fêtes (solemnis) : deux membres, césure par
+-- ` | ` ou devant allelúja/allelúia final, barre (,) entre les deux.
+solemnis_checked "Notum fecit Dóminus, allelúja.",
+  "(c3)No(h)tum(h) fe(h)cit(h) Dó(hi)mi(h)nus,(h_') (,) al(h)le(fe)lú(f_h)ja.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Salutáre suum, allelúja.",
+  "(c3)Sa(h)lu(h)tá(h)re(h) su-(hi)um,(h_') (,) al(h)le(fe)lú(f_h)ja.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Reges Tharsis et ínsulæ | múnera ófferent.",
+  "(c3)Re(h)ges(h) Thar(h)sis(h) et(h) ín(hi)su(h)læ(h_') (,) mú(h)ne(f')ra(e) óf(f_h)fe(h)rent.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Reges Arabum et Saba | dona addúcent.",
+  "(c3)Re(h)ges(h) A(h)ra(h)bum(h) et(h) Sa(hi)ba(h_') (,) do(h)na(f') ad(e)dú(f_h)cent.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Exaltáta est | sancta Dei Génetrix.",
+  "(c3)Ex(h)al(h)tá(hi)ta(h) est(h_') (,) sanc(h)ta(h) De-(f')i(e) Gé(f_h)ne(h)trix.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Super choros Angelórum | ad cæléstia regna.",
+  "(c3)Su(h)per(h) cho(h)ros(h) An(h)ge(h)ló(hi)rum(h_') (,) ad(h) cæ(h)lés(h)ti-(f')a(e) re(f_h)gna.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Exsultábunt Sancti | in glória.",
+  "(c3)Ex(h)sul(h)tá(h)bunt(h) Sanc(hi)ti(h_') (,) in(fe) gló(f_h)ri-(h)a.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "De fóntibus | Salvatóris.",
+  "(c3)De(h) fón(hi)ti(h)bus(h_') (,) Sal(f')va(e)tó(f_h)ris.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Tóllite jugum meum super vos | et díscite a me.",
+  "(c3)Tól(h)li(h)te(h) ju(h)gum(h) me-(h)um(h) su(hi)per(h) vos(h_') (,) et(h) dí(h)sci(f')te(e) a(f_h) me.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Lætámini in Dómino, | et exsultáte justi.",
+  "(c3)Læ(h)tá(h)mi(h)ni(h) in(h) Dó(hi)mi(h)no,(h_') (,) et(h) ex(h)sul(h)tá(f')te(e) jus(f_h)ti.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+-- Variante allelúia (hiatus i) et césure explicite devant le même mot.
+solemnis_checked "Notum fecit Dóminus, allelúia.",
+  "(c3)No(h)tum(h) fe(h)cit(h) Dó(hi)mi(h)nus,(h_') (,) al(h)le(fe)lú-(f_h)ia.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+solemnis_checked "Notum fecit Dóminus | allelúja.",
+  "(c3)No(h)tum(h) fe(h)cit(h) Dó(hi)mi(h)nus(h_') (,) al(h)le(fe)lú(f_h)ja.(hiH'G/hih./ghG'FE'/fggf.) (::)"
+
+-- Césure absente, membres vides ou trop courts : nil et un message.
+missing, missing_err = tones.versicle "Notum fecit Dóminus.", "solemnis"
+assert missing == nil and missing_err == "césure absente",
+  "césure absente : #{tostring missing_err}"
+empty_member, member_err = tones.versicle " | Notum fecit.", "solemnis"
+assert empty_member == nil and type(member_err) == "string" and
+    member_err\find("vide", 1, true),
+  "membre vide : #{tostring member_err}"
+short_member, short_err = tones.versicle "Rex | Dóminus.", "solemnis"
+assert short_member == nil and type(short_err) == "string" and
+    short_err\find("deux syllabes", 1, true),
+  "membre trop court : #{tostring short_err}"
+
+-- Rendu moteur du ton solennel.
+for _, text in ipairs {
+    "Notum fecit Dóminus, allelúja."
+    "Reges Tharsis et ínsulæ | múnera ófferent."
+}
+  gabc = assert tones.versicle text, "solemnis"
+  ok, svg, _, render_err = pcall engine.render, gabc, 400, {}
+  assert ok and svg and #svg > 0 and not render_err,
+    "rendu gabc_engine solemnis « #{text} » : #{tostring(svg)} #{tostring(render_err)}"
 
 print "versicle_spec: ok"

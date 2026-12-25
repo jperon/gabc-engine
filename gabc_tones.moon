@@ -1259,7 +1259,9 @@ indication_of = (gabc) ->
 
 gabc_tones.indication_of = indication_of
 
--- Versicules (℣./℟.) : trois tons, clef c3/c4, une ligne.
+-- Versicules (℣./℟.) : trois tons à un membre, clef c3/c4, et le ton
+-- solennel des grandes fêtes à deux membres (LU 1961 p. 366, 413, 466, 844,
+-- 862, 886, 959, 966, 979, 1437, 1607, 1721, 1731).
 -- Sources : Liber Usualis 1961 p. 118 (n° 1 festif, n° 2 simple ; exemples
 -- notés pp. 374, 381, 389) et pp. 630, 658, 1785, 1804 (ton funèbre,
 -- triduum et office des défunts) ; mélisme du ton festif : chants
@@ -1277,6 +1279,10 @@ VERSICLES =
         clef: "c4"
         tenor: "h"
         final: "g."
+    solemnis:
+        clef: "c3"
+        tenor: "h"
+        final: "hiH'G/hih./ghG'FE'/fggf."
 
 -- Position du dernier accent d'un versicule : avant-dernière syllabe si
 -- elle est accentuée, sinon antépénultième si elle l'est, sinon
@@ -1289,11 +1295,113 @@ last_accent_index = (syls) ->
     return n - 2 if n >= 3 and syls[n - 2].accent
     penult
 
+-- Espaces de tête et de queue retirés (un membre de versicule solennel).
+trim = (s) ->
+    t = tostring(s or "")
+    t = t\gsub "^%s+", ""
+    t = t\gsub "%s+$", ""
+    t
+
+-- Mot « allelúja » ou « allelúia », ponctuation finale admise.
+alleluia_word = (word) ->
+    base = tostring(word or "")\gsub "[%p]+$", ""
+    base = base\lower!
+    base == "allelúja" or base == "allelúia"
+
+-- Césure du versicule solennel : barre ` | ` si elle est présente, sinon
+-- juste avant le dernier mot allelúja/allelúia. nil si césure absente.
+solemnis_split = (text) ->
+    s = tostring text or ""
+    bar = s\find " | ", 1, true
+    if bar
+        left = s\sub 1, bar - 1
+        right = s\sub bar + 3
+        left = left\gsub "|", ""
+        right = right\gsub "|", ""
+        return trim(left), trim(right)
+    trimmed = trim s
+    word = trimmed\match "([^%s]+)$"
+    return nil unless word
+    return nil unless alleluia_word word
+    start = #trimmed - #word + 1
+    left = trimmed\sub 1, start - 1
+    trim(left), word
+
+-- Syllabes d'un membre solennel (au moins deux), sans marques ni styles.
+solemnis_member = (text) ->
+    parsed = parse_verse text
+    syls = parsed.syls
+    return nil, "membre vide" unless #syls > 0
+    return nil, "membre de moins de deux syllabes" unless #syls >= 2
+    for s in *syls
+        s.role = nil
+        s.mark = nil
+    latin.add_implicit_accents syls
+    syls
+
+-- Rendu GABC des syllabes d'un membre solennel (sans clé ni terminaison).
+solemnis_syllables_gabc = (syls, trimmed) ->
+    out = {}
+    for i, s in ipairs syls
+        open, close = style_of s
+        punc, space = split_tail s.tail
+        punc = trimmed if trimmed and i == #syls
+        connector = hiatus_connector s, syls[i + 1]
+        out[#out + 1] = "#{open}#{s.text or ""}#{close}#{s.mark or ""}#{punc}#{connector}(#{s.notes})#{space}"
+    table.concat out
+
+-- GABC du versicule solennel (`solemnis`) : deux membres, barre ` (,) `.
+versicle_solemnis = (text, tone) ->
+    left_text, right_text = solemnis_split text
+    unless left_text
+        return nil, "césure absente"
+    if left_text == "" or right_text == ""
+        return nil, "membre vide"
+    left_syls, err = solemnis_member left_text
+    return nil, err unless left_syls
+    right_syls, err = solemnis_member right_text
+    return nil, err unless right_syls
+
+    n1 = #left_syls
+    for i = 1, n1
+        left_syls[i].notes = "h"
+    acc1 = last_accent_index left_syls
+    left_syls[acc1].notes = "hi" if acc1
+    left_syls[n1].notes = "h_'"
+
+    n2 = #right_syls
+    acc2 = last_accent_index right_syls
+    right_syls[acc2].notes = "f_h"
+    for i = acc2 + 1, n2 - 1
+        right_syls[i].notes = "h"
+    right_syls[n2].notes = tone.final
+
+    before = acc2 - 1
+    if right_text\match("%s") == nil and alleluia_word right_text
+        for i = 1, before - 1
+            right_syls[i].notes = "h"
+        right_syls[before].notes = "fe" if before >= 1
+    elseif before == 1
+        right_syls[1].notes = "fe"
+    elseif before >= 2
+        for i = 1, before - 2
+            right_syls[i].notes = "h"
+        right_syls[before - 1].notes = "f'"
+        right_syls[before].notes = "e"
+
+    trimmed = final_punctuation right_syls
+    left_gabc = solemnis_syllables_gabc left_syls, nil
+    left_gabc = left_gabc\gsub "%s+$", ""
+    right_gabc = solemnis_syllables_gabc right_syls, trimmed
+    "(#{tone.clef})#{left_gabc} (,) #{right_gabc}(::)"
+
 -- GABC d'un versicule, ou nil et l'erreur. Une seule ligne, aucune balise
--- de style ni barre interne ; elle se termine toujours par `(::)`.
+-- de style ; `solemnis` comporte la barre interne ` (,) `.
 versicle = (text, kind) ->
     tone = VERSICLES[kind]
     return nil, "type de versicule inconnu : #{tostring kind}" unless tone
+    if kind == "solemnis"
+        return versicle_solemnis text, tone
     parsed = parse_verse text
     syls = parsed.syls
     return nil, "versicule vide" unless #syls > 0
