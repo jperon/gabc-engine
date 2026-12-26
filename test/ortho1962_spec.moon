@@ -122,6 +122,12 @@ cases = {
     {"Israel", "Israël"},
     {"poeta", "poëta"},
     {"Noe", "Noë"},
+    {"Míchael", "Míchaël"},
+    {"Ráphael", "Ráphaël"},
+    {"Nicoláe", "Nicoláë"},
+    -- « ie » n'est jamais une ligature : la diérèse va de soi
+    {"Gábriel", "Gábriel"},
+    {"Gabrielis", "Gabrielis"},
     -- déjà correct : rien ne change
     {"Israël", "Israël"},
     {"aër", "aër"},

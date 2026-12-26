@@ -21,7 +21,8 @@
 --      contemt -> contempt, (as|con|re|de)sumt -> sumpt,
 --      autorit -> auctorit, connubi -> conubi ;
 --   e. trémas des hiatus et des noms hébreux : Israël, Michaël, Raphaël,
---      Gabriël, Noë, aër, Ioël, Ismaël, Misaël, poëta, poëma ;
+--      Nicolaë (vocatif), Noë, aër, Ioël, Ismaël, Misaël, poëta, poëma ;
+--      Gabriel n'en prend pas : « ie » n'est jamais une ligature ;
 --   f. diphtongues restantes : ae -> æ, oe -> œ (áe -> ǽ, óe -> œ́), après les
 --      trémas ; œ suivi de U+0301 forme une seule unité accentuée.
 --
@@ -488,7 +489,7 @@ TREMA_RULES = {
   { "israel", "isra!l" }
   { "michael", "micha!l" }
   { "raphael", "rapha!l" }
-  { "gabriel", "gabri!l" }
+  { "nicolae", "nicola!" }
   { "ioel", "io!l" }
   { "ismael", "isma!l" }
   { "misael", "misa!l" }

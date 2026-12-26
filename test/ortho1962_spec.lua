@@ -418,6 +418,26 @@ local cases = {
     "Noë"
   },
   {
+    "Míchael",
+    "Míchaël"
+  },
+  {
+    "Ráphael",
+    "Ráphaël"
+  },
+  {
+    "Nicoláe",
+    "Nicoláë"
+  },
+  {
+    "Gábriel",
+    "Gábriel"
+  },
+  {
+    "Gabrielis",
+    "Gabrielis"
+  },
+  {
     "Israël",
     "Israël"
   },

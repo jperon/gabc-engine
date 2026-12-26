@@ -935,8 +935,8 @@ TREMA_RULES = {
     "rapha!l"
   },
   {
-    "gabriel",
-    "gabri!l"
+    "nicolae",
+    "nicola!"
   },
   {
     "ioel",
