@@ -74,13 +74,22 @@ Titles = oop.extend ChantLayoutElement, {
   hasTextLeft: (self) -> js.truthy self.textLeft
   hasTextRight: (self) -> js.truthy self.textRight
 
+  -- Éléments présents, sans trou : la longueur d'une table à trous dépend de
+  -- l'interpréteur (LuaJIT perdait l'annotation sans lettrine, Lua 5.4 non).
   elements: (self) ->
-    { self.supertitle, self.title, self.subtitle, (self.score.overrideTextLeft or self.textLeft), self.textRight }
+    list = {}
+    add = (element) -> list[#list + 1] = element if element
+    add self.supertitle
+    add self.title
+    add self.subtitle
+    add self.score.overrideTextLeft or self.textLeft
+    add self.textRight
+    list
 
   createSvgFragment: (self, ctxt) ->
     fragment = {}
     for element in *self\elements!
-      fragment[#fragment + 1] = element\createSvgFragment(ctxt) if element
+      fragment[#fragment + 1] = element\createSvgFragment ctxt
     QuickSvg.createFragment "g", A("class", "Titles"), table.concat(fragment)
 }
 

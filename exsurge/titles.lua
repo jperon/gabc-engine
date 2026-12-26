@@ -136,22 +136,26 @@ local Titles = oop.extend(ChantLayoutElement, {
     return js.truthy(self.textRight)
   end,
   elements = function(self)
-    return {
-      self.supertitle,
-      self.title,
-      self.subtitle,
-      (self.score.overrideTextLeft or self.textLeft),
-      self.textRight
-    }
+    local list = { }
+    local add
+    add = function(element)
+      if element then
+        list[#list + 1] = element
+      end
+    end
+    add(self.supertitle)
+    add(self.title)
+    add(self.subtitle)
+    add(self.score.overrideTextLeft or self.textLeft)
+    add(self.textRight)
+    return list
   end,
   createSvgFragment = function(self, ctxt)
     local fragment = { }
     local _list_0 = self:elements()
     for _index_0 = 1, #_list_0 do
       local element = _list_0[_index_0]
-      if element then
-        fragment[#fragment + 1] = element:createSvgFragment(ctxt)
-      end
+      fragment[#fragment + 1] = element:createSvgFragment(ctxt)
     end
     return QuickSvg.createFragment("g", A("class", "Titles"), table.concat(fragment))
   end
