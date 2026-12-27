@@ -340,12 +340,12 @@ matchHeaderLine = (line) ->
 
 -- Gabc.ts:580
 multiLineHeaderValue = (lines, startIndex, escaped) ->
-  escaped = false if escaped == nil
+  valueEnd = if escaped then headerEscapedValueEndRegex else headerValueEndRegex
   values = {}
   i = startIndex + 1
   while i < #lines
     break if R.test headerNotValueRegex, lines[i + 1]
-    match = R.exec_at((if escaped then headerEscapedValueEndRegex else headerValueEndRegex)), lines[i + 1], 0
+    match = R.exec_at valueEnd, lines[i + 1], 0
     if match
       values[#values + 1] = match[1]
       return { values: values, ["end"]: i }

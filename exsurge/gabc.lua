@@ -509,8 +509,11 @@ matchHeaderLine = function(line)
 end
 local multiLineHeaderValue
 multiLineHeaderValue = function(lines, startIndex, escaped)
-  if escaped == nil then
-    escaped = false
+  local valueEnd
+  if escaped then
+    valueEnd = headerEscapedValueEndRegex
+  else
+    valueEnd = headerValueEndRegex
   end
   local values = { }
   local i = startIndex + 1
@@ -518,13 +521,7 @@ multiLineHeaderValue = function(lines, startIndex, escaped)
     if R.test(headerNotValueRegex, lines[i + 1]) then
       break
     end
-    local match = R.exec_at(((function()
-      if escaped then
-        return headerEscapedValueEndRegex
-      else
-        return headerValueEndRegex
-      end
-    end)())), lines[i + 1], 0
+    local match = R.exec_at(valueEnd, lines[i + 1], 0)
     if match then
       values[#values + 1] = match[1]
       return {
