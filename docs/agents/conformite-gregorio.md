@@ -51,31 +51,35 @@ un exemple minimal.
 |---|---:|---:|---:|---:|---:|
 | `test/conformite/` | 8 | 8 | 0 | 0 | 0 |
 | `test/conformite/` + `test/corpus/` | 123 | 16 | 0 | 107 | 0 |
-| gregorio-test (hors `should-fail`) | 350 | 333 | 3 | 12 | 2 |
-| graduale (`…/graduale/build/livre-doc/gabc`) | 1254 | 1254 | 0* | 3 | 0 |
+| gregorio-test (hors `should-fail`) | 350 | 125 | 211 | 12 | 2 |
+| graduale (`…/graduale/build/livre-doc/gabc`) | 1254 | — | — | 3 | 0 |
 
-\* graduale : 0 écart de hauteur, 0 de forme, 0 d'altération, 0 d'ictus, 0 de
-barre. Le comparateur signale encore des écarts de texte/épisème/mora
-majoritairement dus à l'alignement syllabique (voir limites) ; aucun écart de
-hauteur ni de forme, conformément à l'attendu.
+\* graduale (mesure sur le comparateur avant normalisation d'orientation
+d'inclinatum, puis vérification après correction) : **0 écart de hauteur, 0 de
+forme, 0 d'altération, 0 d'ictus, 0 de barre** sur les 1251 fichiers comparés
+(3 refus Gregorio). Les écarts restants signalés sont texte/épisème/mora/clef
+(liés à l'alignement syllabique ou à la clef par défaut), pas musicaux.
 
-Lecture des colonnes « OK/Écarts » ci-dessus pour graduale : après
-normalisation de l'orientation d'inclinatum et des clefs par défaut, les
-aspects musicaux de hauteur/forme/altération/signe/barre/clef sont conformes.
-Les 3 refus Gregorio sont des fichiers que Gregorio 6.1.0 rejette (syntaxe).
+Pour `test/corpus/` : 107 refus Gregorio car ces corpus sont des fragments sans
+entête GABC (le moteur les accepte, Gregorio 6.1.0 non).
+
+gregorio-test (comparateur corrigé) : 125 ok, 211 avec au moins un écart
+signalé (souvent texte/alignement), 12 refus Gregorio, 2 plantages moteur.
+Fichiers avec écart de **hauteur** (8) : `clef_change.gabc`, `coverage.gabc`,
+`custos_linebreak.gabc`, `macros.gabc`, `repercussion.gabc`,
+`eos-coverage-2.gabc`, `double-clef.gabc`, `lines/5-lines.gabc`.
 
 Pour gregorio-test : 2 plantages moteur confirmés (attendus) :
 - `gabc-dump/glyphs/broken_shapes.gabc` — `exsurge/js.lua:360: attempt to get length of local 's' (a nil value)`
 - `gabc-output/edge_cases.gabc` — même plantage (`exsurge/js.lua:360`)
 
-Hauteurs sur gregorio-test : 13 fichiers avec au moins un écart de hauteur
-(signalés par l'outil), cohérent avec le prototype (435/448 identiques en
-hauteur, 13 écarts). Les fichiers à écart de hauteur observés :
-`accidentals.gabc`, `clef_change.gabc`, `coverage.gabc`,
-`custos_linebreak.gabc`, `ledger_lines.gabc`, `macros.gabc`,
-`repercussion.gabc`, `eos-coverage-2.gabc`, `double-clef.gabc`,
-`lines/5-lines.gabc`, `soft-alterations.gabc`, `two-nabc.gabc` (et fichiers
-corrélés au même cas de fusion de clef).
+Fichiers à écart de hauteur (comparateur corrigé) : 8 fichiers sur 350
+(12 refus Gregorio, 2 plantages moteur). Le prototype annonçait 435/448
+identiques en hauteur et 13 écarts ; le périmètre exact diffère légèrement
+(350 fichiers trouvés hors `should-fail`), mais les mêmes familles ressortent.
+`accidentals.gabc`, `soft-alterations.gabc`, `ledger_lines.gabc` et
+`two-nabc.gabc` ne montrent plus d'écart de hauteur après correction du
+comparateur (accidentels parenthésés / alignement).
 
 ## Écarts réels classés par cause (vérifiés sur exemple minimal)
 

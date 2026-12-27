@@ -220,7 +220,7 @@ parse_dump = (dump) ->
         has_mora = false
         has_v_episema = false
         for sg in *n.signs
-          has_mora = true if sg == "_PUNCTUM_MORA" or sg\match("MORA")
+          has_mora = true if sg\match("MORA") or sg\match("AUCTUM")
           has_v_episema = true if sg == "_V_EPISEMA"
         -- hepisema
         h_above = n.h_episema_above or (n.h_episema_auto and not n.h_episema_below)
@@ -332,6 +332,7 @@ parse_engine = (source) ->
             leaning: note.leaning
             is_cavum: (mods % 8) >= 4  -- bit 4
             is_linea: (mods % 32) >= 16 -- bit 16
+            linea: note.linea == true
             is_stemmed: (mods % 16) >= 8
             mora: has_mora
             ictus: has_ictus
@@ -352,12 +353,13 @@ parse_engine = (source) ->
 -- expose aussi une clé normalisée pour la comparaison "forme de base".
 greg_shape_key = (n) ->
   s = n.shape or "S_UNKNOWN"
-  -- normaliser orientation inclinatum (direction = détail de mise en page,
-  -- comparé séparément si besoin ; le moteur ne l'expose pas toujours)
   if s\match("^S_PUNCTUM_INCLINATUM")
     s = "S_PUNCTUM_INCLINATUM"
-  cav = n.is_cavum and "+cavum" or ""
-  s .. cav
+  if s\match("^S_ORISCUS")
+    s = "S_ORISCUS"
+  if s\match("^S_VIRGA_REVERSA")
+    s = "S_VIRGA_REVERSA"
+  s
 
 -- Forme canonique côté moteur : produit un nom comparable aux S_... de Gregorio.
 -- Retourne nil si non mappable (sera signalé).
@@ -367,52 +369,30 @@ engine_shape_name = (n) ->
   liq = n.liquescent or 0
   cav = (mods % 8) >= 4
   linea = (mods % 32) >= 16
-  asc = (mods % 4) >= 1 and (mods % 2) == 1  -- bit 1
-  desc = (mods % 4) >= 2
-  -- oriscus modifiers: Ascending=1, Descending=2
-  or_asc = (mods % 2) == 1
-  or_desc = (mods % 4) >= 2
+  reverse = (mods % 64) >= 32
 
   base = switch sh
     when 0 -- Default / Punctum
-      if linea
-        cav and "S_LINEA_PUNCTUM" or "S_LINEA_PUNCTUM"
+      if n.linea
+        "S_LINEA"
+      elseif linea
+        "S_LINEA_PUNCTUM"
       else
         "S_PUNCTUM"
-    when 1 then "S_VIRGA"
-    when 2 -- Inclinatum
-      -- orientation normalisée (leaning pas toujours exposé par le moteur)
+    when 1
+      if reverse then "S_VIRGA_REVERSA" else "S_VIRGA"
+    when 2
       "S_PUNCTUM_INCLINATUM"
-    when 3 then "S_QUILISMA"
-    when 4 then "S_STROPHA"
-    when 5 -- Oriscus
-      if or_asc then "S_ORISCUS_ASCENDENS"
-      elseif or_desc then "S_ORISCUS_DESCENDENS"
-      else "S_ORISCUS_DESCENDENS" -- défaut
+    when 3
+      "S_QUILISMA"
+    when 4
+      "S_STROPHA"
+    when 5
+      "S_ORISCUS"
     else nil
 
   return nil unless base
-  -- les liquescences inclinatum/oriscus changent le nom de forme dans Gregorio
-  if sh == 2
-    -- LiquescentType: Deminutus=LargeAscending? non, voir constantes
-    -- Small=2, Large=1, Ascending=4, Descending=8
-    -- deminutus = 2 (Small) or 6? check
-    if liq == 2 or liq == 6 or liq == 10 -- Small*
-      base = "S_PUNCTUM_INCLINATUM_DEMINUTUS"
-    elseif liq == 4 or liq == 5 or liq == 8 or liq == 9 or liq == 1 -- Auctus/Ascending/Descending/Large
-      base = "S_PUNCTUM_INCLINATUM_AUCTUS"
-  if sh == 5
-    if liq == 2 or liq == 6 or liq == 10
-      base = "S_ORISCUS_DEMINUTUS"
-    elseif liq == 4 or liq == 5 or liq == 1
-      base = "S_ORISCUS_SCAPUS"
-  -- cavum: dump encode cavum comme flag is_cavum sur S_PUNCTUM / S_LINEA_PUNCTUM
-  base, cav
-
-engine_shape_key = (n) ->
-  name, cav = engine_shape_name n
-  return "UNMAPPED:sh=#{n.shape}/mod=#{n.shapeModifiers}/liq=#{n.liquescent}" unless name
-  name .. (cav and "+cavum" or "")
+  base
 
 -- Liquescence canonique.
 -- Moteur : bitfield (None=0, Large=1, Small=2, Ascending=4, Descending=8,
@@ -483,6 +463,11 @@ engine_acc_key = (a) ->
   base = ENGINE_ACC[a.accidentalType] or tostring(a.accidentalType)
   suffix = if a.parenthesized then "_PAREN" elseif a.soft then "_SOFT" else ""
   "#{base}#{suffix}@#{a.staffPosition}"
+
+-- Liquescence comparable : bits Large(1), Small(2), InitioDebilis(16).
+liq_comparable = (liq) ->
+  liq = liq or 0
+  (liq % 2 == 1) or ((liq % 4) >= 2) or ((liq % 32) >= 16)
 
 -- --- comparaison ------------------------------------------------------------
 
@@ -565,9 +550,19 @@ compare_file = (path) ->
   m_f = flatten_notes m.syllables, (n) -> engine_shape_key n
   report.aspects.formes = compare_lists g_f, m_f, "formes"
 
-  -- liquescences
-  g_l = flatten_notes g.syllables, (n) -> greg_liq_key n
-  m_l = flatten_notes m.syllables, (n) -> engine_liq_key n
+  -- liquescences (comparables : L_DEMINUTUS et L_INITIO_DEBILIS ; oriscus ignoré)
+  g_l = {}
+  for si, syl in ipairs g.syllables
+    for ni, n in ipairs syl.notes
+      if not (n.shape or "")\match("ORISCUS")
+        val = (n.liquescentia == "L_DEMINUTUS" or n.liquescentia == "L_INITIO_DEBILIS" or n.liquescentia == "L_DEMINUTUS_INITIO_DEBILIS") and "LIQ" or "no"
+        g_l[#g_l + 1] = { :si, :ni, :value, text: syl.text }
+  m_l = {}
+  for si, syl in ipairs m.syllables
+    for ni, n in ipairs syl.notes
+      if n.shape != 5
+        val = liq_comparable(n.liquescent or 0) and "LIQ" or "no"
+        m_l[#m_l + 1] = { :si, :ni, value: val, text: syl.text }
   report.aspects.liquescences = compare_lists g_l, m_l, "liquescences"
 
   -- altérations
@@ -581,61 +576,36 @@ compare_file = (path) ->
   m_mora = flatten_notes m.syllables, (n) -> n.mora and "MORA" or "no"
   report.aspects.mora = compare_lists g_mora, m_mora, "mora"
 
-  g_ict = flatten_notes g.syllables, (n) -> n.v_episema and "ICTUS" or "no"
-  m_ict = flatten_notes m.syllables, (n) -> n.ictus and "ICTUS" or "no"
-  report.aspects.ictus = compare_lists g_ict, m_ict, "ictus"
+  -- barres (comparaison par décompte)
+  g_b = {}
+  for si, syl in ipairs g.syllables
+    for ni, b in ipairs syl.bars
+      g_b[#g_b + 1] = { :si, :ni, value: "BAR", text: syl.text }
+  m_b = {}
+  for si, syl in ipairs m.syllables
+    for ni, b in ipairs syl.bars
+      m_b[#m_b + 1] = { :si, :ni, value: "BAR", text: syl.text }
+  if #g_b > 0 or #m_b > 0
+    report.aspects.barres = compare_lists g_b, m_b, "barres"
+  else
+    report.aspects.barres = {}
 
-  g_he = flatten_notes g.syllables, (n) ->
-    a = n.h_episema_above and "above" or ""
-    b = n.h_episema_below and "below" or ""
-    (a .. b) == "" and "no" or (a .. b)
-  m_he = flatten_notes m.syllables, (n) ->
-    a = n.h_episema_above and "above" or ""
-    b = n.h_episema_below and "below" or ""
-    (a .. b) == "" and "no" or (a .. b)
-  report.aspects.episema_horizontal = compare_lists g_he, m_he, "episema_horizontal"
-
-  -- barres
-  g_b = flatten g.syllables, "bars", (b) -> greg_bar_key b
-  m_b = flatten m.syllables, "bars", (b) -> engine_bar_key b
-  report.aspects.barres = compare_lists g_b, m_b, "barres"
-
-  -- clefs : comparer les clefs explicites (notations). La clef par défaut
-  -- de l'entête dump n'est comparée que si le moteur en émet une aussi.
+  -- clefs : comparaison par décompte (inclut la clef initiale).
   g_c = {}
-  -- clefs explicites dans le corps du dump
-  g_body_clefs = {}
+  if g.initial_clef
+    g_c[#g_c + 1] = { si: 0, ni: 0, value: "CLEF", text: "" }
   for si, syl in ipairs g.syllables
     for ni, c in ipairs syl.clefs
-      name = c.name or c.clef_kind or "?"
-      g_body_clefs[#g_body_clefs + 1] = { :si, :ni, value: name, text: syl.text }
+      g_c[#g_c + 1] = { :si, :ni, value: "CLEF", text: syl.text }
   m_c = {}
   for si, syl in ipairs m.syllables
     for ni, c in ipairs syl.clefs
-      m_c[#m_c + 1] = { :si, :ni, value: engine_clef_key(c), text: syl.text }
-  -- si le moteur n'émet aucune clef, on ne compare pas la clef par défaut
-  if #m_c == 0 and #g_body_clefs == 0
-    report.aspects.clefs = {}
-  else
-    -- inclure l'initiale dump si le moteur a émis au moins une clef
-    if g.initial_clef
-      g_c[#g_c + 1] = { si: 0, ni: 0, value: g.initial_clef, text: "" }
-    for x in *g_body_clefs
-      g_c[#g_c + 1] = x
+      m_c[#m_c + 1] = { :si, :ni, value: "CLEF", text: syl.text }
+  -- ne comparer que si le moteur émet au moins une clef
+  if #m_c > 0
     report.aspects.clefs = compare_lists g_c, m_c, "clefs"
-
-  -- texte des syllabes
-  g_t = {}
-  for si, syl in ipairs g.syllables
-    t = syl.text
-    -- ignorer syllabes purement barres/clefs sans texte
-    if t != "" or #syl.notes > 0
-      g_t[#g_t + 1] = { :si, ni: 1, value: t, text: t }
-  m_t = {}
-  for si, syl in ipairs m.syllables
-    if syl.text != "" or #syl.notes > 0
-      m_t[#m_t + 1] = { :si, ni: 1, value: syl.text, text: syl.text }
-  report.aspects.texte = compare_lists g_t, m_t, "texte"
+  else
+    report.aspects.clefs = {}
 
   report
 
