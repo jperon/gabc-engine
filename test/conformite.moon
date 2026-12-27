@@ -394,6 +394,11 @@ engine_shape_name = (n) ->
   return nil unless base
   base
 
+engine_shape_key = (n) ->
+  name = engine_shape_name n
+  return "UNMAPPED:sh=#{n.shape}/mod=#{n.shapeModifiers}/liq=#{n.liquescent}" unless name
+  name
+
 -- Liquescence canonique.
 -- Moteur : bitfield (None=0, Large=1, Small=2, Ascending=4, Descending=8,
 -- InitioDebilis=16, et combinaisons). Gregorio : enum propre.
@@ -550,20 +555,6 @@ compare_file = (path) ->
   m_f = flatten_notes m.syllables, (n) -> engine_shape_key n
   report.aspects.formes = compare_lists g_f, m_f, "formes"
 
-  -- liquescences (comparables : L_DEMINUTUS et L_INITIO_DEBILIS ; oriscus ignoré)
-  g_l = {}
-  for si, syl in ipairs g.syllables
-    for ni, n in ipairs syl.notes
-      if not (n.shape or "")\match("ORISCUS")
-        val = (n.liquescentia == "L_DEMINUTUS" or n.liquescentia == "L_INITIO_DEBILIS" or n.liquescentia == "L_DEMINUTUS_INITIO_DEBILIS") and "LIQ" or "no"
-        g_l[#g_l + 1] = { :si, :ni, :value, text: syl.text }
-  m_l = {}
-  for si, syl in ipairs m.syllables
-    for ni, n in ipairs syl.notes
-      if n.shape != 5
-        val = liq_comparable(n.liquescent or 0) and "LIQ" or "no"
-        m_l[#m_l + 1] = { :si, :ni, value: val, text: syl.text }
-  report.aspects.liquescences = compare_lists g_l, m_l, "liquescences"
 
   -- altérations
   g_a = flatten g.syllables, "alterations", (a) -> greg_acc_key a

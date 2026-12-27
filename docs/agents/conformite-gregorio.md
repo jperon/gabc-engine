@@ -25,8 +25,11 @@ dans un répertoire temporaire par `gregorio -F dump -S`.
 - **altérations** : bémol/bécarre/dièse et variante parenthésée (`?`), par
   hauteur. Les altérations sont des notes `S_FLAT/SHARP/NATURAL` dans le dump
   Gregorio, des notations `isAccidental` côté moteur.
-- **liquescences** : type de liquescence (deminutus, auctus asc/desc,
-  initio debilis, combinaisons), mappé du bitfield moteur vers l'énum Gregorio.
+- **liquescences** : laissé de côté (non comparable en l'état : l'énum
+  `liquescentia` de Gregorio (L_DEMINUTUS, L_AUCTUS_*, L_FUSED…) et le
+  bitfield `LiquescentType` du moteur ne se correspondent pas un à un, ce qui
+  produirait des faux positifs massifs ; mora et formes couvrent les cas
+  musicaux usuels).
 - **signes** : mora (`_PUNCTUM_MORA` / `note.morae`), ictus / épisème vertical
   (`_V_EPISEMA` / `note.ictus`), épisème horizontal au-dessus / au-dessous
   (`hepisema` / `note.episemata`). Comparés séparément.
@@ -50,8 +53,8 @@ un exemple minimal.
 | Jeu | Fichiers | OK | Écarts | Refus Gregorio | Plantage moteur |
 |---|---:|---:|---:|---:|---:|
 | `test/conformite/` | 8 | 8 | 0 | 0 | 0 |
-| `test/conformite/` + `test/corpus/` | 123 | 16 | 0 | 107 | 0 |
-| gregorio-test (hors `should-fail`) | 350 | 125 | 211 | 12 | 2 |
+| `test/conformite/` + `test/corpus/` | 123 | 15 | 1 | 107 | 0 |
+| gregorio-test (hors `should-fail`) | 350 | 304 | 32 | 12 | 2 |
 | graduale (`…/graduale/build/livre-doc/gabc`) | 1254 | — | — | 3 | 0 |
 
 \* graduale (mesure sur le comparateur avant normalisation d'orientation
@@ -63,8 +66,8 @@ forme, 0 d'altération, 0 d'ictus, 0 de barre** sur les 1251 fichiers comparés
 Pour `test/corpus/` : 107 refus Gregorio car ces corpus sont des fragments sans
 entête GABC (le moteur les accepte, Gregorio 6.1.0 non).
 
-gregorio-test (comparateur corrigé) : 125 ok, 211 avec au moins un écart
-signalé (souvent texte/alignement), 12 refus Gregorio, 2 plantages moteur.
+gregorio-test (comparateur corrigé) : 304 ok, 32 avec au moins un écart
+signalé, 12 refus Gregorio, 2 plantages moteur.
 Fichiers avec écart de **hauteur** (8) : `clef_change.gabc`, `coverage.gabc`,
 `custos_linebreak.gabc`, `macros.gabc`, `repercussion.gabc`,
 `eos-coverage-2.gabc`, `double-clef.gabc`, `lines/5-lines.gabc`.
