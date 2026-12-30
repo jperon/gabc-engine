@@ -58,13 +58,57 @@ for _index_0 = 1, #_list_0 do
   check("Alleluia ij", alleluia("ij."), optimal)
   check("Alleluia ii", alleluia("ii."), optimal)
 end
+local kyrieIV = kyrie("iii.", "ii."):gsub("%*%(,%) %(hvGF", "(,) (hvGF")
+local _list_1 = {
+  false,
+  true
+}
+for _index_0 = 1, #_list_1 do
+  local optimal = _list_1[_index_0]
+  local seen = 0
+  for width = 260, 620, 5 do
+    local ctxt = harnais.context(24)
+    ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
+    ctxt.rubric_italics = true
+    ctxt.keepLyricsWithinStaffRight = true
+    ctxt.justifyBetweenSyllables = true
+    ctxt.lineBreaking = optimal and "optimal" or "greedy"
+    local score = harnais.layout(ctxt, kyrieIV, width)
+    for k, line in ipairs(score.lines) do
+      local previous = nil
+      for i = line.notationsStartIndex + 1, line.notationsStartIndex + line.numNotationsOnLine do
+        local _continue_0 = false
+        repeat
+          local lyric = score.notations[i].lyrics and score.notations[i].lyrics[1]
+          if not (lyric) then
+            _continue_0 = true
+            break
+          end
+          if previous and R.test(sign, lyric.text) then
+            seen = seen + 1
+            local gap = lyric:getLeft() - previous:getRight()
+            local where = "largeur " .. tostring(width) .. ", ligne " .. tostring(k)
+            assert(gap >= ctxt.staffInterval / 4, tostring(where) .. " : « " .. tostring(lyric.text) .. " » à " .. tostring(gap) .. " de « " .. tostring(previous.text) .. " »")
+            assert(lyric:getRight() <= line.staffRight + 0.01, tostring(where) .. " : « " .. tostring(lyric.text) .. " » hors de la portée")
+          end
+          previous = lyric
+          _continue_0 = true
+        until true
+        if not _continue_0 then
+          break
+        end
+      end
+    end
+  end
+  assert(seen > 0, "aucun signe de répétition éprouvé")
+end
 local ctxt = harnais.context(24)
 ctxt:setGlyphScaling(12 / ctxt.glyphPunctumWidth)
 local score = harnais.layout(ctxt, kyrie("Ps.", "Ps."), 420)
 local copied = 0
-local _list_1 = score.lines
-for _index_0 = 1, #_list_1 do
-  local line = _list_1[_index_0]
+local _list_2 = score.lines
+for _index_0 = 1, #_list_2 do
+  local line = _list_2[_index_0]
   if #(line.startingClef.lyrics or { }) > 0 then
     copied = copied + 1
   end

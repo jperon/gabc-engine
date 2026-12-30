@@ -40,6 +40,33 @@ for optimal in *{ false, true }
   check "Alleluia ij", alleluia("ij."), optimal
   check "Alleluia ii", alleluia("ii."), optimal
 
+-- Sous une barre finale, le signe garde au moins une demi-espace de mots avec
+-- le chant qu'il répète et reste dans la portée, même sur une ligne pleine.
+kyrieIV = kyrie("iii.", "ii.")\gsub "%*%(,%) %(hvGF", "(,) (hvGF"
+for optimal in *{ false, true }
+  seen = 0
+  for width = 260, 620, 5
+    ctxt = harnais.context 24
+    ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth
+    ctxt.rubric_italics = true
+    ctxt.keepLyricsWithinStaffRight = true
+    ctxt.justifyBetweenSyllables = true
+    ctxt.lineBreaking = optimal and "optimal" or "greedy"
+    score = harnais.layout ctxt, kyrieIV, width
+    for k, line in ipairs score.lines
+      previous = nil
+      for i = line.notationsStartIndex + 1, line.notationsStartIndex + line.numNotationsOnLine
+        lyric = score.notations[i].lyrics and score.notations[i].lyrics[1]
+        continue unless lyric
+        if previous and R.test sign, lyric.text
+          seen += 1
+          gap = lyric\getLeft! - previous\getRight!
+          where = "largeur #{width}, ligne #{k}"
+          assert gap >= ctxt.staffInterval / 4, "#{where} : « #{lyric.text} » à #{gap} de « #{previous.text} »"
+          assert lyric\getRight! <= line.staffRight + 0.01, "#{where} : « #{lyric.text} » hors de la portée"
+        previous = lyric
+  assert seen > 0, "aucun signe de répétition éprouvé"
+
 -- Témoin : le texte d'une double barre qui introduit la suite reste recopié.
 ctxt = harnais.context 24
 ctxt\setGlyphScaling 12 / ctxt.glyphPunctumWidth

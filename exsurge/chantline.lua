@@ -862,6 +862,7 @@ adjustLineAfterBreak = function(self, ctxt, width, isLastLine, condensableSpaces
   self:alignHiddenAccidentals()
   self:centerDividers(ctxt)
   self:keepWithinStaffRight(ctxt)
+  self:clearRepeatSign(ctxt)
   self:retreatVerseSigns(ctxt)
   if width > 0 and isLastLine and self.score.extendLastSystemStaffLines ~= true then
     local lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
@@ -2400,6 +2401,28 @@ ChantLine.centerDividers = function(self, ctxt)
         end
       end
     end
+  end
+end
+ChantLine.clearRepeatSign = function(self, ctxt)
+  if not (ctxt.keepLyricsWithinStaffRight) then
+    return 
+  end
+  local index = previousNotationWithLyricsIndex(self, self.notationsStartIndex + self.numNotationsOnLine - 1)
+  local notation = index and self.score.notations[index]
+  if not (notation and notation.isDivider and startsWithRepeatSign(notation)) then
+    return 
+  end
+  local prevIndex = previousNotationWithLyricsIndex(self, index - 2)
+  if not (prevIndex) then
+    return 
+  end
+  local gap = lyricWordGap(ctxt)
+  local need = LyricArray.getRight(self.score.notations[prevIndex].lyrics) + gap - LyricArray.getLeft(notation.lyrics)
+  if need <= 0.0001 then
+    return 
+  end
+  if recoverAsteriskSpace(self, ctxt, prevIndex, need) > gap / 2 then
+    self.reflowBefore = wordStartIndex(self.score, prevIndex, self.notationsStartIndex)
   end
 end
 ChantLine.retreatVerseSigns = function(self, ctxt)

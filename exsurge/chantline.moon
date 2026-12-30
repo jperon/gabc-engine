@@ -670,6 +670,7 @@ adjustLineAfterBreak = (self, ctxt, width, isLastLine, condensableSpaces) ->
   self\alignHiddenAccidentals!
   self\centerDividers ctxt
   self\keepWithinStaffRight ctxt
+  self\clearRepeatSign ctxt
   self\retreatVerseSigns ctxt
   if width > 0 and isLastLine and self.score.extendLastSystemStaffLines != true
     lastNotation = notations[self.notationsStartIndex + self.numNotationsOnLine]
@@ -1848,6 +1849,24 @@ ChantLine.centerDividers = (self, ctxt) ->
                   -- solution restante est de garder la ligne, avec
                   -- l'astérisque décalé dans la portée autant que possible.
                   self.reflowBefore = wordStart if wordStart
+
+-- Signe de répétition (« ij. », « iii. ») sous la barre finale : une espace de
+-- mots le sépare du chant qu'il répète. Elle est reprise aux écarts antérieurs ;
+-- s'il en manque plus de la moitié, le mot précédent ouvre le système suivant
+-- avec son signe.
+ChantLine.clearRepeatSign = (self, ctxt) ->
+  return unless ctxt.keepLyricsWithinStaffRight
+  index = previousNotationWithLyricsIndex self, self.notationsStartIndex + self.numNotationsOnLine - 1
+  notation = index and self.score.notations[index]
+  return unless notation and notation.isDivider and startsWithRepeatSign notation
+  prevIndex = previousNotationWithLyricsIndex self, index - 2
+  return unless prevIndex
+  gap = lyricWordGap ctxt
+  need = LyricArray.getRight(self.score.notations[prevIndex].lyrics) + gap -
+    LyricArray.getLeft(notation.lyrics)
+  return if need <= 0.0001
+  if recoverAsteriskSpace(self, ctxt, prevIndex, need) > gap / 2
+    self.reflowBefore = wordStartIndex self.score, prevIndex, self.notationsStartIndex
 
 -- Dernier garde-fou : aucun élément gravé ne dépasse le bord droit du système.
 -- La justification répartit l'espace disponible et la compression absorbe un

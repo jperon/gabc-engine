@@ -294,3 +294,9 @@ sans changer les seuils de bord. Les options de rendu
 (`exsurge/chantline.moon`) interdit la coupure devant eux dans
 `isUnbreakableBefore`, donc dans les deux découpeurs, et `copyBeginningLyrics`
 ne les recopie pas sous la clé du système suivant.
+
+Sous la barre finale d'une ligne pleine, `clearRepeatSign` garde une espace de
+mots entre le signe et le chant qui le précède : reprise aux écarts antérieurs,
+ou, s'il en manque plus de la moitié, renvoi du mot entier et de son signe au
+système suivant (`reflowBefore`, comme pour l'astérisque de chœur). Vérifié par
+`test/repeat_sign_spec`.
