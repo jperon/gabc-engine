@@ -51,4 +51,20 @@ for stroke in *staff_strokes staffed
   assert stroke == "#c00000", "staff_line_color : ligne à #{stroke}"
 assert (annotation_style(staffed)\match "fill: #c00000"), "staff_line_color : annotation non colorée"
 
+-- La croix (« + », seule ou dans une syllabe) est un repère : « † » de la
+-- couleur des accents, jamais du texte chanté.
+croix = table.concat {
+  "name: Croix;"
+  "%%"
+  "(c4) vo(f)cá(g)tur(h) +() Chri(h)stus.(g) (,)+ Al(f)le(g)lú(h)ia.(g) (::)"
+}, "\n"
+svg = Engine.render croix .. "\n", 400, { staff_line_color: "#c00000" }
+n = 0
+for style, texte in svg\gmatch '<tspan[^>]-style="([^"]*)"[^>]*>([^<]*)</tspan>'
+  if texte\find "†", 1, true
+    n += 1
+    assert style\match("fill: #c00000"), "croix non colorée : #{style}"
+assert n == 2, "2 croix attendues, #{n} trouvées"
+assert not svg\find(">+<", 1, true), "« + » brut dans le texte"
+
 print "annotation_color_spec: ok"

@@ -654,11 +654,14 @@ ChantContext = oop.extend nil, {
     self\clearTextCache!
 
   -- Aligne les accents rouges sur la couleur des lignes de portée : rubriques
-  -- <c> (et caractères spéciaux), astérisques de chœur, annotation du mode.
-  -- Une seule source, la couleur passée par render_svg.
+  -- <c> (et caractères spéciaux), astérisques et croix de chœur, annotation
+  -- du mode. Une seule source, la couleur passée par render_svg. La croix
+  -- (« + » du GABC) est un repère, dessinée « † » comme au Liber Usualis.
   setAccentColor: (self, color) ->
     self\setRubricColor color
     put self.asteriskProperties, "fill", color
+    put self.plusProperties, "fill", color
+    self.specialCharMap["+"] = "†"
     self.annotationColor = color
 
   -- Exsurge.Drawing.ts:1792

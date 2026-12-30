@@ -823,6 +823,8 @@ local ChantContext = oop.extend(nil, {
   setAccentColor = function(self, color)
     self:setRubricColor(color)
     put(self.asteriskProperties, "fill", color)
+    put(self.plusProperties, "fill", color)
+    self.specialCharMap["+"] = "†"
     self.annotationColor = color
   end,
   clearTextCache = function(self)

@@ -56,4 +56,21 @@ for _index_0 = 1, #_list_2 do
   assert(stroke == "#c00000", "staff_line_color : ligne à " .. tostring(stroke))
 end
 assert((annotation_style(staffed):match("fill: #c00000")), "staff_line_color : annotation non colorée")
+local croix = table.concat({
+  "name: Croix;",
+  "%%",
+  "(c4) vo(f)cá(g)tur(h) +() Chri(h)stus.(g) (,)+ Al(f)le(g)lú(h)ia.(g) (::)"
+}, "\n")
+local svg = Engine.render(croix .. "\n", 400, {
+  staff_line_color = "#c00000"
+})
+local n = 0
+for style, texte in svg:gmatch('<tspan[^>]-style="([^"]*)"[^>]*>([^<]*)</tspan>') do
+  if texte:find("†", 1, true) then
+    n = n + 1
+    assert(style:match("fill: #c00000"), "croix non colorée : " .. tostring(style))
+  end
+end
+assert(n == 2, "2 croix attendues, " .. tostring(n) .. " trouvées")
+assert(not svg:find(">+<", 1, true), "« + » brut dans le texte")
 return print("annotation_color_spec: ok")
