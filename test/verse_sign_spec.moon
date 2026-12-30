@@ -79,6 +79,18 @@ assert clef.found.structural.isClef, "barre + clé : clé attendue"
 -- Symétrique ℟.
 checkRetreat "répons", "(c4) ve(fhg)nit.(f.) (::) <sp>R/</sp>. Ut(d) te(d) (::)", "R. Ut"
 
+-- Ligne recalculée (révision des largeurs, découpe) : le recul ne se cumule
+-- pas, y compris quand les métriques de la parole ont été remises à zéro.
+again = checkRetreat "recalcul", "(c4) ve(fhg)nit.(f.) (::) <sp>R/</sp>. Ut(d) te(d) (::)", "R. Ut"
+line, lyric = again.found.line, again.found.lyric
+for reset in *{ false, true }
+  for pass = 1, 3
+    lyric.spans[1].xOffset = nil if reset
+    line\retreatVerseSigns again.ctxt
+    now = -(lyric.spans[1].xOffset or 0)
+    assert math.abs(now - again.retreat) < 0.01,
+      string.format "recalcul %d : recul %.3f au lieu de %.3f", pass, now, again.retreat
+
 -- Option : fraction plus petite, recul proportionnellement réduit.
 half = checkRetreat "demi-recul", "(c4) ve(fhg)nit.(f.) (::) <sp>V/</sp>. Ut(d) te(d) (::)", "V. Ut",
   { versesignretreat: 0.25 }

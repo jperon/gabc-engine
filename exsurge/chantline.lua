@@ -276,6 +276,11 @@ noteCounts = function(score)
   end
   return score.noteCounts
 end
+local ijRegex = R.compile([==[^(?:(?:i\.?)+j\.?|i{2,3}\.$)]==], "")
+local startsWithRepeatSign
+startsWithRepeatSign = function(notation)
+  return notation:hasLyrics() and R.test(ijRegex, notation.lyrics[1].text)
+end
 local isUnbreakableBefore
 isUnbreakableBefore = function(ctxt, score, index)
   local notations = score.notations
@@ -283,6 +288,9 @@ isUnbreakableBefore = function(ctxt, score, index)
   local next = notations[index + 1]
   if not (prev and next) then
     return false
+  end
+  if startsWithRepeatSign(next) then
+    return true
   end
   if not (next.isClef or next.isDivider or prev.isDivider or next.firstOfParentheses) then
     local counts = noteCounts(score)
@@ -434,19 +442,14 @@ allowsCustosBefore = function(notations, index)
   end
   return false
 end
-local ijRegex = require("exsurge.regex").compile([==[^(i\.?)+j\.?]==], "")
-local ijStarRegex = require("exsurge.regex").compile([==[^(?:[*†]|i+j\.?)$]==], "")
-local R_test_ij
-R_test_ij = function(text)
-  return require("exsurge.regex").test(ijRegex, text)
-end
+local ijStarRegex = R.compile([==[^(?:[*†]|i+j\.?|i{2,3}\.)$]==], "")
 local copyBeginningLyrics
 copyBeginningLyrics = function(ctxt, notation)
   if not (isClass(notation, DoubleBar)) then
     return nil
   end
   local bar = notation
-  if not bar:hasLyrics() or (#bar.lyrics == 1 and R_test_ij(bar.lyrics[1].text)) then
+  if not bar:hasLyrics() or (#bar.lyrics == 1 and startsWithRepeatSign(bar)) then
     return nil
   end
   local lyrics = { }
@@ -472,10 +475,6 @@ copyBeginningLyrics = function(ctxt, notation)
     l.bounds.x = l.bounds.x - minX
   end
   return lyrics
-end
-ijRegex = require("exsurge.regex").compile([==[^(i\.?)+j\.?]==], "")
-R_test_ij = function(text)
-  return require("exsurge.regex").test(ijRegex, text)
 end
 local resetNotation
 resetNotation = function(ctxt, notation)
@@ -2426,18 +2425,11 @@ ChantLine.retreatVerseSigns = function(self, ctxt)
             break
           end
           local span = verseSignSpan(ctxt, lyric)
-          if not (span) then
+          if not (span and not span.newLine) then
             _continue_1 = true
             break
           end
-          local previous = span.verseSignRetreat or 0
-          local base = (span.xOffset or 0) - previous
-          if base ~= 0 then
-            span.xOffset = base
-          else
-            span.xOffset = nil
-          end
-          span.verseSignRetreat = nil
+          span.xOffset = nil
           local prev = nil
           local k = i - 1
           while k >= self.notationsStartIndex do
@@ -2482,8 +2474,7 @@ ChantLine.retreatVerseSigns = function(self, ctxt)
             _continue_1 = true
             break
           end
-          span.xOffset = (span.xOffset or 0) - retreat
-          span.verseSignRetreat = retreat
+          span.xOffset = -retreat
           _continue_1 = true
         until true
         if not _continue_1 then

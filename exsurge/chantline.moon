@@ -246,11 +246,19 @@ noteCounts = (score) ->
     score.noteCounts = counts
   score.noteCounts
 
+-- Signe de répétition (« ij. », « iij. » ; « ii. », « iii. » dans
+-- l'orthographe de 1962) : il porte sur ce qui précède, donc ne commence
+-- jamais une ligne.
+ijRegex = R.compile [==[^(?:(?:i\.?)+j\.?|i{2,3}\.$)]==], ""
+startsWithRepeatSign = (notation) ->
+  notation\hasLyrics! and R.test ijRegex, notation.lyrics[1].text
+
 isUnbreakableBefore = (ctxt, score, index) ->
   notations = score.notations
   prev = notations[index]
   next = notations[index + 1]
   return false unless prev and next
+  return true if startsWithRepeatSign next
   -- \gresetunbreakablesyllablenotes : une syllabe courte reste entière et,
   -- sinon, les N premières et N dernières notes restent ensemble. Mêmes
   -- exclusions que le port amont (clé suivante, barre précédente, début de
@@ -352,16 +360,13 @@ allowsCustosBefore = (notations, index) ->
     k += 1
   false
 
-ijRegex = require("exsurge.regex").compile [==[^(i\.?)+j\.?]==], ""
-ijStarRegex = require("exsurge.regex").compile [==[^(?:[*†]|i+j\.?)$]==], ""
-
-R_test_ij = (text) -> require("exsurge.regex").test ijRegex, text
+ijStarRegex = R.compile [==[^(?:[*†]|i+j\.?|i{2,3}\.)$]==], ""
 
 -- ChantLine.ts:161
 copyBeginningLyrics = (ctxt, notation) ->
   return nil unless isClass notation, DoubleBar
   bar = notation
-  return nil if not bar\hasLyrics! or (#bar.lyrics == 1 and R_test_ij(bar.lyrics[1].text))
+  return nil if not bar\hasLyrics! or (#bar.lyrics == 1 and startsWithRepeatSign(bar))
   lyrics = {}
   for lyric in *bar.lyrics
     newLyric = Lyric.new ctxt, lyric.originalText, lyric.lyricType, lyric.notation, lyric.notations,
@@ -377,9 +382,6 @@ copyBeginningLyrics = (ctxt, notation) ->
   for l in *lyrics
     l.bounds.x -= minX
   lyrics
-
-ijRegex = require("exsurge.regex").compile [==[^(i\.?)+j\.?]==], ""
-R_test_ij = (text) -> require("exsurge.regex").test ijRegex, text
 
 -- ChantLine.ts:196
 resetNotation = (ctxt, notation) ->
@@ -1872,12 +1874,10 @@ ChantLine.retreatVerseSigns = (self, ctxt) ->
       lyric = curr.lyrics[j]
       continue unless lyric
       span = verseSignSpan ctxt, lyric
-      continue unless span
+      -- Un span replié à la ligne porte déjà le décalage de son alignement.
+      continue unless span and not span.newLine
       -- Une passe précédente a pu poser un recul : on repart du nominal.
-      previous = span.verseSignRetreat or 0
-      base = (span.xOffset or 0) - previous
-      span.xOffset = if base != 0 then base else nil
-      span.verseSignRetreat = nil
+      span.xOffset = nil
       -- Parole précédente de la même rangée de paroles.
       prev = nil
       k = i - 1
@@ -1906,8 +1906,7 @@ ChantLine.retreatVerseSigns = (self, ctxt) ->
       width = lyric\measureSubstring ctxt, js.length16(span.text), false, true
       retreat = math.min available, width * rate
       continue unless retreat > 0.0001
-      span.xOffset = (span.xOffset or 0) - retreat
-      span.verseSignRetreat = retreat
+      span.xOffset = -retreat
 
 ChantLine.keepWithinStaffRight = (self, ctxt) ->
   return if self.staffRight == math.huge

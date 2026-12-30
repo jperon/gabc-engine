@@ -41,6 +41,11 @@ la barre ou la clé sans les masquer. La justification n'est pas modifiée : le
 blanc entre la parole précédente et le signe diminue, l'écart signe→mot
 augmente d'autant (les notes restent en place).
 
+Le recul est recalculé depuis zéro à chaque passe (une ligne peut être
+remise en page plusieurs fois) : il ne se cumule jamais. Un signe replié sur
+une nouvelle ligne de texte garde le décalage de son alignement et ne recule
+pas.
+
 ## Dimension
 
 `versesignretreat` (`exsurge/dimensions.moon`) : ratio, défaut `0.75`

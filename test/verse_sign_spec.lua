@@ -105,6 +105,23 @@ assert(bar.retreat <= bar.width * 0.75 + 0.01, "barre : défaut versesignretreat
 local clef = checkRetreat("barre + clé", "(c4) ve(fhg)nit.(f.) (z0::c3) <sp>V/</sp>. Ut(d) te(d) (::)")
 assert(clef.found.structural.isClef, "barre + clé : clé attendue")
 checkRetreat("répons", "(c4) ve(fhg)nit.(f.) (::) <sp>R/</sp>. Ut(d) te(d) (::)", "R. Ut")
+local again = checkRetreat("recalcul", "(c4) ve(fhg)nit.(f.) (::) <sp>R/</sp>. Ut(d) te(d) (::)", "R. Ut")
+local line, lyric = again.found.line, again.found.lyric
+local _list_0 = {
+  false,
+  true
+}
+for _index_0 = 1, #_list_0 do
+  local reset = _list_0[_index_0]
+  for pass = 1, 3 do
+    if reset then
+      lyric.spans[1].xOffset = nil
+    end
+    line:retreatVerseSigns(again.ctxt)
+    local now = -(lyric.spans[1].xOffset or 0)
+    assert(math.abs(now - again.retreat) < 0.01, string.format("recalcul %d : recul %.3f au lieu de %.3f", pass, now, again.retreat))
+  end
+end
 local half = checkRetreat("demi-recul", "(c4) ve(fhg)nit.(f.) (::) <sp>V/</sp>. Ut(d) te(d) (::)", "V. Ut", {
   versesignretreat = 0.25
 })

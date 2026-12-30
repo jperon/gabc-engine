@@ -286,3 +286,11 @@ abaissé à 6, il permet de couper dans un long mélisme (par exemple
 sans changer les seuils de bord. Les options de rendu
 `unbreakableSyllableNotes`, `unbreakableInitialNotes` et
 `unbreakableFinalNotes` de `gabc_engine` les surchargent si besoin.
+
+## Signes de répétition
+
+« ij. », « iij. » (« ii. », « iii. » dans l'orthographe de 1962) signifient
+« bis », « ter » à propos de ce qui précède : `startsWithRepeatSign`
+(`exsurge/chantline.moon`) interdit la coupure devant eux dans
+`isUnbreakableBefore`, donc dans les deux découpeurs, et `copyBeginningLyrics`
+ne les recopie pas sous la clé du système suivant.
