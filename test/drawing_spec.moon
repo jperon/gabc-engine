@@ -60,4 +60,15 @@ dc = dcLyric\generateDropCap ctxt
 assert dc.spans[1].text == "D" and dc.sourceIndex == 7
 assert dcLyric.text == "ominus" and dcLyric.sourceIndex == 8
 
+-- escapeAttributeValue, via QuickSvg.createFragment : chaque caractère
+-- échappé, mélange, accents UTF-8 inchangés, chaîne vide.
+esc = (value) -> D.QuickSvg.createFragment "x", { { "a", value } }
+assert esc("") == '<x a="" ></x>'
+assert esc("&") == '<x a="&amp;" ></x>'
+assert esc("<") == '<x a="&lt;" ></x>'
+assert esc('"') == '<x a="&quot;" ></x>'
+assert esc('a&b<c"d') == '<x a="a&amp;b&lt;c&quot;d" ></x>'
+assert esc("café <&>") == '<x a="café &lt;&amp;>" ></x>'
+assert esc("data:application/pdf;base64,AAAA+/") == '<x a="data:application/pdf;base64,AAAA+/" ></x>'
+
 print "drawing_spec: ok"

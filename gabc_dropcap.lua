@@ -43,6 +43,7 @@ M.band_rightmosts = function(mask, lines, shift, overlap)
     return { }
   end
   local band = height / lines
+  local row_rightmosts = mask.rightmosts
   local rightmosts = { }
   for band_index = 1, lines do
     local lower = (band_index - 1) * band - shift - overlap
@@ -54,7 +55,7 @@ M.band_rightmosts = function(mask, lines, shift, overlap)
     end
     local rightmost = 0
     for y = y0, y1 do
-      local x = row_rightmost(mask.rows[y], width)
+      local x = row_rightmosts and row_rightmosts[y] or row_rightmost(mask.rows[y], width)
       rightmost = math.max(rightmost, x)
     end
     rightmosts[band_index] = rightmost

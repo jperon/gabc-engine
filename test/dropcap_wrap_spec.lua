@@ -186,4 +186,59 @@ eq_list(Wrap.mask_from_coverage({
   true,
   false
 }, "seuil sur luminance")
+local precomputed = {
+  width = 10,
+  height = 10,
+  rows = { },
+  rightmosts = {
+    0,
+    3,
+    10,
+    2,
+    0,
+    0,
+    7,
+    1,
+    0,
+    4
+  }
+}
+for y = 1, 10 do
+  precomputed.rows[y] = "##########"
+end
+eq_list(Wrap.band_rightmosts(precomputed, 2), {
+  10,
+  7
+}, "rightmosts 2 bandes")
+eq_list(Wrap.band_rightmosts(precomputed, 5), {
+  3,
+  10,
+  0,
+  7,
+  4
+}, "rightmosts 5 bandes")
+eq_list(Wrap.band_rightmosts(precomputed, 10), {
+  0,
+  3,
+  10,
+  2,
+  0,
+  0,
+  7,
+  1,
+  0,
+  4
+}, "rightmosts 10 bandes")
+eq_list(Wrap.band_rightmosts(precomputed, 2, 2, 1), {
+  10,
+  10
+}, "rightmosts décalage et recouvrement")
+eq_list(Wrap.band_rightmosts({
+  width = 10,
+  height = 10,
+  rows = precomputed.rows
+}, 2), {
+  10,
+  10
+}, "sans rightmosts")
 return print("dropcap_wrap_spec: ok")

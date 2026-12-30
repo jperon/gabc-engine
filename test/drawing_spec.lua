@@ -74,4 +74,20 @@ local dcLyric = D.Lyric.new(ctxt, "Dominus", D.LyricType.SingleSyllable, nil, ni
 local dc = dcLyric:generateDropCap(ctxt)
 assert(dc.spans[1].text == "D" and dc.sourceIndex == 7)
 assert(dcLyric.text == "ominus" and dcLyric.sourceIndex == 8)
+local esc
+esc = function(value)
+  return D.QuickSvg.createFragment("x", {
+    {
+      "a",
+      value
+    }
+  })
+end
+assert(esc("") == '<x a="" ></x>')
+assert(esc("&") == '<x a="&amp;" ></x>')
+assert(esc("<") == '<x a="&lt;" ></x>')
+assert(esc('"') == '<x a="&quot;" ></x>')
+assert(esc('a&b<c"d') == '<x a="a&amp;b&lt;c&quot;d" ></x>')
+assert(esc("café <&>") == '<x a="café &lt;&amp;>" ></x>')
+assert(esc("data:application/pdf;base64,AAAA+/") == '<x a="data:application/pdf;base64,AAAA+/" ></x>')
 return print("drawing_spec: ok")

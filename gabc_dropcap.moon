@@ -3,6 +3,7 @@
 -- via gabc_env.load_image).
 --
 -- Masque : { width, height, rows }, rows[y] couvrant x = 1..width.
+-- `rightmosts` (optionnel) donne le bord droit de chaque rangée (0 si vide).
 -- Un pixel est « encre » si :
 --   - rows[y][x] est vrai (ou un nombre > 0) pour une ligne tableau ;
 --   - rows[y]\sub(x, x) n'est ni un espace ni un point pour une ligne chaîne
@@ -49,6 +50,8 @@ M.band_rightmosts = (mask, lines, shift, overlap) ->
   height = mask.height or #mask.rows
   return {} unless height > 0
   band = height / lines
+  -- Bords droits par rangée précalculés par le décodeur, quand ils existent.
+  row_rightmosts = mask.rightmosts
   rightmosts = {}
   for band_index = 1, lines
     lower = (band_index - 1) * band - shift - overlap
@@ -58,7 +61,7 @@ M.band_rightmosts = (mask, lines, shift, overlap) ->
     y1 = height if band_index == lines
     rightmost = 0
     for y = y0, y1
-      x = row_rightmost mask.rows[y], width
+      x = row_rightmosts and row_rightmosts[y] or row_rightmost mask.rows[y], width
       rightmost = math.max rightmost, x
     rightmosts[band_index] = rightmost
   rightmosts

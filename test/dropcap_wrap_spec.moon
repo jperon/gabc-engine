@@ -76,4 +76,16 @@ eq_list Wrap.mask_from_coverage({ { 0, 127, 128, 255 } }, 4, 1, 128).rows[1],
 eq_list Wrap.mask_from_coverage({ { 255, 200, 40 } }, 3, 1, 128).rows[1],
   { true, true, false }, "seuil sur luminance"
 
+-- rightmosts précalculés : mêmes bandes que par les rangées, sans les lire
+-- (rangées volontairement fausses ici).
+precomputed = { width: 10, height: 10, rows: {}, rightmosts: { 0, 3, 10, 2, 0, 0, 7, 1, 0, 4 } }
+for y = 1, 10
+  precomputed.rows[y] = "##########"
+eq_list Wrap.band_rightmosts(precomputed, 2), { 10, 7 }, "rightmosts 2 bandes"
+eq_list Wrap.band_rightmosts(precomputed, 5), { 3, 10, 0, 7, 4 }, "rightmosts 5 bandes"
+eq_list Wrap.band_rightmosts(precomputed, 10), { 0, 3, 10, 2, 0, 0, 7, 1, 0, 4 }, "rightmosts 10 bandes"
+eq_list Wrap.band_rightmosts(precomputed, 2, 2, 1), { 10, 10 }, "rightmosts décalage et recouvrement"
+-- Sans rightmosts sur le même masque, les rangées pleines donnent 10 partout.
+eq_list Wrap.band_rightmosts({ width: 10, height: 10, rows: precomputed.rows }, 2), { 10, 10 }, "sans rightmosts"
+
 print "dropcap_wrap_spec: ok"

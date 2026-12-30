@@ -305,11 +305,12 @@ subsForAttributeValues["&"] = "&amp;"
 subsForAttributeValues["<"] = "&lt;"
 subsForAttributeValues['"'] = "&quot;"
 escapeAttributeValue = (value) ->
-  if not js.includes16(value, "&") and not js.includes16(value, "<") and not js.includes16(value, '"')
+  if not value\find '[&<"]'
     value
   else
-    re = R.compile [==[[&<"]==], "g"
-    R.replace re, value, (m) -> subsForAttributeValues[m.text]
+    -- gsub rend la chaîne et le nombre de remplacements : un seul retenu.
+    shown = value\gsub('[&<"]', subsForAttributeValues)
+    shown
 
 -- Ordered attribute lists: alternating key, value arguments; nil values are
 -- left out at serialization, as undefined is in the TS.

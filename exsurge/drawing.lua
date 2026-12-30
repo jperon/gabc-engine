@@ -460,13 +460,11 @@ subsForAttributeValues["<"] = "&lt;"
 subsForAttributeValues['"'] = "&quot;"
 local escapeAttributeValue
 escapeAttributeValue = function(value)
-  if not js.includes16(value, "&") and not js.includes16(value, "<") and not js.includes16(value, '"') then
+  if not value:find('[&<"]') then
     return value
   else
-    local re = R.compile([==[[&<"]==], "g")
-    return R.replace(re, value, function(m)
-      return subsForAttributeValues[m.text]
-    end)
+    local shown = value:gsub('[&<"]', subsForAttributeValues)
+    return shown
   end
 end
 local A
