@@ -2100,7 +2100,10 @@ previousNotationWithLyricsIndex = function(self, start)
   return nil
 end
 local dividerRecoilLimit
-dividerRecoilLimit = function(self, ctxt, k, lastMoved)
+dividerRecoilLimit = function(self, ctxt, k, lastMoved, barShare)
+  if barShare == nil then
+    barShare = 1
+  end
   local notations = self.score.notations
   local notation = notations[k + 1]
   local limit = math.max(0, notation.bounds.x - notations[k].bounds:right())
@@ -2109,7 +2112,7 @@ dividerRecoilLimit = function(self, ctxt, k, lastMoved)
     limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - minimum))
   end
   if notation.isDivider then
-    limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - minimumDividerSpace(ctxt, notation)))
+    limit = math.min(limit, math.max(0, notation.bounds.x - notations[k].bounds:right() - barShare * minimumDividerSpace(ctxt, notation)))
   end
   local moved = nil
   for m = k + 1, lastMoved do
@@ -2192,6 +2195,48 @@ recoverAsteriskSpace = function(self, ctxt, prevIndex, need)
       need = need - take
     end
     k = k - 1
+  end
+  return need
+end
+local tightBarShare = 2 / 3
+local levelGapsBefore
+levelGapsBefore = function(self, ctxt, prevIndex, lastMoved, need)
+  local notations = self.score.notations
+  local step = need / 16
+  while need > 0.0001 do
+    local widest, at, room = 0, nil, 0
+    for k = self.notationsStartIndex + 1, prevIndex - 1 do
+      local _continue_0 = false
+      repeat
+        local previous, notation = notations[k], notations[k + 1]
+        local gap = notation.bounds.x - previous.bounds:right()
+        if gap <= widest then
+          _continue_0 = true
+          break
+        end
+        local floor = ctxt.intraNeumeSpacing
+        if previous.isDivider then
+          floor = math.max(floor, tightBarShare * minimumDividerSpace(ctxt, previous))
+        end
+        local limit = math.min(gap - floor, dividerRecoilLimit(self, ctxt, k, lastMoved, tightBarShare))
+        if limit > 0.0001 then
+          widest, at, room = gap, k, limit
+        end
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+    if not (at) then
+      break
+    end
+    local take = math.min(need, step, room)
+    for m = at + 1, lastMoved do
+      local _update_0 = m
+      notations[_update_0].bounds.x = notations[_update_0].bounds.x - take
+    end
+    need = need - take
   end
   return need
 end
@@ -2421,7 +2466,7 @@ ChantLine.clearRepeatSign = function(self, ctxt)
   if need <= 0.0001 then
     return 
   end
-  if recoverAsteriskSpace(self, ctxt, prevIndex, need) > gap / 2 then
+  if levelGapsBefore(self, ctxt, prevIndex, index - 1, need) > gap / 2 then
     self.reflowBefore = wordStartIndex(self.score, prevIndex, self.notationsStartIndex)
   end
 end

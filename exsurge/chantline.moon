@@ -1595,7 +1595,7 @@ previousNotationWithLyricsIndex = (self, start) ->
 -- Borne de recul entre deux notations voisines, commune aux deux cascades :
 -- espace de l'élément, espace minimal d'une barre, puis écart garanti entre
 -- la première parole déplacée et la précédente.
-dividerRecoilLimit = (self, ctxt, k, lastMoved) ->
+dividerRecoilLimit = (self, ctxt, k, lastMoved, barShare = 1) ->
   notations = self.score.notations
   notation = notations[k + 1]
   limit = math.max 0, notation.bounds.x - notations[k].bounds\right!
@@ -1605,7 +1605,7 @@ dividerRecoilLimit = (self, ctxt, k, lastMoved) ->
       math.max(0, notation.bounds.x - notations[k].bounds\right! - minimum)
   if notation.isDivider
     limit = math.min limit,
-      math.max(0, notation.bounds.x - notations[k].bounds\right! - minimumDividerSpace(ctxt, notation))
+      math.max(0, notation.bounds.x - notations[k].bounds\right! - barShare * minimumDividerSpace(ctxt, notation))
   moved = nil
   for m = k + 1, lastMoved
     if notations[m]\hasLyrics!
@@ -1679,6 +1679,32 @@ recoverAsteriskSpace = (self, ctxt, prevIndex, need) ->
         self.score.notations[m].bounds.x -= take
       need -= take
     k -= 1
+  need
+
+-- Part de l'espace d'une barre qui subsiste quand la place manque.
+tightBarShare = 2 / 3
+
+-- Reprend `need` par petites prises, toujours à l'écart le plus large entre deux
+-- notations jusqu'à `prevIndex` : aucun ne se vide quand un autre reste large.
+-- Tout recule jusqu'à `lastMoved`. Rend le besoin restant.
+levelGapsBefore = (self, ctxt, prevIndex, lastMoved, need) ->
+  notations = self.score.notations
+  step = need / 16
+  while need > 0.0001
+    widest, at, room = 0, nil, 0
+    for k = self.notationsStartIndex + 1, prevIndex - 1
+      previous, notation = notations[k], notations[k + 1]
+      gap = notation.bounds.x - previous.bounds\right!
+      continue if gap <= widest
+      floor = ctxt.intraNeumeSpacing
+      floor = math.max floor, tightBarShare * minimumDividerSpace(ctxt, previous) if previous.isDivider
+      limit = math.min gap - floor, dividerRecoilLimit(self, ctxt, k, lastMoved, tightBarShare)
+      widest, at, room = gap, k, limit if limit > 0.0001
+    break unless at
+    take = math.min need, step, room
+    for m = at + 1, lastMoved
+      notations[m].bounds.x -= take
+    need -= take
   need
 
 -- Décale les paroles de la barre avec elle.
@@ -1851,9 +1877,9 @@ ChantLine.centerDividers = (self, ctxt) ->
                   self.reflowBefore = wordStart if wordStart
 
 -- Signe de répétition (« ij. », « iii. ») sous la barre finale : une espace de
--- mots le sépare du chant qu'il répète. Elle est reprise aux écarts antérieurs ;
--- s'il en manque plus de la moitié, le mot précédent ouvre le système suivant
--- avec son signe.
+-- mots le sépare du chant qu'il répète. Elle est reprise aux écarts antérieurs
+-- les plus larges, autour des barres surtout ; s'il en manque plus de la moitié,
+-- le mot précédent ouvre le système suivant avec son signe.
 ChantLine.clearRepeatSign = (self, ctxt) ->
   return unless ctxt.keepLyricsWithinStaffRight
   index = previousNotationWithLyricsIndex self, self.notationsStartIndex + self.numNotationsOnLine - 1
@@ -1865,7 +1891,7 @@ ChantLine.clearRepeatSign = (self, ctxt) ->
   need = LyricArray.getRight(self.score.notations[prevIndex].lyrics) + gap -
     LyricArray.getLeft(notation.lyrics)
   return if need <= 0.0001
-  if recoverAsteriskSpace(self, ctxt, prevIndex, need) > gap / 2
+  if levelGapsBefore(self, ctxt, prevIndex, index - 1, need) > gap / 2
     self.reflowBefore = wordStartIndex self.score, prevIndex, self.notationsStartIndex
 
 -- Dernier garde-fou : aucun élément gravé ne dépasse le bord droit du système.
