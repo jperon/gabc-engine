@@ -54,3 +54,5 @@ tâche. Le détail par sujet va dans `docs/agents/<sujet>.md`, lu à la demande.
   `docs/agents/dropcap-image.md`.
 - Références SVG du corpus (`test/reference`, oracle épinglé,
   `GABC_BLESS_REFERENCE`) : `docs/agents/references.md`.
+- Conformité de lecture avec Gregorio (outil de comparaison, aspects, écarts) :
+  `docs/agents/conformite-gregorio.md`.

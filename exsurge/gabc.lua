@@ -358,7 +358,7 @@ local escapeRegex = R.compile(escapeSource, "g")
 local smallCapsSource = "%[^%\\s][^%\\n]*%(?=[^\\n%(]*\\()"
 local commentSource = "%[^\\n]*\\n?"
 local commentRegex = R.compile(("<sp>[^<]*?<\\/sp>|<v>[\\s\\S]*?<\\/v>|" .. smallCapsSource .. "|" .. escapeSource .. "|(<alt>[\\s\\S]*?<\\/alt>)|(\\((?:\\$[\\s\\S]|[^)$])*\\)?)|(" .. commentSource .. "|\\uFEFF)"), "g")
-local notesMaskRegex = R.compile((escapeSource .. "|(%(?:\\$[^\\n]|[^\\n)$])*|\\n)"), "g")
+local notesMaskRegex = R.compile((escapeSource .. "|\\[[a-z]+:[^\\]\\n)$]*\\]|(%(?:\\$[^\\n]|[^\\n)$])*|\\n)"), "g")
 local commentMaskRegex = R.compile([==[\uFDD0]==], "g")
 local nonEmptyMaskedRegex = R.compile([==[[^\s\uFDD0]]==], "")
 local syllablesRegex = R.compile([==[(?=[^\s\uFDD0])((?:<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|<sp>[^<]*?<\/sp>|[^(])*)(?:\(?([^)]*)\)?)?]==], "g")
@@ -463,8 +463,10 @@ maskGabcNow = function(gabc)
       return R.replace(notesMaskRegex, notes, function(nm)
         if nm[1] then
           return escapeChar(nm[1])
+        elseif nm[2] then
+          return string.rep(commentMask, js.length16(nm[2]))
         else
-          return string.rep(commentMask, js.length16(nm.text))
+          return nm.text
         end
       end)
     elseif comment then
@@ -509,8 +511,11 @@ matchHeaderLine = function(line)
 end
 local multiLineHeaderValue
 multiLineHeaderValue = function(lines, startIndex, escaped)
-  if escaped == nil then
-    escaped = false
+  local valueEnd
+  if escaped then
+    valueEnd = headerEscapedValueEndRegex
+  else
+    valueEnd = headerValueEndRegex
   end
   local values = { }
   local i = startIndex + 1
@@ -518,13 +523,7 @@ multiLineHeaderValue = function(lines, startIndex, escaped)
     if R.test(headerNotValueRegex, lines[i + 1]) then
       break
     end
-    local match = R.exec_at(((function()
-      if escaped then
-        return headerEscapedValueEndRegex
-      else
-        return headerValueEndRegex
-      end
-    end)())), lines[i + 1], 0
+    local match = R.exec_at(valueEnd, lines[i + 1], 0)
     if match then
       values[#values + 1] = match[1]
       return {

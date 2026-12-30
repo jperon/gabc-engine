@@ -219,7 +219,8 @@ smallCapsSource = "%[^%\\s][^%\\n]*%(?=[^\\n%(]*\\()"
 commentSource = "%[^\\n]*\\n?"
 commentRegex = R.compile ("<sp>[^<]*?<\\/sp>|<v>[\\s\\S]*?<\\/v>|" .. smallCapsSource .. "|" .. escapeSource ..
   "|(<alt>[\\s\\S]*?<\\/alt>)|(\\((?:\\$[\\s\\S]|[^)$])*\\)?)|(" .. commentSource .. "|\\uFEFF)"), "g"
-notesMaskRegex = R.compile (escapeSource .. "|(%(?:\\$[^\\n]|[^\\n)$])*|\\n)"), "g"
+-- entre crochets (`[nv:%x]`), « % » appartient à la commande, comme pour Gregorio
+notesMaskRegex = R.compile (escapeSource .. "|\\[[a-z]+:[^\\]\\n)$]*\\]|(%(?:\\$[^\\n]|[^\\n)$])*|\\n)"), "g"
 commentMaskRegex = R.compile [==[\uFDD0]==], "g"
 nonEmptyMaskedRegex = R.compile [==[[^\s\uFDD0]]==], ""
 syllablesRegex = R.compile [==[(?=[^\s\uFDD0])((?:<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|<sp>[^<]*?<\/sp>|[^(])*)(?:\(?([^)]*)\)?)?]==], "g"
@@ -305,7 +306,12 @@ maskGabcNow = (gabc) ->
       R.replace escapeRegex, alt, (em) -> escapeChar em[1]
     elseif notes
       R.replace notesMaskRegex, notes, (nm) ->
-        if nm[1] then escapeChar(nm[1]) else string.rep(commentMask, js.length16(nm.text))
+        if nm[1]
+          escapeChar nm[1]
+        elseif nm[2]
+          string.rep commentMask, js.length16(nm[2])
+        else
+          nm.text
     elseif comment
       string.rep commentMask, js.length16(comment)
     else
@@ -340,12 +346,12 @@ matchHeaderLine = (line) ->
 
 -- Gabc.ts:580
 multiLineHeaderValue = (lines, startIndex, escaped) ->
-  escaped = false if escaped == nil
+  valueEnd = if escaped then headerEscapedValueEndRegex else headerValueEndRegex
   values = {}
   i = startIndex + 1
   while i < #lines
     break if R.test headerNotValueRegex, lines[i + 1]
-    match = R.exec_at((if escaped then headerEscapedValueEndRegex else headerValueEndRegex)), lines[i + 1], 0
+    match = R.exec_at valueEnd, lines[i + 1], 0
     if match
       values[#values + 1] = match[1]
       return { values: values, ["end"]: i }
