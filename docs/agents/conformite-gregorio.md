@@ -48,60 +48,35 @@ NABC (ignoré), noms de glyphes internes, mise en page. Un écart peut venir du
 comparateur (alignement positionnel) : chaque cause ci-dessous est vérifiée sur
 un exemple minimal.
 
-## Résultats observés (26 déc. 2026, Gregorio 6.1.0)
+## Résultats (30 déc. 2026, Gregorio 6.1.0)
 
 | Jeu | Fichiers | OK | Écarts | Refus Gregorio | Plantage moteur |
 |---|---:|---:|---:|---:|---:|
-| `test/conformite/` | 8 | 8 | 0 | 0 | 0 |
-| `test/conformite/` + `test/corpus/` | 123 | 15 | 1 | 107 | 0 |
-| gregorio-test (hors `should-fail`) | 350 | 304 | 32 | 12 | 2 |
-| graduale (`…/graduale/build/livre-doc/gabc`) | 1254 | — | — | 3 | 0 |
+| `test/conformite/` | 10 | 10 | 0 | 0 | 0 |
+| gregorio-test (hors `should-fail`) | 351 | 336 | 3 | 12 | 0 |
+| graduale (`build/<sortie>/gabc`) | 1251 | 1248 | 0 | 3 | 0 |
 
-\* graduale (mesure sur le comparateur avant normalisation d'orientation
-d'inclinatum, puis vérification après correction) : **0 écart de hauteur, 0 de
-forme, 0 d'altération, 0 d'ictus, 0 de barre** sur les 1251 fichiers comparés
-(3 refus Gregorio). Les écarts restants signalés sont texte/épisème/mora/clef
-(liés à l'alignement syllabique ou à la clef par défaut), pas musicaux.
+gregorio-test est sous GPL : aucun de ses fichiers n'est copié ici. Les
+fichiers de `test/corpus/` sont pour la plupart des fragments sans en-tête,
+que Gregorio refuse : ce jeu ne sert pas à la comparaison.
 
-Pour `test/corpus/` : 107 refus Gregorio car ces corpus sont des fragments sans
-entête GABC (le moteur les accepte, Gregorio 6.1.0 non).
+## Défauts du moteur trouvés et corrigés
 
-gregorio-test (comparateur corrigé) : 304 ok, 32 avec au moins un écart
-signalé, 12 refus Gregorio, 2 plantages moteur.
-Fichiers avec écart de **hauteur** (8) : `clef_change.gabc`, `coverage.gabc`,
-`custos_linebreak.gabc`, `macros.gabc`, `repercussion.gabc`,
-`eos-coverage-2.gabc`, `double-clef.gabc`, `lines/5-lines.gabc`.
+- Champ d'en-tête sur plusieurs lignes, terminé par `;;` : plantage dans
+  `exsurge/js.lua` (`test/conformite/entete.gabc`).
+- `%` dans une commande entre crochets (`g[nv:%x]h`) : pris pour un début de
+  commentaire, la fin du groupe de notes était perdue
+  (`test/conformite/pourcent.gabc`).
 
-Pour gregorio-test : 2 plantages moteur confirmés (attendus) :
-- `gabc-dump/glyphs/broken_shapes.gabc` — `exsurge/js.lua:360: attempt to get length of local 's' (a nil value)`
-- `gabc-output/edge_cases.gabc` — même plantage (`exsurge/js.lua:360`)
+## Écarts restants dans gregorio-test
 
-Fichiers à écart de hauteur (comparateur corrigé) : 8 fichiers sur 350
-(12 refus Gregorio, 2 plantages moteur). Le prototype annonçait 435/448
-identiques en hauteur et 13 écarts ; le périmètre exact diffère légèrement
-(350 fichiers trouvés hors `should-fail`), mais les mêmes familles ressortent.
-`accidentals.gabc`, `soft-alterations.gabc`, `ledger_lines.gabc` et
-`two-nabc.gabc` ne montrent plus d'écart de hauteur après correction du
-comparateur (accidentels parenthésés / alignement).
-
-## Écarts réels classés par cause (vérifiés sur exemple minimal)
-
-| Cause | Exemple minimal | Gregorio lit | Moteur lit | Fichier/ligne en cause |
-|---|---|---|---|---|
-| Macro de note `[nm...]` non interprétée comme Gregorio | `name:m;%%` / `(c4) g(g[nm1]) (::)` (dérivé de `macros.gabc`) | une note `g` (la macro modifie le rendu, pas la note lue) | la note macro n'est pas lue comme une note ordinaire → désalignement (1 note lue au lieu de la séquence) | `exsurge/gabc.moon` (gestion `[` macros de notes, `applyNoteMacros` / chemin `[n`) — à confirmer précisément |
-| Clef de changement inline fusionnée avec notes/custos (`ghz0::c4`) | `name:c;%%` / `(c3) f(f) ghz0::c4(ghz0::c4) f(f) (::)` (extrait `clef_change.gabc`) | notes `g`,`h` puis clef `c4` (élément distinct) | mapping lu comme clef `ghz0::c4` (source entière), notes `g`,`h` non séparées → décalage de hauteurs | `exsurge/gabc.moon` (analyse d'un segment contenant `::` avec notes/custos) |
-| Double clef `@c1@c4` / clef imbriquée | `(c4@c2) g(g) z0::c1@c4(g z0::c1@c4) (::)` (extrait `double-clef.gabc`) | clef `c4` puis changement `c1` | clef lue comme `g z0::c1@c4` (fusion avec note/custos) | `exsurge/gabc.moon` (double clef / `@`) |
-| Altérations « douces » / parenthésées `gx?` mal classées (corrigé dans le comparateur) | `name:a;%%` / `(c4) gx?(gx?) gx(gx) (::)` | `S_FLAT_PAREN` puis `S_FLAT` (2 altérations) | 2 altérations `FLAT_PAREN` puis `FLAT` (lecture conforme) | comparateur (`test/conformite.moon`, classification des formes S_*_PAREN) ; moteur conforme |
-| Portée 5 lignes : hauteur haute `p` lue un cran plus bas | `name:5;staff-lines:5;%%` / `(c5) P(p) (::)` (extrait `lines/5-lines.gabc`) | pitch `p` (position 13) | position 12 (`o`) | `exsurge/gabc.moon` (conversion pitch/position sur portée 5 lignes) — à confirmer |
-| Syllabes sans espace (`Al(g)le(h)`) groupées différemment | `name:t;%%` / `(c4) Al(g)le(h) (::)` | 2 syllabes `Al`, `le` | 1 mapping `Al(g)le(h)` | `exsurge/gabc.moon` (découpage syllabique quand les syllabes se touchent) |
-| Fichiers nabc/`nabc-lines: 2` : désalignement syllabique et lecture de fusion | voir `nabc-gresgmodern.gabc`, `two-nabc.gabc` | notes/syllabes séparées selon Gregorio | groupement/lecture différent sur séquences NABC/fusion → décalages de forme/hauteur apparents | interaction `exsurge/gabc.moon` + contenu NABC (hors périmètre de comparaison NABC) |
-
-Les cas `repercussion.gabc` (1 note de plus côté moteur) et `ledger_lines.gabc` /
-`coverage.gabc` / `custos_linebreak.gabc` / `eos-coverage-2.gabc` /
-`soft-alterations.gabc` relèvent des mêmes familles (fusion clef/custos ou
-altération douce / segmentation) : les compter comme causes distinctes demande
-une réduction manuelle fichier par fichier (le comparateur signale la position,
-mais l'alignement se décale après la première divergence).
+- `clef_change.gabc` : morceau sans clef initiale ; Gregorio en ajoute une
+  implicite, le moteur n'en émet pas. Notes identiques.
+- `clefs.gabc` : le dump de Gregorio compte moins de clefs, par exemple une
+  seule pour `(c3) g(g) (z0::f1) g(g)` ; cause non établie. Notes identiques.
+- `repercussion.gabc` : `gsgs<s<` donne deux notes chez Gregorio et trois ici ;
+  la suite du fichier est décalée d'autant. Aucune pièce du graduel concernée
+  (0 écart).
 
 ## Limites du comparateur
 

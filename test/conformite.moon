@@ -136,6 +136,12 @@ parse_dump = (dump) ->
       cur_note = nil
       continue
 
+    -- tout autre élément (guidon, espace…) clôt la note : un guidon a son `pitch`
+    if line\match("%(GRE_%u+%)")
+      cur_block = nil
+      cur_note = nil
+      continue
+
     -- attributs
     if cur_block == "note" and cur_note
       p = line\match("pitch%s+(%S+)")
@@ -245,6 +251,7 @@ pitch_to_staff = (p) ->
   return nil unless p and #p == 1
   b = string.byte p
   return nil unless b >= string.byte('a') and b <= string.byte('p')
+  b -= 1 if p == 'p' -- Gregorio saute la lettre « o »
   (b - string.byte('a')) - 2
 
 -- Forme Gregorio attendue pour un accidental du moteur.

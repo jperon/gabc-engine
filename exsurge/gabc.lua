@@ -358,7 +358,7 @@ local escapeRegex = R.compile(escapeSource, "g")
 local smallCapsSource = "%[^%\\s][^%\\n]*%(?=[^\\n%(]*\\()"
 local commentSource = "%[^\\n]*\\n?"
 local commentRegex = R.compile(("<sp>[^<]*?<\\/sp>|<v>[\\s\\S]*?<\\/v>|" .. smallCapsSource .. "|" .. escapeSource .. "|(<alt>[\\s\\S]*?<\\/alt>)|(\\((?:\\$[\\s\\S]|[^)$])*\\)?)|(" .. commentSource .. "|\\uFEFF)"), "g")
-local notesMaskRegex = R.compile((escapeSource .. "|(%(?:\\$[^\\n]|[^\\n)$])*|\\n)"), "g")
+local notesMaskRegex = R.compile((escapeSource .. "|\\[[a-z]+:[^\\]\\n)$]*\\]|(%(?:\\$[^\\n]|[^\\n)$])*|\\n)"), "g")
 local commentMaskRegex = R.compile([==[\uFDD0]==], "g")
 local nonEmptyMaskedRegex = R.compile([==[[^\s\uFDD0]]==], "")
 local syllablesRegex = R.compile([==[(?=[^\s\uFDD0])((?:<v>[\s\S]*?<\/v>|<alt>[\s\S]*?<\/alt>|<sp>[^<]*?<\/sp>|[^(])*)(?:\(?([^)]*)\)?)?]==], "g")
@@ -463,8 +463,10 @@ maskGabcNow = function(gabc)
       return R.replace(notesMaskRegex, notes, function(nm)
         if nm[1] then
           return escapeChar(nm[1])
+        elseif nm[2] then
+          return string.rep(commentMask, js.length16(nm[2]))
         else
-          return string.rep(commentMask, js.length16(nm.text))
+          return nm.text
         end
       end)
     elseif comment then
